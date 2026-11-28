@@ -1,0 +1,49 @@
+export const SOCKET_EVENTS = {
+  // Room Lifecycle
+  ROOM_CREATE: 'room:create',
+  ROOM_JOIN: 'room:join',
+  ROOM_LEAVE: 'room:leave',
+  ROOM_JOINED: 'room:joined',
+  ROOM_ERROR: 'room:error',
+  ROOM_USER_JOINED: 'room:user_joined',
+  ROOM_USER_LEFT: 'room:user_left',
+
+  // Game Gameplay
+  GAME_START: 'game:start',
+  GAME_MOVE: 'game:move',
+  GAME_MOVE_MADE: 'game:move_made',
+  GAME_STATE_UPDATE: 'game:state_update',
+  GAME_OVER: 'game:over',
+  RESIGN: 'game:resign',
+  DRAW_OFFER: 'game:draw_offer',
+  DRAW_ACCEPT: 'game:draw_accept',
+  DRAW_DECLINE: 'game:draw_decline',
+  REMATCH_OFFER: 'game:rematch_offer',
+  REMATCH_ACCEPT: 'game:rematch_accept',
+
+  // Clocks / Timers
+  TIMER_TICK: 'timer:tick',
+  TIMER_TIMEOUT: 'timer:timeout',
+
+  // WebRTC Voice Communication
+  WEBRTC_OFFER: 'webrtc:offer',
+  WEBRTC_ANSWER: 'webrtc:answer',
+  WEBRTC_ICE_CANDIDATE: 'webrtc:ice_candidate',
+  VOICE_STATUS: 'voice:status',
+
+  // Spectator Channel
+  SPECTATOR_JOIN: 'spectator:join',
+  SPECTATOR_LEAVE: 'spectator:leave',
+  SPECTATOR_COUNT: 'spectator:count',
+
+  // Matchmaking Queue
+  MATCHMAKING_JOIN: 'matchmaking:join',
+  MATCHMAKING_LEAVE: 'matchmaking:leave',
+  MATCHMAKING_FOUND: 'matchmaking:found',
+
+  // Chat & Emotes
+  CHAT_MESSAGE: 'chat:message',
+  CHAT_EMOTE: 'chat:emote',
+} as const;
+
+export type SocketEventName = (typeof SOCKET_EVENTS)[keyof typeof SOCKET_EVENTS];

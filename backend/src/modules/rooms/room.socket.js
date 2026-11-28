@@ -1,0 +1,103 @@
+import { RoomService } from './room.service.js';
+import { SOCKET_EVENTS } from '../../shared/constants/events.js';
+import { TimerService } from '../timer/timer.service.js';
+
+export const registerRoomHandlers = (io, socket) => {
+  // Create Room
+  socket.on(SOCKET_EVENTS.ROOM_CREATE, ({ timeControlKey, user }) => {
+    try {
+      const room = RoomService.createRoom({
+        timeControlKey,
+        creator: { ...user, socketId: socket.id },
+      });
+
+      socket.join(room.id);
+      socket.emit(SOCKET_EVENTS.ROOM_JOINED, {
+        roomId: room.id,
+        role: 'w',
+        room: formatRoomData(room),
+      });
+
+      console.log(`[Room Created] ID: ${room.id} by ${user?.username || 'Guest'}`);
+    } catch (error) {
+      socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: error.message });
+    }
+  });
+
+  // Join Room
+  socket.on(SOCKET_EVENTS.ROOM_JOIN, ({ roomId, user }) => {
+    try {
+      const result = RoomService.joinRoom(roomId, { ...user, socketId: socket.id });
+      if (result.error) {
+        return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: result.error });
+      }
+
+      const { room, role } = result;
+      socket.join(roomId);
+
+      socket.emit(SOCKET_EVENTS.ROOM_JOINED, {
+        roomId: room.id,
+        role,
+        room: formatRoomData(room),
+      });
+
+      // Notify others in room
+      socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_JOINED, {
+        role,
+        user: { ...user, socketId: socket.id },
+        room: formatRoomData(room),
+      });
+
+      // If both players joined, start timer and game!
+      if (room.white && room.black && room.status === 'IN_PROGRESS' && !room.timers.timerInterval) {
+        TimerService.startTimer(io, room);
+        io.to(roomId).emit(SOCKET_EVENTS.GAME_START, {
+          room: formatRoomData(room),
+        });
+      }
+
+      console.log(`[User Joined] ${user?.username || 'User'} joined ${roomId} as ${role}`);
+    } catch (error) {
+      socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: error.message });
+    }
+  });
+
+  // Leave Room / Disconnect
+  const handleLeave = () => {
+    const result = RoomService.leaveRoom(socket.id);
+    if (!result) return;
+
+    const { room, leftRole, roomId } = result;
+    if (room) {
+      socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_LEFT, {
+        leftRole,
+        socketId: socket.id,
+      });
+    }
+  };
+
+  socket.on(SOCKET_EVENTS.ROOM_LEAVE, handleLeave);
+  socket.on('disconnect', handleLeave);
+};
+
+export const formatRoomData = (room) => {
+  return {
+    id: room.id,
+    status: room.status,
+    timeControl: room.timeControl,
+    fen: room.chess.fen(),
+    pgn: room.chess.pgn(),
+    turn: room.chess.turn(),
+    isCheck: room.chess.isCheck(),
+    white: room.white,
+    black: room.black,
+    spectatorCount: room.spectators.length,
+    timers: {
+      whiteTime: room.timers.whiteTime,
+      blackTime: room.timers.blackTime,
+      activePlayer: room.timers.activePlayer,
+    },
+    capturedPieces: room.capturedPieces,
+    moves: room.moves,
+  };
+};

@@ -1,0 +1,28 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "keywords": [
+    "chess",
+    "socket.io",
+    "webrtc",
+    "modular-monolith"
+  ],
+  "author": "",
+  "license": "ISC",
+  "description": "Modular Monolith Backend for Real-Time Chess with WebRTC Voice and Spectator support",
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.1",
+    "socket.io": "^4.8.4",
+    "uuid": "^14.0.3"
+  }
+}

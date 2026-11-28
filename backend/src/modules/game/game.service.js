@@ -1,0 +1,177 @@
+import { RoomService } from '../rooms/room.service.js';
+import { GAME_STATUS } from '../../shared/constants/game.js';
+
+export const GameService = {
+  makeMove: ({ roomId, from, to, promotion = 'q', socketId }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room) return { error: 'Room not found' };
+
+    if (room.status !== GAME_STATUS.IN_PROGRESS && room.status !== GAME_STATUS.WAITING) {
+      return { error: 'Game is not active' };
+    }
+
+    const currentTurn = room.chess.turn(); // 'w' or 'b'
+    const playerRole = room.white?.socketId === socketId ? 'w' : room.black?.socketId === socketId ? 'b' : null;
+
+    if (!playerRole) {
+      return { error: 'You are not a player in this game' };
+    }
+
+    if (playerRole !== currentTurn) {
+      return { error: `It is not your turn. Current turn: ${currentTurn}` };
+    }
+
+    // Try executing move on authoritative server chess instance
+    try {
+      const move = room.chess.move({ from, to, promotion });
+      if (!move) {
+        return { error: 'Illegal move' };
+      }
+
+      // Track captured piece for 3D capture showdown trigger
+      let captureInfo = null;
+      if (move.captured) {
+        captureInfo = {
+          piece: move.captured, // 'p', 'n', 'b', 'r', 'q', 'k'
+          color: move.color === 'w' ? 'b' : 'w', // color of the piece captured
+          capturedBy: move.color,
+          from: move.from,
+          to: move.to,
+        };
+
+        // Add to room's captured list
+        room.capturedPieces[move.color].push({
+          type: move.captured,
+          color: captureInfo.color,
+          san: move.san,
+        });
+      }
+
+      // Append to moves array
+      room.moves.push({
+        from: move.from,
+        to: move.to,
+        san: move.san,
+        color: move.color,
+        piece: move.piece,
+        captured: move.captured || null,
+        fen: room.chess.fen(),
+        timestamp: new Date(),
+      });
+
+      // Check game-ending conditions
+      let gameOverInfo = null;
+      if (room.chess.isCheckmate()) {
+        room.status = GAME_STATUS.CHECKMATE;
+        gameOverInfo = {
+          status: GAME_STATUS.CHECKMATE,
+          winner: playerRole,
+          winnerUser: playerRole === 'w' ? room.white : room.black,
+          reason: `Checkmate! ${playerRole === 'w' ? 'White' : 'Black'} wins!`,
+        };
+      } else if (room.chess.isDraw()) {
+        room.status = GAME_STATUS.DRAW;
+        let reason = 'Draw';
+        if (room.chess.isStalemate()) reason = 'Stalemate';
+        else if (room.chess.isThreefoldRepetition()) reason = 'Threefold Repetition';
+        else if (room.chess.isInsufficientMaterial()) reason = 'Insufficient Material';
+
+        gameOverInfo = {
+          status: GAME_STATUS.DRAW,
+          winner: null,
+          reason,
+        };
+      }
+
+      return {
+        success: true,
+        room,
+        move,
+        captureInfo,
+        gameOverInfo,
+        fen: room.chess.fen(),
+        turn: room.chess.turn(),
+        isCheck: room.chess.isCheck(),
+      };
+    } catch (err) {
+      return { error: err.message || 'Invalid move' };
+    }
+  },
+
+  resign: ({ roomId, socketId }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room) return { error: 'Room not found' };
+
+    const resignedColor = room.white?.socketId === socketId ? 'w' : room.black?.socketId === socketId ? 'b' : null;
+    if (!resignedColor) return { error: 'You are not playing in this game' };
+
+    room.status = GAME_STATUS.RESIGNED;
+    const winner = resignedColor === 'w' ? 'b' : 'w';
+    const winnerUser = winner === 'w' ? room.white : room.black;
+
+    return {
+      success: true,
+      room,
+      gameOverInfo: {
+        status: GAME_STATUS.RESIGNED,
+        resignedColor,
+        winner,
+        winnerUser,
+        reason: `${resignedColor === 'w' ? 'White' : 'Black'} resigned.`,
+      },
+    };
+  },
+
+  offerDraw: ({ roomId, socketId }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room) return { error: 'Room not found' };
+
+    const fromColor = room.white?.socketId === socketId ? 'w' : room.black?.socketId === socketId ? 'b' : null;
+    if (!fromColor) return { error: 'Player not found' };
+
+    room.drawOfferFrom = fromColor;
+    return { success: true, room, fromColor };
+  },
+
+  acceptDraw: ({ roomId, socketId }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room) return { error: 'Room not found' };
+    if (!room.drawOfferFrom) return { error: 'No draw offer to accept' };
+
+    room.status = GAME_STATUS.DRAW;
+    room.drawOfferFrom = null;
+
+    return {
+      success: true,
+      room,
+      gameOverInfo: {
+        status: GAME_STATUS.DRAW,
+        winner: null,
+        reason: 'Draw agreed by mutual agreement.',
+      },
+    };
+  },
+
+  resetForRematch: ({ roomId }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room) return null;
+
+    // Swap colors for rematch
+    const temp = room.white;
+    room.white = room.black;
+    room.black = temp;
+
+    // Reset chess board & timers
+    room.chess.reset();
+    room.status = GAME_STATUS.IN_PROGRESS;
+    room.moves = [];
+    room.capturedPieces = { w: [], b: [] };
+    room.timers.whiteTime = room.timeControl.timeInSeconds;
+    room.timers.blackTime = room.timeControl.timeInSeconds;
+    room.timers.activePlayer = 'w';
+    room.drawOfferFrom = null;
+    room.rematchOfferFrom = null;
+
+    return room;
+  },
+};
