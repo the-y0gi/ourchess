@@ -3,6 +3,8 @@
 import { useMemo } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Square } from 'chess.js';
+import { customSpiralPieces } from './SpiralChessPieces';
+import { useTheme } from '@/context/ThemeContext';
 
 interface ChessBoardContainerProps {
   fen: string;
@@ -25,23 +27,25 @@ export const ChessBoardContainer = ({
   onPieceDrop,
   onSquareClick,
 }: ChessBoardContainerProps) => {
+  const { theme } = useTheme();
   const boardOrientation = playerColor === 'b' ? 'black' : 'white';
 
-  // Highlight Styles for selected square and legal destination dots
+  // Highlight Styles with Acid-Lime Accent (#d4ff00) from Image 3 & 4
   const customSquareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
 
-    // Selected Square Highlight
+    // Selected Square Highlight: Soft Neon Acid-Lime glow
     if (selectedSquare) {
       styles[selectedSquare] = {
-        backgroundColor: 'rgba(245, 158, 11, 0.45)', // Amber selected
+        backgroundColor: 'rgba(212, 255, 0, 0.35)',
+        boxShadow: 'inset 0 0 12px rgba(212, 255, 0, 0.5)',
       };
     }
 
-    // Legal Move Dots
+    // Legal Move Dots: Crisp Acid-Lime dot with radial aura
     possibleMoves.forEach((sq) => {
       styles[sq] = {
-        background: 'radial-gradient(circle, rgba(16, 185, 129, 0.7) 25%, transparent 28%)',
+        background: 'radial-gradient(circle, #d4ff00 24%, rgba(212, 255, 0, 0.25) 28%, transparent 55%)',
         borderRadius: '50%',
       };
     });
@@ -49,12 +53,18 @@ export const ChessBoardContainer = ({
     return styles;
   }, [selectedSquare, possibleMoves]);
 
+  // Dynamic Theme Colors for board squares
+  const isDark = theme === 'dark';
+  const darkSquareColor = isDark ? '#181b22' : '#8c97a8';
+  const lightSquareColor = isDark ? '#2c3240' : '#d8dde6';
+
   return (
-    <div className="relative rounded-2xl overflow-hidden border-4 border-slate-800 shadow-2xl shadow-black/80 bg-slate-900 max-w-[560px] w-full aspect-square mx-auto">
+    <div className="relative rounded-3xl overflow-hidden border-2 border-border shadow-2xl bg-surface max-w-[560px] w-full aspect-square mx-auto p-1 transition-colors duration-200">
       <Chessboard
         options={{
           position: fen,
           boardOrientation: boardOrientation,
+          pieces: customSpiralPieces, // Image 1 Sculpted Spiral Pieces!
           onPieceDrop: ({ piece, sourceSquare, targetSquare }) => {
             if (!targetSquare) return false;
             return onPieceDrop(sourceSquare as Square, targetSquare as Square, piece.pieceType);
@@ -64,18 +74,19 @@ export const ChessBoardContainer = ({
           },
           squareStyles: customSquareStyles,
           boardStyle: {
-            borderRadius: '12px',
+            borderRadius: '20px',
+            overflow: 'hidden',
           },
-          darkSquareStyle: { backgroundColor: '#2d3748' },
-          lightSquareStyle: { backgroundColor: '#718096' },
-          animationDurationInMs: 200,
+          darkSquareStyle: { backgroundColor: darkSquareColor },
+          lightSquareStyle: { backgroundColor: lightSquareColor },
+          animationDurationInMs: 220,
           allowDragging: playerColor !== 'spectator',
         }}
       />
 
       {/* Check Alert indicator */}
       {isCheck && (
-        <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 bg-rose-600/90 text-white text-xs font-extrabold uppercase tracking-widest rounded-full shadow-lg border border-rose-400 animate-pulse pointer-events-none">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 px-4 py-1 bg-rose-600/90 text-white text-xs font-black uppercase tracking-widest rounded-full shadow-lg border border-rose-400 animate-pulse pointer-events-none">
           Check!
         </div>
       )}

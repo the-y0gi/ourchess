@@ -1,0 +1,106 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { SpiralKing } from '@/components/board/SpiralChessPieces';
+import { User } from 'lucide-react';
+
+interface NavbarProps {
+  isConnected: boolean;
+  username: string;
+  onUsernameChange: (name: string) => void;
+}
+
+export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps) => {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    window.addEventListener('scroll', onScroll);
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <header
+      className={`sticky top-0 z-50 w-full transition-all duration-300 ${
+        scrolled
+          ? 'border-b border-[var(--border)] bg-[var(--surface)]/85 backdrop-blur-xl py-3 shadow-lg shadow-black/5'
+          : 'border-b border-transparent bg-transparent py-4'
+      }`}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
+        {/* Brand Lockup */}
+        <a href="#" className="flex items-center gap-2.5 group">
+          <div className="w-10 h-10 rounded-2xl bg-[#d4ff00] flex items-center justify-center shadow-lg shadow-[#d4ff00]/20 transition-transform group-hover:scale-105">
+            <div className="w-7 h-7">
+              <SpiralKing color="b" />
+            </div>
+          </div>
+          <div className="flex items-baseline">
+            <span className="font-black text-xl sm:text-2xl tracking-tight text-[var(--text)]">
+              Our Chess<span className="text-[#d4ff00]">.</span>
+            </span>
+          </div>
+        </a>
+
+        {/* Navigation Links (Desktop) */}
+        <nav className="hidden md:flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--surface)]/90 border border-[var(--border)] backdrop-blur-md">
+          <a
+            href="#play"
+            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
+          >
+            Play
+          </a>
+          <a
+            href="#showcase"
+            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
+          >
+            Experience
+          </a>
+          <a
+            href="#features"
+            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
+          >
+            Pillars
+          </a>
+          <a
+            href="#pieces"
+            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
+          >
+            Pieces
+          </a>
+        </nav>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-2.5">
+          {/* Server Live Status Pill */}
+          <div className="hidden sm:flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)]">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isConnected ? 'bg-[#d4ff00] animate-pulse shadow-sm shadow-[#d4ff00]' : 'bg-rose-500'
+              }`}
+            />
+            <span className="text-[var(--text-muted)] text-[11px]">
+              {isConnected ? 'Engine Live' : 'Offline'}
+            </span>
+          </div>
+
+          {/* Guest Handle Input */}
+          <div className="relative flex items-center">
+            <User className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => onUsernameChange(e.target.value)}
+              placeholder="Player Name"
+              maxLength={18}
+              className="w-28 sm:w-36 pl-8 pr-3 py-1.5 text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] transition-colors"
+            />
+          </div>
+
+          <ThemeToggle />
+        </div>
+      </div>
+    </header>
+  );
+};

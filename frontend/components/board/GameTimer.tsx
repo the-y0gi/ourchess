@@ -21,18 +21,18 @@ export const GameTimer = ({ timeInSeconds, isActive, playerName }: GameTimerProp
 
   return (
     <div
-      className={`flex items-center gap-2.5 px-4 py-2 rounded-xl border transition-all duration-300 font-mono text-lg font-bold select-none ${
+      className={`flex items-center gap-2 px-4 py-2 rounded-2xl border transition-all duration-200 font-mono text-lg font-extrabold select-none ${
         isActive
           ? isCriticalTime
             ? 'bg-rose-500/20 border-rose-500 text-rose-400 shadow-lg shadow-rose-500/20 animate-pulse'
             : isLowTime
             ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-md shadow-amber-500/10'
-            : 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300 shadow-md shadow-emerald-500/10'
-          : 'bg-slate-800/80 border-slate-700/60 text-slate-400 opacity-80'
+            : 'bg-[#d4ff00]/15 border-[#d4ff00] text-[#d4ff00] dark:text-[#d4ff00] shadow-lg shadow-[#d4ff00]/15'
+          : 'bg-surface border-border text-text-muted opacity-75'
       }`}
     >
-      <Clock className={`w-4 h-4 ${isActive ? 'animate-spin-slow text-current' : 'text-slate-500'}`} />
-      <span>{formattedTime}</span>
+      <Clock className={`w-4 h-4 ${isActive ? 'text-current animate-pulse' : 'opacity-40'}`} />
+      <span className="tracking-tight">{formattedTime}</span>
     </div>
   );
 };

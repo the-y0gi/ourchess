@@ -16,6 +16,7 @@ import { GameControls } from '@/components/board/GameControls';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { ChatBox, ChatMessage } from '@/components/chat/ChatBox';
 import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 export default function GameRoomPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -307,7 +308,7 @@ export default function GameRoomPage({ params }: { params: Promise<{ id: string 
   const bottomTime = isUserWhite ? whiteTime : blackTime;
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
       {/* 3D Capture Showdown Overlay */}
       <CaptureShowdown capture={activeCapture} onAnimationComplete={() => setActiveCapture(null)} />
 
@@ -319,37 +320,40 @@ export default function GameRoomPage({ params }: { params: Promise<{ id: string 
       )}
 
       {/* Header Bar */}
-      <header className="border-b border-slate-800 bg-slate-950/70 backdrop-blur-md px-4 py-3 flex items-center justify-between">
+      <header className="border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-md px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             onClick={() => router.push('/')}
-            className="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-100 transition-colors"
+            className="p-2 rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00]/10 text-[var(--text-muted)] hover:text-[#d4ff00] border border-[var(--border)] transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-2">
-            <span className="font-extrabold text-sm text-slate-200">Room: {roomId}</span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-amber-400 font-mono">
+            <span className="font-extrabold text-sm tracking-tight">Room: {roomId}</span>
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#d4ff00]/15 text-[#d4ff00] border border-[#d4ff00]/30 font-bold">
               {role === 'spectator' ? 'Spectating' : `Playing as ${role === 'w' ? 'White' : 'Black'}`}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {/* Spectator count */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-400 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800">
-            <Users className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] bg-[var(--surface-hover)] px-3 py-1.5 rounded-xl border border-[var(--border)] font-semibold">
+            <Users className="w-3.5 h-3.5 text-[#d4ff00]" />
             <span>{spectatorCount} Spectators</span>
           </div>
 
           {/* Share room link */}
           <button
             onClick={handleCopyLink}
-            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00] hover:text-slate-950 text-[var(--text)] border border-[var(--border)] transition-all shadow-sm"
           >
             {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
             {copiedLink ? 'Copied!' : 'Share Link'}
           </button>
+
+          {/* Theme Toggle */}
+          <ThemeToggle />
         </div>
       </header>
 

@@ -1,21 +1,26 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { Urbanist, Cinzel_Decorative } from 'next/font/google';
+import './globals.css';
+import { ThemeProvider } from '@/context/ThemeContext';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const urbanist = Urbanist({
+  subsets: ['latin'],
+  variable: '--font-urbanist',
+  weight: ['300', '400', '500', '600', '700', '800', '900'],
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const cinzelDecorative = Cinzel_Decorative({
+  subsets: ['latin'],
+  variable: '--font-cinzel',
+  weight: ['700', '900'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: "ChessPulse — Real-Time Voice Chess & 3D Capture Showdown",
+  title: 'Our Chess. — Real-Time Voice Chess & 3D Showdowns',
   description:
-    "Lag-free multiplayer chess with peer-to-peer WebRTC voice talk, cinematic 3D piece showdowns, and live spectator arena.",
+    'Our Chess. is a high-contrast modern chess arena with Urbanist typography, Acid-Lime aesthetics, WebRTC real-time voice banter, and 3D spiral piece showdowns.',
 };
 
 export default function RootLayout({
@@ -24,8 +29,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#090d16] text-slate-100">{children}</body>
+    <html lang="en" className={`${urbanist.variable} ${cinzelDecorative.variable} dark antialiased`}>
+      <body className="min-h-full flex flex-col font-sans transition-colors duration-200">
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

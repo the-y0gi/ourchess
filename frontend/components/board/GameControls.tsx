@@ -1,6 +1,6 @@
 'use client';
 
-import { Flag, Handshake, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Flag, Handshake, RotateCcw } from 'lucide-react';
 
 interface GameControlsProps {
   onResign: () => void;
@@ -20,7 +20,7 @@ export const GameControls = ({
   if (isSpectator) return null;
 
   return (
-    <div className="flex items-center justify-center gap-2 p-2 bg-slate-900/80 border border-slate-800 rounded-2xl">
+    <div className="flex items-center justify-center gap-2 p-2 bg-surface border border-border rounded-2xl w-full">
       {!isGameOver ? (
         <>
           <button
@@ -29,26 +29,26 @@ export const GameControls = ({
                 onResign();
               }
             }}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700/80 hover:border-rose-500/40 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl bg-surface-hover hover:bg-rose-500/20 text-text-muted hover:text-rose-400 border border-border hover:border-rose-500/50 transition-all"
           >
-            <Flag className="w-3.5 h-3.5 text-rose-400" />
+            <Flag className="w-3.5 h-3.5 text-rose-500" />
             Resign
           </button>
 
           <button
             onClick={onOfferDraw}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 border border-slate-700/80 hover:border-amber-500/40 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl bg-surface-hover hover:bg-[#d4ff00]/20 text-text-muted hover:text-[#d4ff00] border border-border hover:border-[#d4ff00]/50 transition-all"
           >
-            <Handshake className="w-3.5 h-3.5 text-amber-400" />
+            <Handshake className="w-3.5 h-3.5 text-[#d4ff00]" />
             Offer Draw
           </button>
         </>
       ) : (
         <button
           onClick={onRematch}
-          className="flex items-center gap-2 px-5 py-2 text-sm font-bold rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20 transition-all hover:scale-105"
+          className="flex items-center gap-2 px-6 py-2.5 text-xs font-black uppercase tracking-wider rounded-xl bg-[#d4ff00] hover:bg-[#c2ea00] text-slate-950 shadow-lg shadow-[#d4ff00]/25 transition-all hover:scale-105 active:scale-95"
         >
-          <RotateCcw className="w-4 h-4" />
+          <RotateCcw className="w-4 h-4 stroke-[2.5]" />
           Request Rematch
         </button>
       )}
