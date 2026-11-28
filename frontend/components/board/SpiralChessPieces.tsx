@@ -25,6 +25,70 @@ interface PiecePalette {
   cleftColor: string;
 }
 
+const PieceDefs = ({ palette, isWhite }: { palette: PiecePalette; isWhite: boolean }) => (
+  <defs>
+    {/* 3D Cylindrical Sculpture Lighting */}
+    <linearGradient id={palette.gradFrontId} x1="0%" y1="0%" x2="100%" y2="0%">
+      {isWhite ? (
+        <>
+          <stop offset="0%" stopColor="#cbd5e1" />
+          <stop offset="24%" stopColor="#ffffff" />
+          <stop offset="56%" stopColor="#e2e8f0" />
+          <stop offset="86%" stopColor="#94a3b8" />
+          <stop offset="100%" stopColor="#cbd5e1" />
+        </>
+      ) : (
+        <>
+          <stop offset="0%" stopColor="#16161b" />
+          <stop offset="26%" stopColor="#464652" />
+          <stop offset="56%" stopColor="#1e1e24" />
+          <stop offset="88%" stopColor="#0b0b0e" />
+          <stop offset="100%" stopColor="#2e2e37" />
+        </>
+      )}
+    </linearGradient>
+
+    {/* Recessed 3D Inner Wall Depth along Cutout Edge */}
+    <linearGradient id={palette.gradInnerWallId} x1="0%" y1="0%" x2="100%" y2="100%">
+      {isWhite ? (
+        <>
+          <stop offset="0%" stopColor="#475569" />
+          <stop offset="100%" stopColor="#94a3b8" />
+        </>
+      ) : (
+        <>
+          <stop offset="0%" stopColor="#050507" />
+          <stop offset="100%" stopColor="#272730" />
+        </>
+      )}
+    </linearGradient>
+
+    {/* Head / Crown Studio Gradient */}
+    <linearGradient id={palette.gradCrownId} x1="15%" y1="0%" x2="90%" y2="100%">
+      {isWhite ? (
+        <>
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="55%" stopColor="#e2e8f0" />
+          <stop offset="100%" stopColor="#94a3b8" />
+        </>
+      ) : (
+        <>
+          <stop offset="0%" stopColor="#4a4a56" />
+          <stop offset="48%" stopColor="#1e1e24" />
+          <stop offset="100%" stopColor="#09090b" />
+        </>
+      )}
+    </linearGradient>
+
+    {/* Soft Studio Contact Shadow */}
+    <radialGradient id={palette.shadowId} cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stopColor="#000000" stopOpacity={isWhite ? 0.3 : 0.48} />
+      <stop offset="70%" stopColor="#000000" stopOpacity={isWhite ? 0.1 : 0.18} />
+      <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+    </radialGradient>
+  </defs>
+);
+
 const usePiecePalette = (color: 'w' | 'b') => {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, '');
@@ -41,71 +105,7 @@ const usePiecePalette = (color: 'w' | 'b') => {
     cleftColor: isWhite ? '#475569' : '#09090b',
   };
 
-  const Defs = () => (
-    <defs>
-      {/* 3D Cylindrical Sculpture Lighting */}
-      <linearGradient id={palette.gradFrontId} x1="0%" y1="0%" x2="100%" y2="0%">
-        {isWhite ? (
-          <>
-            <stop offset="0%" stopColor="#cbd5e1" />
-            <stop offset="24%" stopColor="#ffffff" />
-            <stop offset="56%" stopColor="#e2e8f0" />
-            <stop offset="86%" stopColor="#94a3b8" />
-            <stop offset="100%" stopColor="#cbd5e1" />
-          </>
-        ) : (
-          <>
-            <stop offset="0%" stopColor="#16161b" />
-            <stop offset="26%" stopColor="#464652" />
-            <stop offset="56%" stopColor="#1e1e24" />
-            <stop offset="88%" stopColor="#0b0b0e" />
-            <stop offset="100%" stopColor="#2e2e37" />
-          </>
-        )}
-      </linearGradient>
-
-      {/* Recessed 3D Inner Wall Depth along Cutout Edge */}
-      <linearGradient id={palette.gradInnerWallId} x1="0%" y1="0%" x2="100%" y2="100%">
-        {isWhite ? (
-          <>
-            <stop offset="0%" stopColor="#475569" />
-            <stop offset="100%" stopColor="#94a3b8" />
-          </>
-        ) : (
-          <>
-            <stop offset="0%" stopColor="#050507" />
-            <stop offset="100%" stopColor="#272730" />
-          </>
-        )}
-      </linearGradient>
-
-      {/* Head / Crown Studio Gradient */}
-      <linearGradient id={palette.gradCrownId} x1="15%" y1="0%" x2="90%" y2="100%">
-        {isWhite ? (
-          <>
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="55%" stopColor="#e2e8f0" />
-            <stop offset="100%" stopColor="#94a3b8" />
-          </>
-        ) : (
-          <>
-            <stop offset="0%" stopColor="#4a4a56" />
-            <stop offset="48%" stopColor="#1e1e24" />
-            <stop offset="100%" stopColor="#09090b" />
-          </>
-        )}
-      </linearGradient>
-
-      {/* Soft Studio Contact Shadow */}
-      <radialGradient id={palette.shadowId} cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor="#000000" stopOpacity={isWhite ? 0.3 : 0.48} />
-        <stop offset="70%" stopColor="#000000" stopOpacity={isWhite ? 0.1 : 0.18} />
-        <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-  );
-
-  return { palette, Defs };
+  return { palette, isWhite };
 };
 
 /**
@@ -158,11 +158,11 @@ const PieceBase = ({
 
 // 1. KING — Tallest Sculpted Tower, Open Spiral Window + Lower Flute Groove
 export const SpiralKing = ({ color, svgStyle }: PieceProps) => {
-  const { palette, Defs } = usePiecePalette(color);
+  const { palette, isWhite } = usePiecePalette(color);
 
   return (
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
-      <Defs />
+      <PieceDefs palette={palette} isWhite={isWhite} />
 
       <PieceBase palette={palette} width={22} />
 
@@ -252,11 +252,11 @@ export const SpiralKing = ({ color, svgStyle }: PieceProps) => {
 
 // 2. QUEEN — Slender Architectural Spiral & Delicate Coronet
 export const SpiralQueen = ({ color, svgStyle }: PieceProps) => {
-  const { palette, Defs } = usePiecePalette(color);
+  const { palette, isWhite } = usePiecePalette(color);
 
   return (
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
-      <Defs />
+      <PieceDefs palette={palette} isWhite={isWhite} />
 
       <PieceBase palette={palette} width={20.5} />
 
@@ -321,11 +321,11 @@ export const SpiralQueen = ({ color, svgStyle }: PieceProps) => {
 
 // 3. ROOK — Turret Cylinder with Crisp Battlements & Open Diagonal Slot
 export const SpiralRook = ({ color, svgStyle }: PieceProps) => {
-  const { palette, Defs } = usePiecePalette(color);
+  const { palette, isWhite } = usePiecePalette(color);
 
   return (
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
-      <Defs />
+      <PieceDefs palette={palette} isWhite={isWhite} />
 
       <PieceBase palette={palette} width={19.5} />
 
@@ -381,11 +381,11 @@ export const SpiralRook = ({ color, svgStyle }: PieceProps) => {
 
 // 4. BISHOP — Tall Mitre with Diagonal Cleft & Open Spiral Waist
 export const SpiralBishop = ({ color, svgStyle }: PieceProps) => {
-  const { palette, Defs } = usePiecePalette(color);
+  const { palette, isWhite } = usePiecePalette(color);
 
   return (
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
-      <Defs />
+      <PieceDefs palette={palette} isWhite={isWhite} />
 
       <PieceBase palette={palette} width={19} />
 
@@ -457,11 +457,11 @@ export const SpiralBishop = ({ color, svgStyle }: PieceProps) => {
 
 // 5. KNIGHT — Chiseled Geometric Horse Head & Sweeping Open Spiral Neck
 export const SpiralKnight = ({ color, svgStyle }: PieceProps) => {
-  const { palette, Defs } = usePiecePalette(color);
+  const { palette, isWhite } = usePiecePalette(color);
 
   return (
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
-      <Defs />
+      <PieceDefs palette={palette} isWhite={isWhite} />
 
       <PieceBase palette={palette} width={19.5} />
 
@@ -510,11 +510,11 @@ export const SpiralKnight = ({ color, svgStyle }: PieceProps) => {
 
 // 6. PAWN — Compact Poised Sphere on Cup Collar & Open Spiral Pedestal
 export const SpiralPawn = ({ color, svgStyle }: PieceProps) => {
-  const { palette, Defs } = usePiecePalette(color);
+  const { palette, isWhite } = usePiecePalette(color);
 
   return (
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
-      <Defs />
+      <PieceDefs palette={palette} isWhite={isWhite} />
 
       <PieceBase palette={palette} width={17.5} />
 

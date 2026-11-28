@@ -118,6 +118,7 @@ export default function HomePage() {
 
       <main className="flex-1 flex flex-col w-full">
         <HeroSection
+          username={username}
           isConnected={isConnected}
           selectedTimeControl={selectedTimeControl}
           onSelectTimeControl={setSelectedTimeControl}

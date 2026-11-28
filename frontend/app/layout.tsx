@@ -29,8 +29,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${urbanist.variable} ${cinzelDecorative.variable} dark antialiased`}>
-      <body className="min-h-full flex flex-col font-sans transition-colors duration-200">
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+      className={`${urbanist.variable} ${cinzelDecorative.variable} dark antialiased`}
+    >
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col font-sans transition-colors duration-200"
+      >
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
