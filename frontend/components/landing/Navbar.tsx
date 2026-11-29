@@ -31,7 +31,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
         {/* Brand Lockup */}
         <a href="#" className="flex items-center gap-2.5 group">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-[#d4ff00] border border-zinc-950/15 flex items-center justify-center shadow-md shadow-[#d4ff00]/20 transition-transform group-hover:scale-105">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-[#d4ff00] border border-[var(--lime-btn-border)] flex items-center justify-center shadow-md shadow-[#d4ff00]/20 transition-transform group-hover:scale-105">
             <div className="w-6 h-6 sm:w-7 sm:h-7">
               <SpiralKing color="b" />
             </div>
@@ -39,7 +39,10 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
           <div className="flex items-baseline">
             <span className="font-black text-xl sm:text-2xl tracking-tight text-[var(--text)]">
               Our Chess
-              <span className="inline-block w-2 h-2 rounded-full bg-[#d4ff00] border border-zinc-950/25 dark:border-transparent ml-0.5" />
+              <span
+                className="inline-block w-2 h-2 rounded-full bg-[#d4ff00] ml-0.5"
+                style={{ border: '1px solid var(--dot-accent-border)' }}
+              />
             </span>
           </div>
         </a>
@@ -77,11 +80,8 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
           {/* Server Live Status Pill */}
           <div className="hidden sm:flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm">
             <span
-              className={`w-2 h-2 rounded-full ${
-                isConnected
-                  ? 'bg-emerald-500 dark:bg-[#d4ff00] animate-pulse'
-                  : 'bg-rose-500'
-              }`}
+              className={`w-2 h-2 rounded-full ${isConnected ? 'animate-pulse' : 'bg-rose-500'}`}
+              style={isConnected ? { backgroundColor: 'var(--dot-live)' } : undefined}
             />
             <span className="text-[var(--text-muted)] text-[11px]">
               {isConnected ? 'Engine Live' : 'Offline'}

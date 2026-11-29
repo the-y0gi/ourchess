@@ -72,11 +72,17 @@ export const HeroSection = ({
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* LEFT COLUMN: Monumental Wordmark + Sleek Play Command Console */}
         <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left">
-          {/* High-Contrast Pill Badge (Obeys class-based dark mode!) */}
+          {/* High-Contrast Pill Badge (Deterministic Light & Dark Variables!) */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-950 text-[#d4ff00] dark:bg-[#d4ff00]/10 dark:border dark:border-[#d4ff00]/30 text-[11px] font-extrabold uppercase tracking-[0.18em] shadow-sm mb-4"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-[0.18em] shadow-sm mb-4"
+            style={{
+              backgroundColor: 'var(--pill-bg)',
+              borderColor: 'var(--pill-border)',
+              borderWidth: '1px',
+              color: 'var(--pill-text)',
+            }}
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Voice Chess • 3D Showdowns • Live Arena</span>
@@ -90,7 +96,10 @@ export const HeroSection = ({
             className="text-[clamp(3rem,6vw,5.25rem)] font-black tracking-[-0.045em] leading-[0.9] text-[var(--text)] select-none"
           >
             Our Chess
-            <span className="inline-block w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#d4ff00] border border-zinc-950/30 dark:border-transparent ml-1.5 align-baseline" />
+            <span
+              className="inline-block w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#d4ff00] ml-1.5 align-baseline"
+              style={{ border: '1px solid var(--dot-accent-border)' }}
+            />
           </motion.h1>
 
           {/* Editorial Sub-Headline & Split Lockup */}
@@ -105,7 +114,10 @@ export const HeroSection = ({
             </p>
             <div className="mt-2 flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">
               <span>WebRTC P2P Voice</span>
-              <span className="w-5 h-5 rounded-md bg-zinc-950 dark:bg-[#d4ff00]/15 flex items-center justify-center shadow-sm">
+              <span
+                className="w-5 h-5 rounded-md flex items-center justify-center shadow-sm"
+                style={{ backgroundColor: 'var(--star-bg)' }}
+              >
                 <svg width="11" height="11" viewBox="0 0 24 24" className="text-[#d4ff00] fill-current">
                   <path d="M12 0L14.6 8.4L23 5.8L16.8 12L23 18.2L14.6 15.6L12 24L9.4 15.6L1 18.2L7.2 12L1 5.8L9.4 8.4L12 0Z" />
                 </svg>
@@ -120,7 +132,8 @@ export const HeroSection = ({
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.15 }}
-            className="mt-6 w-full max-w-xl rounded-[1.85rem] bg-[var(--surface)]/95 backdrop-blur-xl border-2 border-[var(--border)] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.14)] dark:shadow-2xl p-4 sm:p-5 text-left"
+            className="mt-6 w-full max-w-xl rounded-[1.85rem] bg-[var(--surface)]/95 backdrop-blur-xl border-2 border-[var(--border)] p-4 sm:p-5 text-left"
+            style={{ boxShadow: 'var(--card-shadow)' }}
           >
             {/* Mode Switch Tabs */}
             <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--bg)] border border-[var(--border)] mb-4">
@@ -128,7 +141,7 @@ export const HeroSection = ({
                 onClick={() => setActiveTab('create')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-extrabold transition-all ${
                   activeTab === 'create'
-                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-zinc-950/15'
+                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
@@ -140,7 +153,7 @@ export const HeroSection = ({
                 onClick={() => setActiveTab('matchmaking')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-extrabold transition-all ${
                   activeTab === 'matchmaking'
-                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-zinc-950/15'
+                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
@@ -152,7 +165,7 @@ export const HeroSection = ({
                 onClick={() => setActiveTab('join')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-extrabold transition-all ${
                   activeTab === 'join'
-                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-zinc-950/15'
+                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
@@ -173,7 +186,7 @@ export const HeroSection = ({
                   </span>
                 </div>
 
-                {/* Clean 3-Row Geometric Time Control Grid (Zero Overflow) */}
+                {/* Clean 3-Row Geometric Time Control Grid */}
                 <div className="grid grid-cols-5 gap-2 mb-4">
                   {TIME_PRESETS.map(({ key, label, sub, Icon }) => {
                     const active = selectedTimeControl === key;
@@ -184,7 +197,7 @@ export const HeroSection = ({
                         disabled={isSearchingMatch}
                         className={`flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition-all ${
                           active
-                            ? 'bg-[#d4ff00] border-zinc-950/25 dark:border-[#d4ff00] text-zinc-950 font-black shadow-md shadow-[#d4ff00]/20 scale-[1.03]'
+                            ? 'bg-[#d4ff00] border-[var(--lime-btn-border)] text-zinc-950 font-black shadow-md shadow-[#d4ff00]/20 scale-[1.03]'
                             : 'bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--text-muted)]/50 hover:text-[var(--text)]'
                         } disabled:opacity-60`}
                       >
@@ -213,7 +226,7 @@ export const HeroSection = ({
                   <button
                     onClick={onCreateRoom}
                     disabled={isCreatingRoom || !isConnected}
-                    className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-zinc-950/20 text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
+                    className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                   >
                     <Swords className="w-4 h-4 stroke-[2.5]" />
                     {isCreatingRoom ? 'Creating Match Room...' : 'Create Room & Invite Friend'}
@@ -238,7 +251,7 @@ export const HeroSection = ({
                   <button
                     onClick={onStartMatchmaking}
                     disabled={!isConnected}
-                    className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-zinc-950/20 text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
+                    className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                   >
                     <Zap className="w-4 h-4 stroke-[2.5]" />
                     Find Live Opponent Now
@@ -264,7 +277,7 @@ export const HeroSection = ({
                 <button
                   type="submit"
                   disabled={!roomCode.trim()}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-zinc-950/20 text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                 >
                   <Users className="w-4 h-4 stroke-[2.5]" />
                   Enter Room / Spectate
@@ -276,7 +289,10 @@ export const HeroSection = ({
             {/* Status Strip */}
             <div className="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] font-semibold">
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#d4ff00]" />
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: 'var(--dot-live)' }}
+                />
                 Guest Play Active • Google Auth Next
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border)]">

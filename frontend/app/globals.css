@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   /* Light Mode Palette */
@@ -16,6 +15,17 @@
   --board-dark: #71717a;
   --board-light: #e4e4e7;
   --grid-line: rgba(9, 9, 11, 0.045);
+
+  /* Deterministic Theme UI Tokens (Independent of OS dark mode) */
+  --pill-bg: #09090b;
+  --pill-border: #09090b;
+  --pill-text: #d4ff00;
+  --dot-live: #10b981;
+  --dot-accent-border: rgba(9, 9, 11, 0.28);
+  --star-bg: #09090b;
+  --card-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.13);
+  --lime-btn-border: rgba(9, 9, 11, 0.22);
+  --showcase-frame: #18181b;
 }
 
 .dark {
@@ -33,6 +43,17 @@
   --board-dark: #15151b;
   --board-light: #2b2b35;
   --grid-line: rgba(255, 255, 255, 0.04);
+
+  /* Deterministic Dark Tokens */
+  --pill-bg: rgba(212, 255, 0, 0.12);
+  --pill-border: rgba(212, 255, 0, 0.35);
+  --pill-text: #d4ff00;
+  --dot-live: #d4ff00;
+  --dot-accent-border: transparent;
+  --star-bg: rgba(212, 255, 0, 0.15);
+  --card-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+  --lime-btn-border: #d4ff00;
+  --showcase-frame: #27272a;
 }
 
 @theme inline {

@@ -94,21 +94,24 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
       className="relative w-full max-w-[440px] xl:max-w-[465px] mx-auto"
     >
       {/* Ambient Glow Behind Arena Card */}
-      <div className="absolute -inset-6 bg-[#d4ff00]/15 dark:bg-[#d4ff00]/10 blur-3xl rounded-full pointer-events-none" />
+      <div className="absolute -inset-6 bg-[#d4ff00]/12 blur-3xl rounded-full pointer-events-none" />
 
-      {/* Floating Spectator Badge (Top Right) */}
+      {/* Floating Spectator Badge (Top Right with Cutout Halo) */}
       <motion.div
         animate={{ y: [0, -3, 0] }}
         transition={{ repeat: Infinity, duration: 3.5, ease: 'easeInOut' }}
-        className="hidden sm:flex absolute -top-3.5 -right-2 z-20 items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-950 text-white border border-zinc-800 shadow-xl text-[11px] font-bold"
+        className="hidden sm:flex absolute -top-3.5 right-5 z-20 items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-950 text-white border-2 border-[var(--surface)] shadow-xl text-[11px] font-bold tracking-tight"
       >
-        <span className="w-2 h-2 rounded-full bg-[#d4ff00] animate-pulse" />
+        <span className="w-2 h-2 rounded-full bg-[#d4ff00] animate-pulse shadow-sm shadow-[#d4ff00]" />
         <Eye className="w-3.5 h-3.5 text-[#d4ff00]" />
         <span>14 Watching Live</span>
       </motion.div>
 
       {/* Main Preview Card */}
-      <div className="relative z-10 rounded-[1.85rem] bg-[var(--surface)] border-2 border-[var(--border)] p-3.5 sm:p-4 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.16)] dark:shadow-2xl">
+      <div
+        className="relative z-10 rounded-[1.85rem] bg-[var(--surface)] border-2 border-[var(--border)] p-3.5 sm:p-4"
+        style={{ boxShadow: 'var(--card-shadow)' }}
+      >
         {/* Opponent Player Bar */}
         <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-[var(--surface-hover)] border border-[var(--border)] mb-2.5">
           <div className="flex items-center gap-2.5">
@@ -125,11 +128,20 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
               <div className="flex items-center gap-1.5">
                 <Mic className="w-2.5 h-2.5 text-[var(--lime-text)]" />
                 <span className="text-[10px] font-bold text-[var(--lime-text)]">Voice Live</span>
-                {/* Equalizer Bars */}
+                {/* Deterministic Theme Equalizer Bars */}
                 <span className="flex items-end gap-0.5 h-2">
-                  <span className="w-0.5 h-1 bg-emerald-600 dark:bg-[#d4ff00] rounded-full animate-pulse" />
-                  <span className="w-0.5 h-2 bg-emerald-600 dark:bg-[#d4ff00] rounded-full animate-pulse" />
-                  <span className="w-0.5 h-1 bg-emerald-600 dark:bg-[#d4ff00] rounded-full animate-pulse" />
+                  <span
+                    className="w-0.5 h-1 rounded-full animate-pulse"
+                    style={{ backgroundColor: 'var(--dot-live)' }}
+                  />
+                  <span
+                    className="w-0.5 h-2 rounded-full animate-pulse"
+                    style={{ backgroundColor: 'var(--dot-live)' }}
+                  />
+                  <span
+                    className="w-0.5 h-1 rounded-full animate-pulse"
+                    style={{ backgroundColor: 'var(--dot-live)' }}
+                  />
                 </span>
               </div>
             </div>
@@ -141,7 +153,7 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
           </div>
         </div>
 
-        {/* Interactive 8x8 Tactical Preview Board (100% Unobstructed Squares) */}
+        {/* Interactive 8x8 Tactical Preview Board */}
         <div className="relative rounded-2xl overflow-hidden border border-[var(--border)] aspect-square w-full grid grid-cols-8 grid-rows-8 select-none shadow-inner">
           {RANKS.map((rank, rIdx) =>
             FILES.map((file, fIdx) => {
@@ -199,7 +211,7 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
         </div>
 
         {/* User Bottom Player Bar */}
-        <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-[#d4ff00]/15 border border-[#d4ff00]/50">
+        <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-[#d4ff00]/15 border border-[#d4ff00]/45">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-white border border-zinc-300 flex items-center justify-center p-0.5">
               <SpiralKing color="w" />
@@ -215,20 +227,20 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#d4ff00] border border-zinc-950/15 text-zinc-950 font-mono text-xs font-black shadow-sm">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#d4ff00] border border-[var(--lime-btn-border)] text-zinc-950 font-mono text-xs font-black shadow-sm">
             <Clock className="w-3 h-3 stroke-[2.5]" />
             <span>10:00</span>
           </div>
         </div>
       </div>
 
-      {/* Floating 3D Capture Ready Badge (Bottom Left) */}
+      {/* Floating 3D Capture Ready Badge (Bottom Left with Cutout Halo) */}
       <motion.div
         animate={{ y: [0, 3, 0] }}
         transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }}
-        className="hidden sm:flex absolute -bottom-3.5 -left-2 z-20 items-center gap-2 px-3 py-1.5 rounded-full bg-[#d4ff00] text-zinc-950 border border-zinc-950/20 shadow-xl text-[11px] font-black"
+        className="hidden sm:flex absolute -bottom-3.5 left-5 z-20 items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-950 text-[#d4ff00] border-2 border-[var(--surface)] shadow-xl text-[11px] font-extrabold tracking-tight"
       >
-        <Swords className="w-3.5 h-3.5 stroke-[2.5]" />
+        <Swords className="w-3.5 h-3.5" />
         <span>3D Capture Showdown Armed</span>
       </motion.div>
     </motion.div>
