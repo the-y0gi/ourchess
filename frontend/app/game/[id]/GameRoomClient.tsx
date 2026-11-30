@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { Share2, Users, ArrowLeft, Swords, Trophy, Copy, Check } from 'lucide-react';
+import { Share2, Users, ArrowLeft, Trophy, Check } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
 import { useChessGame } from '@/hooks/useChessGame';
 import { useWebRTC } from '@/hooks/useWebRTC';
@@ -20,16 +20,52 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessMark } from '@/components/ui/OurChessLogo';
 
+interface RoomPlayer {
+  username?: string;
+  isGuest?: boolean;
+}
+
+interface CapturedPieceItem {
+  type: string;
+  color: string;
+}
+
+interface RoomTimers {
+  whiteTime: number;
+  blackTime: number;
+  activePlayer: 'w' | 'b';
+}
+
+interface RoomPayload {
+  white: RoomPlayer | null;
+  black: RoomPlayer | null;
+  spectatorCount?: number;
+  status: string;
+  fen: string;
+  timers?: RoomTimers;
+  capturedPieces?: {
+    w: CapturedPieceItem[];
+    b: CapturedPieceItem[];
+  };
+}
+
+interface GameOverResult {
+  status: string;
+  winner: string | null;
+  reason: string;
+  winnerUser?: RoomPlayer | null;
+}
+
 export function GameRoomClient({ roomId }: { roomId: string }) {
   const router = useRouter();
 
-  const { socket, isConnected } = useSocket();
+  const { socket } = useSocket();
   const sounds = useSoundEffects();
 
   // Room & Player State
   const [role, setRole] = useState<'w' | 'b' | 'spectator'>('w');
-  const [whitePlayer, setWhitePlayer] = useState<any>(null);
-  const [blackPlayer, setBlackPlayer] = useState<any>(null);
+  const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
+  const [blackPlayer, setBlackPlayer] = useState<RoomPlayer | null>(null);
   const [spectatorCount, setSpectatorCount] = useState(0);
   const [gameStatus, setGameStatus] = useState<string>('WAITING');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -41,8 +77,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   // Captured Pieces
   const [capturedPieces, setCapturedPieces] = useState<{
-    w: Array<{ type: string; color: string }>;
-    b: Array<{ type: string; color: string }>;
+    w: CapturedPieceItem[];
+    b: CapturedPieceItem[];
   }>({ w: [], b: [] });
 
   // 3D Capture Showdown
@@ -53,11 +89,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [floatingEmote, setFloatingEmote] = useState<{ emoji: string; id: number } | null>(null);
 
   // Game Over
-  const [gameOverResult, setGameOverResult] = useState<{
-    winner: string | null;
-    reason: string;
-    winnerUser?: any;
-  } | null>(null);
+  const [gameOverResult, setGameOverResult] = useState<GameOverResult | null>(null);
 
   // Draw Offer notification
   const [incomingDrawOffer, setIncomingDrawOffer] = useState(false);
@@ -119,7 +151,13 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     });
 
     // Room joined callback
-    const handleRoomJoined = ({ role: assignedRole, room }: any) => {
+    const handleRoomJoined = ({
+      role: assignedRole,
+      room,
+    }: {
+      role: 'w' | 'b' | 'spectator';
+      room: RoomPayload;
+    }) => {
       setRole(assignedRole);
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
@@ -133,14 +171,22 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     };
 
     // User joined room notification
-    const handleUserJoined = ({ role: joinedRole, user, room }: any) => {
+    const handleUserJoined = ({
+      role: joinedRole,
+      user,
+      room,
+    }: {
+      role: 'w' | 'b' | 'spectator';
+      user: RoomPlayer;
+      room: RoomPayload;
+    }) => {
       if (joinedRole === 'w') setWhitePlayer(user);
       if (joinedRole === 'b') setBlackPlayer(user);
       setGameStatus(room.status);
     };
 
     // Game Start
-    const handleGameStart = ({ room }: any) => {
+    const handleGameStart = ({ room }: { room: RoomPayload }) => {
       setGameStatus('IN_PROGRESS');
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
@@ -149,7 +195,19 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     };
 
     // Move Made
-    const handleMoveMade = ({ move, fen: newFen, turn: newTurn, isCheck: checkNow, captureInfo, capturedPieces: newCaptured, timers }: any) => {
+    const handleMoveMade = ({
+      fen: newFen,
+      isCheck: checkNow,
+      captureInfo,
+      capturedPieces: newCaptured,
+      timers,
+    }: {
+      fen: string;
+      isCheck?: boolean;
+      captureInfo?: CaptureEvent | null;
+      capturedPieces?: { w: CapturedPieceItem[]; b: CapturedPieceItem[] };
+      timers?: RoomTimers;
+    }) => {
       syncFen(newFen);
       if (timers) {
         setWhiteTime(timers.whiteTime);
@@ -176,7 +234,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     };
 
     // Timer Ticks
-    const handleTimerTick = ({ whiteTime: wt, blackTime: bt, activePlayer }: any) => {
+    const handleTimerTick = ({ whiteTime: wt, blackTime: bt, activePlayer }: RoomTimers) => {
       setWhiteTime(wt);
       setBlackTime(bt);
       setActivePlayerColor(activePlayer);
@@ -188,7 +246,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     };
 
     // Game Over
-    const handleGameOver = (result: any) => {
+    const handleGameOver = (result: GameOverResult) => {
       setGameStatus(result.status);
       setGameOverResult(result);
       sounds.playCheckmate();
@@ -219,7 +277,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     };
 
     // Emote
-    const handleChatEmote = ({ emoteId, sender }: any) => {
+    const handleChatEmote = ({ emoteId }: { emoteId: string }) => {
       const emojiMap: Record<string, string> = {
         crying_king: '😭',
         fire: '🔥',
