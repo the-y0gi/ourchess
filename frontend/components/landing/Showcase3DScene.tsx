@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
-import { RotateCw, Sparkles } from 'lucide-react';
+import { RotateCw, Sparkles, Zap } from 'lucide-react';
 import {
   createSpiralPieceMaterials,
   createSpiralPiece3D,
@@ -20,42 +20,66 @@ const squareToWorld = (sq: string): THREE.Vector3 => {
   return new THREE.Vector3(x, 0.05, z);
 };
 
-// Real mid-game tactical position inspired by Image 3 (Rxe4 capture!)
+// Classic Giuoco Pianissimo position (1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3 Nf6 5. O-O O-O 6. Nc3 d6)
+// Next 5 genuine moves: 1. Bg5 Be6 2. Nd5 Na5? 3. Bxf6! (Pins & shatters f6 Knight!)
 const BOARD_SETUP: Array<{ sq: string; type: PieceType3D; color: PieceColor3D; id?: string }> = [
-  // White pieces
+  // White pieces (16)
   { sq: 'a1', type: 'r', color: 'w' },
-  { sq: 'b1', type: 'n', color: 'w' },
+  { sq: 'c1', type: 'b', color: 'w', id: 'wBishop' },
   { sq: 'd1', type: 'q', color: 'w' },
-  { sq: 'e1', type: 'r', color: 'w', id: 'attacker' },
+  { sq: 'f1', type: 'r', color: 'w' },
   { sq: 'g1', type: 'k', color: 'w' },
+  { sq: 'c3', type: 'n', color: 'w', id: 'wKnight' },
+  { sq: 'c4', type: 'b', color: 'w' },
+  { sq: 'f3', type: 'n', color: 'w' },
   { sq: 'a2', type: 'p', color: 'w' },
   { sq: 'b2', type: 'p', color: 'w' },
   { sq: 'c2', type: 'p', color: 'w' },
+  { sq: 'd3', type: 'p', color: 'w' },
+  { sq: 'e4', type: 'p', color: 'w' },
   { sq: 'f2', type: 'p', color: 'w' },
-  { sq: 'g3', type: 'p', color: 'w' },
+  { sq: 'g2', type: 'p', color: 'w' },
   { sq: 'h2', type: 'p', color: 'w' },
-  { sq: 'f3', type: 'n', color: 'w' },
-  { sq: 'b5', type: 'b', color: 'w' },
-  { sq: 'g5', type: 'b', color: 'w' },
 
-  // Black pieces
+  // Black pieces (16)
   { sq: 'a8', type: 'r', color: 'b' },
-  { sq: 'b8', type: 'n', color: 'b' },
-  { sq: 'e8', type: 'k', color: 'b' },
-  { sq: 'g8', type: 'n', color: 'b' },
-  { sq: 'h8', type: 'r', color: 'b' },
+  { sq: 'c8', type: 'b', color: 'b', id: 'bBishop' },
+  { sq: 'd8', type: 'q', color: 'b' },
+  { sq: 'f8', type: 'r', color: 'b' },
+  { sq: 'g8', type: 'k', color: 'b' },
+  { sq: 'c5', type: 'b', color: 'b' },
+  { sq: 'c6', type: 'n', color: 'b', id: 'bKnight' },
+  { sq: 'f6', type: 'n', color: 'b', id: 'targetKnight' },
   { sq: 'a7', type: 'p', color: 'b' },
   { sq: 'b7', type: 'p', color: 'b' },
   { sq: 'c7', type: 'p', color: 'b' },
+  { sq: 'd6', type: 'p', color: 'b' },
+  { sq: 'e5', type: 'p', color: 'b' },
   { sq: 'f7', type: 'p', color: 'b' },
   { sq: 'g7', type: 'p', color: 'b' },
   { sq: 'h7', type: 'p', color: 'b' },
-  { sq: 'c5', type: 'b', color: 'b' },
-  { sq: 'e5', type: 'p', color: 'b' },
-  { sq: 'd4', type: 'p', color: 'b' },
-  { sq: 'g4', type: 'b', color: 'b' },
-  { sq: 'e4', type: 'q', color: 'b', id: 'target' },
 ];
+
+type PhaseState =
+  | 'INTRO'
+  | 'MOVE_1'
+  | 'MOVE_2'
+  | 'MOVE_3'
+  | 'MOVE_4'
+  | 'ATTACK'
+  | 'SLOWMO'
+  | 'SETTLED';
+
+const PHASE_LABELS: Record<PhaseState, string> = {
+  INTRO: 'Italian Game • Pin Setup',
+  MOVE_1: '1. White: Bg5 (Pin f6 Knight)',
+  MOVE_2: '1... Black: Be6 (Challenge Bc4)',
+  MOVE_3: '2. White: Nd5! (Double Pin Pressure)',
+  MOVE_4: '2... Black: Na5? (Attack Bishop)',
+  ATTACK: '3. White: Bxf6! Tactical Strike',
+  SLOWMO: 'SLOW-MO 0.16x • 3D SHATTER',
+  SETTLED: '3. Bxf6! — Knight Captured',
+};
 
 interface ShatterChunk {
   mesh: THREE.Mesh;
@@ -63,7 +87,7 @@ interface ShatterChunk {
   originRot: THREE.Euler;
   vel: THREE.Vector3;
   rotVel: THREE.Vector3;
-  initialScale: number;
+  initialScale: THREE.Vector3;
 }
 
 const createStudioBackdropTexture = (): THREE.CanvasTexture => {
@@ -84,9 +108,6 @@ const createStudioBackdropTexture = (): THREE.CanvasTexture => {
   return tex;
 };
 
-/**
- * Generates crisp algebraic coordinate strips (a-h / 1-8) for the luxury board rim
- */
 const createCoordinateStripTexture = (labels: string[]): THREE.CanvasTexture => {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -112,7 +133,6 @@ const createFull8x8Board = () => {
   const boardGroup = new THREE.Group();
   const extraTextures: THREE.Texture[] = [];
 
-  // Tactile Slate & Stone Tiles with subtle gap revealing dark recessed grid
   const darkTileMat = new THREE.MeshStandardMaterial({
     color: 0x6b6d78,
     roughness: 0.42,
@@ -140,14 +160,12 @@ const createFull8x8Board = () => {
 
   const boardSpan = 8 * SQUARE_SIZE;
 
-  // Inner Acid-Lime Inlay Border around the 8x8 playing grid
   const inlayGeo = new THREE.BoxGeometry(boardSpan + 0.06, 0.095, boardSpan + 0.06);
   const inlayMat = new THREE.MeshBasicMaterial({ color: 0xd4ff00 });
   const inlay = new THREE.Mesh(inlayGeo, inlayMat);
   inlay.position.y = -0.005;
   boardGroup.add(inlay);
 
-  // Broad Luxury Matte-Obsidian Outer Tournament Rim
   const outerSpan = boardSpan + 0.56;
   const frameGeo = new THREE.BoxGeometry(outerSpan, 0.12, outerSpan);
   const frameMat = new THREE.MeshStandardMaterial({
@@ -160,7 +178,6 @@ const createFull8x8Board = () => {
   frame.receiveShadow = true;
   boardGroup.add(frame);
 
-  // Lower Stepped Base Plinth with subtle Acid-Lime underglow
   const plinthGeo = new THREE.BoxGeometry(outerSpan + 0.1, 0.06, outerSpan + 0.1);
   const plinthMat = new THREE.MeshStandardMaterial({
     color: 0x111217,
@@ -177,7 +194,6 @@ const createFull8x8Board = () => {
   trim.position.y = -0.135;
   boardGroup.add(trim);
 
-  // Algebraic Coordinates (a-h along Front, 1-8 along Left from Rank 1 to Rank 8)
   const fileTex = createCoordinateStripTexture(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
   const rankTex = createCoordinateStripTexture(['1', '2', '3', '4', '5', '6', '7', '8']);
   extraTextures.push(fileTex, rankTex);
@@ -200,28 +216,50 @@ const createFull8x8Board = () => {
   return { boardGroup, extraTextures };
 };
 
-const createSquareHighlight = (sq: string) => {
-  const pos = squareToWorld(sq);
+const createSquareHighlight = () => {
   const geo = new THREE.PlaneGeometry(SQUARE_SIZE - 0.03, SQUARE_SIZE - 0.03);
   const mat = new THREE.MeshBasicMaterial({
     color: 0xd4ff00,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0,
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(pos.x, 0.053, pos.z);
+  mesh.position.y = 0.053;
   return { mesh, mat };
+};
+
+/**
+ * Shared smooth piece lift & glide helper for normal turns
+ */
+const animateNormalMove = (
+  piece: THREE.Group | null,
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  rawProgress: number,
+  liftHeight = 0.22
+) => {
+  if (!piece) return;
+  const p = THREE.MathUtils.clamp(rawProgress, 0, 1);
+  const eased = p * p * (3 - 2 * p);
+  piece.position.lerpVectors(from, to, eased);
+  piece.position.y = 0.05 + Math.sin(p * Math.PI) * liftHeight;
 };
 
 export const Showcase3DScene = () => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const triggerStrikeRef = useRef<(() => void) | null>(null);
-  const [phaseLabel, setPhaseLabel] = useState<'OVERVIEW' | 'ATTACK' | 'SLOWMO' | 'SETTLED'>('OVERVIEW');
+  const replayFullRef = useRef<(() => void) | null>(null);
+  const jumpCaptureRef = useRef<(() => void) | null>(null);
+  const [phaseLabel, setPhaseLabel] = useState<PhaseState>('INTRO');
 
-  const handleReplayStrike = useCallback(() => {
-    triggerStrikeRef.current?.();
+  const handleReplayFull = useCallback(() => {
+    replayFullRef.current?.();
+  }, []);
+
+  const handleJumpCapture = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    jumpCaptureRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -280,9 +318,20 @@ export const Showcase3DScene = () => {
     blackCampSpot.position.set(0, 3.8, -2.2);
     scene.add(blackCampSpot);
 
-    const e4Pos = squareToWorld('e4');
+    // Precompute key square positions for the 5-move Italian Game Pin-and-Win sequence
+    const c1Pos = squareToWorld('c1');
+    const g5Pos = squareToWorld('g5');
+    const c8Pos = squareToWorld('c8');
+    const e6Pos = squareToWorld('e6');
+    const c3Pos = squareToWorld('c3');
+    const d5Pos = squareToWorld('d5');
+    const c6Pos = squareToWorld('c6');
+    const a5Pos = squareToWorld('a5');
+    const f6Pos = squareToWorld('f6');
+    const contactPos = f6Pos.clone().add(new THREE.Vector3(0.23, 0, 0.23));
+
     const impactFlashLight = new THREE.PointLight(0xd4ff00, 0, 8);
-    impactFlashLight.position.set(e4Pos.x, 0.85, e4Pos.z);
+    impactFlashLight.position.set(f6Pos.x, 0.85, f6Pos.z);
     scene.add(impactFlashLight);
 
     // 4. Main Stage & Luxury 8x8 Board
@@ -294,17 +343,24 @@ export const Showcase3DScene = () => {
 
     const pieceMaterials = createSpiralPieceMaterials();
 
-    const originHighlight = createSquareHighlight('e1');
-    const targetHighlight = createSquareHighlight('e4');
+    const originHighlight = createSquareHighlight();
+    const targetHighlight = createSquareHighlight();
     stageGroup.add(originHighlight.mesh);
     stageGroup.add(targetHighlight.mesh);
 
-    // 5. Place All 30 Real Pieces on the 8x8 Board
-    let attackerRook: THREE.Group | null = null;
-    let targetQueen: THREE.Group | null = null;
+    const setHighlightPair = (from: THREE.Vector3, to: THREE.Vector3, opacity: number) => {
+      originHighlight.mesh.position.set(from.x, 0.053, from.z);
+      targetHighlight.mesh.position.set(to.x, 0.053, to.z);
+      originHighlight.mat.opacity = opacity;
+      targetHighlight.mat.opacity = opacity;
+    };
 
-    const e1Pos = squareToWorld('e1');
-    const contactPos = e4Pos.clone().add(new THREE.Vector3(0, 0, 0.34));
+    // 5. Place All 32 Real Pieces on the 8x8 Board
+    let wBishop: THREE.Group | null = null;
+    let bBishop: THREE.Group | null = null;
+    let wKnight: THREE.Group | null = null;
+    let bKnight: THREE.Group | null = null;
+    let targetKnight: THREE.Group | null = null;
 
     for (const item of BOARD_SETUP) {
       const meshGroup = createSpiralPiece3D(item.type, item.color, pieceMaterials);
@@ -312,22 +368,31 @@ export const Showcase3DScene = () => {
       meshGroup.position.copy(pos);
       stageGroup.add(meshGroup);
 
-      if (item.id === 'attacker') attackerRook = meshGroup;
-      if (item.id === 'target') targetQueen = meshGroup;
+      if (item.id === 'wBishop') wBishop = meshGroup;
+      if (item.id === 'bBishop') bBishop = meshGroup;
+      if (item.id === 'wKnight') wKnight = meshGroup;
+      if (item.id === 'bKnight') bKnight = meshGroup;
+      if (item.id === 'targetKnight') targetKnight = meshGroup;
     }
 
-    // 6. Build 360-degree Radial Shatter Fragments (Queen's real sculpted parts + 52 shards)
+    // 6. Build Shatter Fragments centered at f6Pos (where Black Knight is captured by 3. Bxf6!)
     const shatterGroup = new THREE.Group();
     stageGroup.add(shatterGroup);
     const shatterChunks: ShatterChunk[] = [];
 
-    if (targetQueen) {
-      targetQueen.updateMatrixWorld(true);
-      targetQueen.children.forEach((child) => {
+    if (targetKnight) {
+      targetKnight.updateMatrixWorld(true);
+      const worldPos = new THREE.Vector3();
+      const worldQuat = new THREE.Quaternion();
+      const worldScale = new THREE.Vector3();
+
+      targetKnight.traverse((child) => {
         if (child instanceof THREE.Mesh) {
+          child.matrixWorld.decompose(worldPos, worldQuat, worldScale);
           const cloneMesh = new THREE.Mesh(child.geometry, pieceMaterials.black.clone());
-          cloneMesh.position.copy(child.position).add(e4Pos);
-          cloneMesh.rotation.copy(child.rotation);
+          cloneMesh.position.copy(worldPos);
+          cloneMesh.quaternion.copy(worldQuat);
+          cloneMesh.scale.copy(worldScale);
           cloneMesh.castShadow = true;
           cloneMesh.visible = false;
           shatterGroup.add(cloneMesh);
@@ -338,7 +403,7 @@ export const Showcase3DScene = () => {
             originRot: cloneMesh.rotation.clone(),
             vel: new THREE.Vector3(),
             rotVel: new THREE.Vector3(),
-            initialScale: 1,
+            initialScale: cloneMesh.scale.clone(),
           });
         }
       });
@@ -356,10 +421,12 @@ export const Showcase3DScene = () => {
       const isLime = i % 3 === 0;
       const mat = (isLime ? limeShardMat : pieceMaterials.black).clone();
       const sMesh = new THREE.Mesh(shardGeo, mat);
-      const startY = e4Pos.y + 0.2 + Math.random() * 0.8;
+      const startY = f6Pos.y + 0.18 + Math.random() * 0.72;
       const angle = Math.random() * Math.PI * 2;
       const rad = Math.random() * 0.15;
-      sMesh.position.set(e4Pos.x + Math.cos(angle) * rad, startY, e4Pos.z + Math.sin(angle) * rad);
+      sMesh.position.set(f6Pos.x + Math.cos(angle) * rad, startY, f6Pos.z + Math.sin(angle) * rad);
+      const sScale = 0.65 + Math.random() * 0.9;
+      sMesh.scale.setScalar(sScale);
       sMesh.castShadow = true;
       sMesh.visible = false;
       shatterGroup.add(sMesh);
@@ -370,11 +437,11 @@ export const Showcase3DScene = () => {
         originRot: new THREE.Euler(Math.random() * 3, Math.random() * 3, Math.random() * 3),
         vel: new THREE.Vector3(),
         rotVel: new THREE.Vector3(),
-        initialScale: 0.65 + Math.random() * 0.9,
+        initialScale: new THREE.Vector3(sScale, sScale, sScale),
       });
     }
 
-    // Dual Impact Shockwave Rings (Acid-Lime + Crisp White Outer Wave)
+    // Dual Shockwave Rings on f6
     const waveGeo1 = new THREE.RingGeometry(0.14, 0.24, 44);
     const waveMat1 = new THREE.MeshBasicMaterial({
       color: 0xd4ff00,
@@ -384,7 +451,7 @@ export const Showcase3DScene = () => {
     });
     const waveRing1 = new THREE.Mesh(waveGeo1, waveMat1);
     waveRing1.rotation.x = -Math.PI / 2;
-    waveRing1.position.set(e4Pos.x, 0.068, e4Pos.z);
+    waveRing1.position.set(f6Pos.x, 0.068, f6Pos.z);
     stageGroup.add(waveRing1);
 
     const waveGeo2 = new THREE.RingGeometry(0.1, 0.15, 44);
@@ -396,10 +463,9 @@ export const Showcase3DScene = () => {
     });
     const waveRing2 = new THREE.Mesh(waveGeo2, waveMat2);
     waveRing2.rotation.x = -Math.PI / 2;
-    waveRing2.position.set(e4Pos.x, 0.072, e4Pos.z);
+    waveRing2.position.set(f6Pos.x, 0.072, f6Pos.z);
     stageGroup.add(waveRing2);
 
-    // Subtle Pointer Parallax
     const pointer = { x: 0, y: 0 };
     const handlePointerMove = (e: PointerEvent) => {
       const rect = container.getBoundingClientRect();
@@ -413,44 +479,76 @@ export const Showcase3DScene = () => {
     container.addEventListener('pointermove', handlePointerMove);
     container.addEventListener('pointerleave', handlePointerLeave);
 
-    // 7. Impactful Bullet-Time Timeline (8.0s cycle with Hit-Stop!)
-    const CYCLE_DURATION = 8.0;
-    const ATTACK_START = 1.4;
-    const IMPACT_TIME = 2.15;
-    const HITSTOP_END = 2.24; // Crisp 0.09s freeze-frame impact punch!
-    const SLOWMO_END = 5.15;
-    const RECOVERY_END = 6.45;
+    // 7. 5-Move Choreography Timeline (2 White + 2 Black -> 3rd White Move Slow-Mo Capture!)
+    const M1_START = 0.7;
+    const M1_END = 1.55;
+    const M2_START = 1.85;
+    const M2_END = 2.7;
+    const M3_START = 3.0;
+    const M3_END = 3.9;
+    const M4_START = 4.2;
+    const M4_END = 5.1;
+    const ATTACK_START = 5.55;
+    const IMPACT_TIME = 6.35;
+    const HITSTOP_END = 6.44;
+    const SLOWMO_END = 9.35;
+    const RECOVERY_END = 10.55;
+    const CYCLE_DURATION = 11.4;
 
     let cycleClock = 0;
     let lastTime = performance.now();
     let shatterSpawned = false;
     let isVisible = true;
-    let currentPhase: 'OVERVIEW' | 'ATTACK' | 'SLOWMO' | 'SETTLED' = 'OVERVIEW';
+    let currentPhase: PhaseState = 'INTRO';
+
+    const setPhase = (next: PhaseState) => {
+      if (currentPhase !== next) {
+        currentPhase = next;
+        setPhaseLabel(next);
+      }
+    };
 
     const currentLookTarget = overviewLookAt.clone();
     const desiredCamPos = new THREE.Vector3();
     const desiredLookAt = new THREE.Vector3();
 
     const resetAnimation = () => {
-      if (attackerRook) {
-        attackerRook.position.copy(e1Pos);
-        attackerRook.rotation.set(0, 0, 0);
+      if (wBishop) {
+        wBishop.position.copy(c1Pos);
+        wBishop.rotation.set(0, 0, 0);
       }
-      if (targetQueen) {
-        targetQueen.visible = true;
-        targetQueen.position.copy(e4Pos);
-        targetQueen.scale.setScalar(1);
+      if (bBishop) {
+        bBishop.position.copy(c8Pos);
+        bBishop.rotation.set(0, 0, 0);
       }
+      if (wKnight) {
+        wKnight.position.copy(c3Pos);
+        wKnight.rotation.set(0, 0, 0);
+      }
+      if (bKnight) {
+        bKnight.position.copy(c6Pos);
+        bKnight.rotation.set(0, 0, 0);
+      }
+      if (targetKnight) {
+        targetKnight.visible = true;
+        targetKnight.position.copy(f6Pos);
+        targetKnight.scale.setScalar(1);
+      }
+
+      originHighlight.mat.opacity = 0;
+      targetHighlight.mat.opacity = 0;
+
       shatterChunks.forEach((c) => {
         c.mesh.visible = false;
         c.mesh.position.copy(c.originPos);
         c.mesh.rotation.copy(c.originRot);
-        c.mesh.scale.setScalar(c.initialScale);
+        c.mesh.scale.copy(c.initialScale);
         if (c.mesh.material instanceof THREE.MeshStandardMaterial) {
           c.mesh.material.transparent = false;
           c.mesh.material.opacity = 1;
         }
       });
+
       waveMat1.opacity = 0;
       waveRing1.scale.setScalar(1);
       waveMat2.opacity = 0;
@@ -461,27 +559,27 @@ export const Showcase3DScene = () => {
 
     const triggerShatter = () => {
       shatterSpawned = true;
-      if (targetQueen) targetQueen.visible = false;
+      if (targetKnight) targetKnight.visible = false;
       impactFlashLight.intensity = 18;
 
       shatterChunks.forEach((c, idx) => {
         c.mesh.visible = true;
         c.mesh.position.copy(c.originPos);
         c.mesh.rotation.copy(c.originRot);
-        c.mesh.scale.setScalar(c.initialScale);
+        c.mesh.scale.copy(c.initialScale);
 
         if (c.mesh.material instanceof THREE.MeshStandardMaterial) {
           c.mesh.material.transparent = true;
           c.mesh.material.opacity = 1;
         }
 
-        // 360-degree radial explosion so shards fly dramatically across ALL sides of the close-up frame!
+        const isShard = c.mesh.geometry === shardGeo;
         const angle = (idx / shatterChunks.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
-        const radialSpeed = idx < 15 ? 1.6 + Math.random() * 1.4 : 2.3 + Math.random() * 2.8;
+        const radialSpeed = isShard ? 2.3 + Math.random() * 2.8 : 1.6 + Math.random() * 1.4;
         const upVel = 1.8 + Math.random() * 3.0;
 
         c.vel.set(
-          Math.cos(angle) * radialSpeed,
+          Math.cos(angle) * radialSpeed - 0.35,
           upVel,
           Math.sin(angle) * radialSpeed - 0.35
         );
@@ -493,8 +591,18 @@ export const Showcase3DScene = () => {
       });
     };
 
-    triggerStrikeRef.current = () => {
+    replayFullRef.current = () => {
       resetAnimation();
+      cycleClock = 0.25;
+    };
+
+    jumpCaptureRef.current = () => {
+      resetAnimation();
+      // Place all 4 genuine opening moves cleanly into their end squares and launch Move 5 (3. Bxf6!)
+      if (wBishop) wBishop.position.copy(g5Pos);
+      if (bBishop) bBishop.position.copy(e6Pos);
+      if (wKnight) wKnight.position.copy(d5Pos);
+      if (bKnight) bKnight.position.copy(a5Pos);
       cycleClock = ATTACK_START;
     };
 
@@ -534,18 +642,7 @@ export const Showcase3DScene = () => {
         resetAnimation();
       }
 
-      const tSec = now * 0.001;
-
-      if (cycleClock < ATTACK_START) {
-        if (currentPhase !== 'OVERVIEW') {
-          currentPhase = 'OVERVIEW';
-          setPhaseLabel('OVERVIEW');
-        }
-
-        const pulse = 0.24 + Math.sin(tSec * 4.5) * 0.12;
-        originHighlight.mat.opacity = pulse;
-        targetHighlight.mat.opacity = pulse;
-
+      const updateOverviewCamera = () => {
         desiredCamPos.set(
           overviewCamPos.x + pointer.x * 0.45,
           overviewCamPos.y + pointer.y * 0.25,
@@ -554,64 +651,95 @@ export const Showcase3DScene = () => {
         desiredLookAt.copy(overviewLookAt);
         camera.position.lerp(desiredCamPos, 0.08);
         currentLookTarget.lerp(desiredLookAt, 0.08);
-      } else if (cycleClock < IMPACT_TIME) {
-        // STAGE 2: Rook Power Leap & Camera Swoop
-        if (currentPhase !== 'ATTACK') {
-          currentPhase = 'ATTACK';
-          setPhaseLabel('ATTACK');
+      };
+
+      if (cycleClock < M1_START) {
+        setPhase('INTRO');
+        originHighlight.mat.opacity = 0;
+        targetHighlight.mat.opacity = 0;
+        updateOverviewCamera();
+      } else if (cycleClock < M2_START) {
+        // MOVE 1 (White): 1. Bg5 (Pins Black's f6 Knight against d8 Queen)
+        setPhase('MOVE_1');
+        setHighlightPair(c1Pos, g5Pos, 0.3);
+        animateNormalMove(wBishop, c1Pos, g5Pos, (cycleClock - M1_START) / (M1_END - M1_START), 0.24);
+        updateOverviewCamera();
+      } else if (cycleClock < M3_START) {
+        // MOVE 2 (Black): 1... Be6 (Challenges White's strong c4 Italian Bishop)
+        setPhase('MOVE_2');
+        if (wBishop) wBishop.position.copy(g5Pos);
+        setHighlightPair(c8Pos, e6Pos, 0.3);
+        animateNormalMove(bBishop, c8Pos, e6Pos, (cycleClock - M2_START) / (M2_END - M2_START), 0.24);
+        updateOverviewCamera();
+      } else if (cycleClock < M4_START) {
+        // MOVE 3 (White): 2. Nd5! (Parabolic Knight jump piling onto pinned f6 Knight)
+        setPhase('MOVE_3');
+        if (bBishop) bBishop.position.copy(e6Pos);
+        setHighlightPair(c3Pos, d5Pos, 0.3);
+        animateNormalMove(wKnight, c3Pos, d5Pos, (cycleClock - M3_START) / (M3_END - M3_START), 0.54);
+        updateOverviewCamera();
+      } else if (cycleClock < ATTACK_START) {
+        // MOVE 4 (Black): 2... Na5? (Counter-attacks c4 Bishop, leaving f6 exposed)
+        setPhase('MOVE_4');
+        if (wKnight) wKnight.position.copy(d5Pos);
+        const m4P = (cycleClock - M4_START) / (M4_END - M4_START);
+        animateNormalMove(bKnight, c6Pos, a5Pos, m4P, 0.54);
+
+        if (cycleClock > M4_END) {
+          // Anticipation pulse on g5 & f6 right before 3. Bxf6!
+          const pulse = 0.25 + Math.sin(now * 0.012) * 0.15;
+          setHighlightPair(g5Pos, f6Pos, pulse);
+        } else {
+          setHighlightPair(c6Pos, a5Pos, 0.3);
         }
+        updateOverviewCamera();
+      } else if (cycleClock < IMPACT_TIME) {
+        // MOVE 5 (White's 3rd Move — CAPTURE!): 3. Bxf6! Power Leap & Right-Flank Camera Swoop
+        setPhase('ATTACK');
+        if (bKnight) bKnight.position.copy(a5Pos);
+        setHighlightPair(g5Pos, f6Pos, 0.45);
 
         const p = (cycleClock - ATTACK_START) / (IMPACT_TIME - ATTACK_START);
         const eased = p * p * (3 - 2 * p);
 
-        if (attackerRook) {
-          attackerRook.position.lerpVectors(e1Pos, contactPos, eased);
-          attackerRook.position.y = 0.05 + Math.sin(p * Math.PI) * 0.42;
-          attackerRook.rotation.x = -Math.sin(p * Math.PI) * 0.26; // Dynamic forward lean!
+        if (wBishop) {
+          wBishop.position.lerpVectors(g5Pos, contactPos, eased);
+          wBishop.position.y = 0.05 + Math.sin(p * Math.PI) * 0.34;
+          wBishop.rotation.x = -Math.sin(p * Math.PI) * 0.18;
+          wBishop.rotation.z = Math.sin(p * Math.PI) * 0.18;
         }
 
-        originHighlight.mat.opacity = 0.35;
-        targetHighlight.mat.opacity = 0.6;
-
-        desiredCamPos.set(-1.25, 1.48, 1.52);
-        desiredLookAt.set(e4Pos.x, 0.5, e4Pos.z);
+        desiredCamPos.set(2.48, 1.88, -0.18);
+        desiredLookAt.set(f6Pos.x, 0.48, f6Pos.z);
         camera.position.lerp(desiredCamPos, 0.11);
         currentLookTarget.lerp(desiredLookAt, 0.12);
       } else if (cycleClock < HITSTOP_END) {
-        // HIT-STOP FREEZE FRAME + FLASH + CAMERA PUNCH!
-        if (currentPhase !== 'SLOWMO') {
-          currentPhase = 'SLOWMO';
-          setPhaseLabel('SLOWMO');
-        }
+        // HIT-STOP FREEZE FRAME + FLASH + CAMERA PUNCH
+        setPhase('SLOWMO');
         if (!shatterSpawned) {
           triggerShatter();
         }
         impactFlashLight.intensity = 18;
         camera.position.set(
-          -1.25 + (Math.random() - 0.5) * 0.09,
-          1.48 + (Math.random() - 0.5) * 0.09,
-          1.52 + (Math.random() - 0.5) * 0.09
+          2.48 + (Math.random() - 0.5) * 0.09,
+          1.88 + (Math.random() - 0.5) * 0.09,
+          -0.18 + (Math.random() - 0.5) * 0.09
         );
       } else if (cycleClock < SLOWMO_END) {
-        // STAGE 3: BULLET-TIME SLOW-MOTION (0.16x) 360-DEGREE SHATTER!
-        if (currentPhase !== 'SLOWMO') {
-          currentPhase = 'SLOWMO';
-          setPhaseLabel('SLOWMO');
-        }
-
+        // 0.16x BULLET-TIME SLOW-MOTION 360-DEGREE SHATTER!
+        setPhase('SLOWMO');
         const slowProgress = (cycleClock - HITSTOP_END) / (SLOWMO_END - HITSTOP_END);
 
-        // Decay dramatic impact flash smoothly
         impactFlashLight.intensity = Math.max(0, 18 * (1 - slowProgress * 3.5));
 
-        // Rook smoothly lands onto e4 center with settle curve
-        if (attackerRook) {
+        if (wBishop) {
           const settleT = Math.min(1, slowProgress / 0.22);
-          attackerRook.position.lerpVectors(contactPos, e4Pos, settleT);
-          attackerRook.rotation.x = THREE.MathUtils.lerp(-0.18, 0, settleT);
+          wBishop.position.lerpVectors(contactPos, f6Pos, settleT);
+          wBishop.rotation.x = THREE.MathUtils.lerp(-0.14, 0, settleT);
+          wBishop.rotation.z = THREE.MathUtils.lerp(0.14, 0, settleT);
         }
 
-        const timeScale = 0.16; // Ultra-cinematic 0.16x slow motion!
+        const timeScale = 0.16;
         const simDt = rawDt * timeScale;
 
         shatterChunks.forEach((c) => {
@@ -633,51 +761,32 @@ export const Showcase3DScene = () => {
           }
         });
 
-        // Dual Shockwaves
         waveRing1.scale.setScalar(1 + slowProgress * 6.0);
         waveMat1.opacity = Math.max(0, (1 - slowProgress * 1.15) * 0.9);
 
         waveRing2.scale.setScalar(1 + slowProgress * 8.2);
         waveMat2.opacity = Math.max(0, (1 - slowProgress * 1.4) * 0.75);
 
-        // Smooth bullet-time orbital pan across open front-left corridor
         desiredCamPos.set(
-          -1.25 + slowProgress * 1.05,
-          1.38 + slowProgress * 0.22,
-          1.52 + Math.sin(slowProgress * Math.PI) * 0.35
+          2.48 - slowProgress * 0.3,
+          1.88 - slowProgress * 0.16,
+          -0.18 - slowProgress * 1.14
         );
-        desiredLookAt.set(e4Pos.x, 0.52, e4Pos.z);
+        desiredLookAt.set(f6Pos.x, 0.5, f6Pos.z);
         camera.position.lerp(desiredCamPos, 0.09);
         currentLookTarget.lerp(desiredLookAt, 0.1);
       } else if (cycleClock < RECOVERY_END) {
-        if (currentPhase !== 'SETTLED') {
-          currentPhase = 'SETTLED';
-          setPhaseLabel('SETTLED');
-        }
-
+        setPhase('SETTLED');
         shatterChunks.forEach((c) => {
           c.mesh.visible = false;
         });
         waveMat1.opacity = 0;
         waveMat2.opacity = 0;
         impactFlashLight.intensity = 0;
-
-        desiredCamPos.set(
-          overviewCamPos.x + pointer.x * 0.45,
-          overviewCamPos.y + pointer.y * 0.25,
-          overviewCamPos.z
-        );
-        desiredLookAt.copy(overviewLookAt);
-        camera.position.lerp(desiredCamPos, 0.08);
-        currentLookTarget.lerp(desiredLookAt, 0.08);
+        setHighlightPair(g5Pos, f6Pos, 0.28);
+        updateOverviewCamera();
       } else {
-        desiredCamPos.set(
-          overviewCamPos.x + pointer.x * 0.45,
-          overviewCamPos.y + pointer.y * 0.25,
-          overviewCamPos.z
-        );
-        camera.position.lerp(desiredCamPos, 0.06);
-        currentLookTarget.lerp(overviewLookAt, 0.06);
+        updateOverviewCamera();
       }
 
       camera.lookAt(currentLookTarget);
@@ -692,7 +801,8 @@ export const Showcase3DScene = () => {
       resizeObserver.disconnect();
       container.removeEventListener('pointermove', handlePointerMove);
       container.removeEventListener('pointerleave', handlePointerLeave);
-      triggerStrikeRef.current = null;
+      replayFullRef.current = null;
+      jumpCaptureRef.current = null;
 
       backdropTex.dispose();
       extraTextures.forEach((t) => t.dispose());
@@ -716,8 +826,8 @@ export const Showcase3DScene = () => {
 
   return (
     <div className="relative w-full max-w-[740px] mx-auto my-7 sm:my-9 rounded-[2rem] border-[3px] border-zinc-950 bg-[#181a22] shadow-2xl overflow-hidden">
-      {/* Top Status Overlay */}
-      <div className="absolute top-3.5 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
+      {/* Top Status & Quick Action HUD */}
+      <div className="absolute top-3.5 left-4 right-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
         <div
           className={`flex items-center gap-2 px-3 py-1 rounded-full backdrop-blur-md border text-[11px] font-extrabold tracking-wide transition-colors ${
             phaseLabel === 'SLOWMO'
@@ -730,32 +840,35 @@ export const Showcase3DScene = () => {
               phaseLabel === 'SLOWMO' ? 'bg-zinc-950' : 'bg-[#d4ff00]'
             }`}
           />
-          <span>
-            {phaseLabel === 'OVERVIEW'
-              ? '8x8 Arena • Ready'
-              : phaseLabel === 'ATTACK'
-              ? 'Rxe4! Attack Launch'
-              : phaseLabel === 'SLOWMO'
-              ? 'SLOW-MO 0.16x • 3D SHATTER'
-              : 'Square Captured'}
-          </span>
+          <span>{PHASE_LABELS[phaseLabel]}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleReplayStrike}
-          className="pointer-events-auto flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d4ff00] hover:bg-[#c2ea00] text-zinc-950 text-[11px] font-black shadow-lg transition-transform hover:scale-105 active:scale-95"
-        >
-          <RotateCw className="w-3 h-3 stroke-[2.5]" />
-          <span>Replay Slow-Mo Capture</span>
-        </button>
+        <div className="flex items-center gap-1.5 pointer-events-auto">
+          <button
+            type="button"
+            onClick={handleJumpCapture}
+            className="hidden sm:flex items-center gap-1 px-3 py-1 rounded-full bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700 text-white text-[11px] font-bold shadow transition-transform hover:scale-105 active:scale-95"
+          >
+            <Zap className="w-3 h-3 text-[#d4ff00]" />
+            <span>Skip to 3D Capture</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReplayFull}
+            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d4ff00] hover:bg-[#c2ea00] text-zinc-950 text-[11px] font-black shadow-lg transition-transform hover:scale-105 active:scale-95"
+          >
+            <RotateCw className="w-3 h-3 stroke-[2.5]" />
+            <span>Replay Match</span>
+          </button>
+        </div>
       </div>
 
       {/* Three.js WebGL Canvas */}
       <div
         ref={mountRef}
-        onClick={handleReplayStrike}
-        title="Click anywhere to trigger Slow-Mo 3D Capture"
+        onClick={handleReplayFull}
+        title="Click to replay 5-move match & slow-mo capture"
         className="w-full h-[300px] sm:h-[390px] cursor-pointer"
       />
 
@@ -766,7 +879,7 @@ export const Showcase3DScene = () => {
           <span className="text-white font-extrabold">PLAY BOLD. TALK LIVE.</span>
         </span>
         <span className="text-zinc-400 hidden sm:inline">
-          Actual 8x8 board • Slow-motion shatter on every capture
+          2 White + 2 Black Italian Game moves → 3. Bxf6! Slow-Mo Shatter
         </span>
       </div>
     </div>
