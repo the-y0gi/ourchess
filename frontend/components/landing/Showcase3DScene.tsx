@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RotateCw, Sparkles, Zap } from 'lucide-react';
 import {
   createSpiralPieceMaterials,
@@ -108,43 +110,50 @@ const createStudioBackdropTexture = (): THREE.CanvasTexture => {
   return tex;
 };
 
-const createCoordinateStripTexture = (labels: string[]): THREE.CanvasTexture => {
+const createCoordinateStripTexture = (
+  labels: string[],
+  maxAnisotropy: number
+): THREE.CanvasTexture => {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 96;
+  canvas.width = 2048;
+  canvas.height = 192;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0, 0, 1024, 96);
-    ctx.fillStyle = '#a1a1aa';
-    ctx.font = '800 40px system-ui, sans-serif';
+    ctx.clearRect(0, 0, 2048, 192);
+    ctx.fillStyle = '#d4d4d8';
+    ctx.font = '800 84px Urbanist, system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const step = 1024 / labels.length;
+    const step = 2048 / labels.length;
     labels.forEach((lbl, idx) => {
-      ctx.fillText(lbl, step * idx + step * 0.5, 48);
+      ctx.fillText(lbl, step * idx + step * 0.5, 96);
     });
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(16, maxAnisotropy);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
   return tex;
 };
 
-const createFull8x8Board = () => {
+const createFull8x8Board = (maxAnisotropy: number) => {
   const boardGroup = new THREE.Group();
   const extraTextures: THREE.Texture[] = [];
 
   const darkTileMat = new THREE.MeshStandardMaterial({
-    color: 0x6b6d78,
-    roughness: 0.42,
+    color: 0x626572,
+    roughness: 0.44,
     metalness: 0.14,
   });
   const lightTileMat = new THREE.MeshStandardMaterial({
-    color: 0xe6e6ea,
-    roughness: 0.34,
-    metalness: 0.05,
+    color: 0xdcdfe6,
+    roughness: 0.36,
+    metalness: 0.06,
   });
 
-  const tileGeo = new THREE.BoxGeometry(SQUARE_SIZE - 0.016, 0.1, SQUARE_SIZE - 0.016);
+  const tileGeo = new RoundedBoxGeometry(SQUARE_SIZE - 0.013, 0.1, SQUARE_SIZE - 0.013, 2, 0.01);
 
   for (let file = 0; file < 8; file++) {
     for (let rank = 0; rank < 8; rank++) {
@@ -161,7 +170,7 @@ const createFull8x8Board = () => {
   const boardSpan = 8 * SQUARE_SIZE;
 
   const inlayGeo = new THREE.BoxGeometry(boardSpan + 0.06, 0.095, boardSpan + 0.06);
-  const inlayMat = new THREE.MeshBasicMaterial({ color: 0xd4ff00 });
+  const inlayMat = new THREE.MeshBasicMaterial({ color: 0x8ea800 });
   const inlay = new THREE.Mesh(inlayGeo, inlayMat);
   inlay.position.y = -0.005;
   boardGroup.add(inlay);
@@ -194,8 +203,8 @@ const createFull8x8Board = () => {
   trim.position.y = -0.135;
   boardGroup.add(trim);
 
-  const fileTex = createCoordinateStripTexture(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
-  const rankTex = createCoordinateStripTexture(['1', '2', '3', '4', '5', '6', '7', '8']);
+  const fileTex = createCoordinateStripTexture(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], maxAnisotropy);
+  const rankTex = createCoordinateStripTexture(['1', '2', '3', '4', '5', '6', '7', '8'], maxAnisotropy);
   extraTextures.push(fileTex, rankTex);
 
   const coordGeo = new THREE.PlaneGeometry(boardSpan, 0.2);
@@ -274,28 +283,42 @@ export const Showcase3DScene = () => {
     const backdropTex = createStudioBackdropTexture();
     scene.background = backdropTex;
 
-    const overviewCamPos = new THREE.Vector3(0.32, 4.15, 5.1);
-    const overviewLookAt = new THREE.Vector3(0, 0.25, 0.15);
+    const overviewCamPos = new THREE.Vector3(0.26, 3.85, 4.78);
+    const overviewLookAt = new THREE.Vector3(0, 0.28, 0.08);
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 50);
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 50);
     camera.position.copy(overviewCamPos);
     camera.lookAt(overviewLookAt);
 
-    // 2. Renderer with Soft PCF Shadows
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // 2. Renderer with Minimum 2x Supersampling (SSAA) & Soft PCF Shadows
+    const getTargetDpr = () => Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(getTargetDpr());
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.24;
+    renderer.toneMappingExposure = 0.94;
     container.appendChild(renderer.domElement);
 
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    // Subtle Studio HDR Environment Reflections for Crisp Distant Bevel & Spiral Highlights
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envScene = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(envScene, 0.04);
+    envScene.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.48;
+
     // 3. Studio Lighting + Shadow-Casting Key Light + Impact Flash Light
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x4b4e60, 1.3);
+    const hemiLight = new THREE.HemisphereLight(0xf1f5f9, 0x45495c, 0.72);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.25);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
     keyLight.position.set(-4.2, 6.8, 4.8);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
@@ -307,14 +330,16 @@ export const Showcase3DScene = () => {
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
     keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.bias = -0.0003;
+    keyLight.shadow.normalBias = 0.022;
+    keyLight.shadow.radius = 2;
     scene.add(keyLight);
 
-    const backRimLight = new THREE.DirectionalLight(0xe2e8f0, 2.1);
+    const backRimLight = new THREE.DirectionalLight(0xe2e8f0, 1.15);
     backRimLight.position.set(2.0, 4.0, -5.8);
     scene.add(backRimLight);
 
-    const blackCampSpot = new THREE.PointLight(0xffffff, 3.2, 11);
+    const blackCampSpot = new THREE.PointLight(0xffffff, 1.45, 11);
     blackCampSpot.position.set(0, 3.8, -2.2);
     scene.add(blackCampSpot);
 
@@ -338,7 +363,7 @@ export const Showcase3DScene = () => {
     const stageGroup = new THREE.Group();
     scene.add(stageGroup);
 
-    const { boardGroup, extraTextures } = createFull8x8Board();
+    const { boardGroup, extraTextures } = createFull8x8Board(maxAnisotropy);
     stageGroup.add(boardGroup);
 
     const pieceMaterials = createSpiralPieceMaterials();
@@ -623,6 +648,7 @@ export const Showcase3DScene = () => {
       if (w === 0 || h === 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(getTargetDpr());
       renderer.setSize(w, h);
     });
     resizeObserver.observe(container);
@@ -805,6 +831,8 @@ export const Showcase3DScene = () => {
       jumpCaptureRef.current = null;
 
       backdropTex.dispose();
+      envRT.dispose();
+      pmremGenerator.dispose();
       extraTextures.forEach((t) => t.dispose());
       renderer.dispose();
       scene.traverse((obj) => {
@@ -825,7 +853,7 @@ export const Showcase3DScene = () => {
   }, []);
 
   return (
-    <div className="relative w-full max-w-[740px] mx-auto my-7 sm:my-9 rounded-[2rem] border-[3px] border-zinc-950 bg-[#181a22] shadow-2xl overflow-hidden">
+    <div className="relative w-full max-w-[780px] mx-auto my-7 sm:my-9 rounded-[2rem] border-[3px] border-zinc-950 bg-[#181a22] shadow-2xl overflow-hidden">
       {/* Top Status & Quick Action HUD */}
       <div className="absolute top-3.5 left-4 right-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
         <div
@@ -869,7 +897,7 @@ export const Showcase3DScene = () => {
         ref={mountRef}
         onClick={handleReplayFull}
         title="Click to replay 5-move match & slow-mo capture"
-        className="w-full h-[300px] sm:h-[390px] cursor-pointer"
+        className="w-full h-[310px] sm:h-[420px] cursor-pointer"
       />
 
       {/* Bottom Interactive Caption Strip */}

@@ -10,15 +10,15 @@ export interface SpiralPieceMaterials {
 
 export const createSpiralPieceMaterials = (): SpiralPieceMaterials => ({
   white: new THREE.MeshStandardMaterial({
-    color: 0xf4f5f7,
-    roughness: 0.24,
-    metalness: 0.06,
+    color: 0xc8ccd6,
+    roughness: 0.36,
+    metalness: 0.05,
     side: THREE.FrontSide,
   }),
   black: new THREE.MeshStandardMaterial({
-    color: 0x1d1e26,
-    roughness: 0.22,
-    metalness: 0.34,
+    color: 0x323645,
+    roughness: 0.34,
+    metalness: 0.22,
     side: THREE.FrontSide,
   }),
 });
@@ -41,7 +41,7 @@ const addBasePlinth = (
     new THREE.Vector2(baseRadius * 0.74, plinthHeight),
     new THREE.Vector2(0, plinthHeight),
   ];
-  const geo = new THREE.LatheGeometry(pts, 40);
+  const geo = new THREE.LatheGeometry(pts, 48);
   group.add(new THREE.Mesh(geo, mat));
 };
 
@@ -194,7 +194,7 @@ const addCollar = (
     new THREE.Vector2(radius * 0.9, h * 0.5),
     new THREE.Vector2(0, h * 0.5),
   ];
-  const mesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 36), mat);
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 44), mat);
   mesh.position.y = y;
   group.add(mesh);
 };
