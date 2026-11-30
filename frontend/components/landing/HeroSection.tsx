@@ -12,10 +12,11 @@ import {
   Trophy,
   Hourglass,
   Users,
-  Bot,
   Search,
   X,
   Sparkles,
+  Eye,
+  Mic,
 } from 'lucide-react';
 import { LiveHeroShowcase } from './LiveHeroShowcase';
 
@@ -27,6 +28,14 @@ export const TIME_PRESETS = [
   { key: 'RAPID_15', label: '15 min', sub: 'Rapid', Icon: Hourglass },
 ];
 
+export interface LiveRoomSummary {
+  id: string;
+  status: string;
+  timeControl?: { label?: string };
+  players?: { white?: string; black?: string };
+  spectatorCount: number;
+}
+
 type PlayTab = 'create' | 'matchmaking' | 'join';
 
 interface HeroSectionProps {
@@ -36,6 +45,7 @@ interface HeroSectionProps {
   onSelectTimeControl: (key: string) => void;
   isCreatingRoom: boolean;
   isSearchingMatch: boolean;
+  liveRooms: LiveRoomSummary[];
   onCreateRoom: () => void;
   onStartMatchmaking: () => void;
   onCancelMatchmaking: () => void;
@@ -49,6 +59,7 @@ export const HeroSection = ({
   onSelectTimeControl,
   isCreatingRoom,
   isSearchingMatch,
+  liveRooms,
   onCreateRoom,
   onStartMatchmaking,
   onCancelMatchmaking,
@@ -70,9 +81,9 @@ export const HeroSection = ({
       <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[var(--bg)] pointer-events-none" />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-        {/* LEFT COLUMN: Monumental Wordmark + Sleek Play Command Console */}
+        {/* LEFT COLUMN: Wordmark + Play Console */}
         <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left">
-          {/* High-Contrast Pill Badge (Deterministic Light & Dark Variables!) */}
+          {/* High-Contrast Pill Badge */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -85,7 +96,7 @@ export const HeroSection = ({
             }}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Voice Chess • 3D Showdowns • Live Arena</span>
+            <span>Play Chess • Live Voice • 3D Captures</span>
           </motion.div>
 
           {/* Monumental Wordmark ("Our Chess.") */}
@@ -102,7 +113,7 @@ export const HeroSection = ({
             />
           </motion.h1>
 
-          {/* Editorial Sub-Headline & Split Lockup */}
+          {/* Player-Focused Tagline */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -110,10 +121,10 @@ export const HeroSection = ({
             className="mt-3.5 flex flex-col items-center lg:items-start"
           >
             <p className="text-sm sm:text-base font-extrabold uppercase tracking-[0.14em] text-[var(--text)]">
-              A Real-Time Arena For Strategic Minds
+              Challenge Friends. Talk Live. Play Bold.
             </p>
             <div className="mt-2 flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">
-              <span>WebRTC P2P Voice</span>
+              <span>Live Voice Chat</span>
               <span
                 className="w-5 h-5 rounded-md flex items-center justify-center shadow-sm"
                 style={{ backgroundColor: 'var(--star-bg)' }}
@@ -122,11 +133,11 @@ export const HeroSection = ({
                   <path d="M12 0L14.6 8.4L23 5.8L16.8 12L23 18.2L14.6 15.6L12 24L9.4 15.6L1 18.2L7.2 12L1 5.8L9.4 8.4L12 0Z" />
                 </svg>
               </span>
-              <span>Spiral 3D Captures</span>
+              <span>3D Capture Battles</span>
             </div>
           </motion.div>
 
-          {/* Compact Play Command Console */}
+          {/* Play Command Console */}
           <motion.div
             id="play"
             initial={{ opacity: 0, y: 18 }}
@@ -146,7 +157,7 @@ export const HeroSection = ({
                 }`}
               >
                 <Swords className="w-3.5 h-3.5" />
-                <span>Private Room</span>
+                <span>Create Room</span>
               </button>
 
               <button
@@ -170,7 +181,7 @@ export const HeroSection = ({
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Join Code</span>
+                <span>Join / Watch</span>
               </button>
             </div>
 
@@ -179,14 +190,14 @@ export const HeroSection = ({
                 {/* Clock Header */}
                 <div className="flex items-center justify-between mb-2.5">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[var(--lime-text)]" /> Time Control
+                    <Clock className="w-3.5 h-3.5 text-[var(--lime-text)]" /> Choose Time Control
                   </span>
                   <span className="text-[11px] font-bold text-[var(--lime-text)]">
-                    Authoritative Server Clock
+                    1v1 & Spectate Ready
                   </span>
                 </div>
 
-                {/* Clean 3-Row Geometric Time Control Grid */}
+                {/* Time Control Grid */}
                 <div className="grid grid-cols-5 gap-2 mb-4">
                   {TIME_PRESETS.map(({ key, label, sub, Icon }) => {
                     const active = selectedTimeControl === key;
@@ -229,7 +240,7 @@ export const HeroSection = ({
                     className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                   >
                     <Swords className="w-4 h-4 stroke-[2.5]" />
-                    {isCreatingRoom ? 'Creating Match Room...' : 'Create Room & Invite Friend'}
+                    {isCreatingRoom ? 'Opening Match Room...' : 'Start Private Match'}
                     <ArrowRight className="w-4 h-4 stroke-[2.5]" />
                   </button>
                 ) : isSearchingMatch ? (
@@ -237,7 +248,7 @@ export const HeroSection = ({
                     <div className="flex items-center gap-2.5">
                       <Search className="w-4 h-4 text-[var(--lime-text)] animate-spin" />
                       <span className="text-xs sm:text-sm font-bold text-[var(--text)]">
-                        Searching live opponent...
+                        Finding an opponent for you...
                       </span>
                     </div>
                     <button
@@ -254,57 +265,116 @@ export const HeroSection = ({
                     className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                   >
                     <Zap className="w-4 h-4 stroke-[2.5]" />
-                    Find Live Opponent Now
+                    Find Live Opponent
                     <ArrowRight className="w-4 h-4 stroke-[2.5]" />
                   </button>
                 )}
               </>
             ) : (
-              <form onSubmit={handleJoinSubmit} className="space-y-3.5">
-                <div>
-                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] block mb-2">
-                    Enter Room ID or Spectate Link Code
-                  </label>
-                  <input
-                    type="text"
-                    value={roomCode}
-                    onChange={(e) => setRoomCode(e.target.value)}
-                    placeholder="e.g. 9f2a4c1b"
-                    className="w-full px-4 py-3 text-sm font-bold bg-[var(--surface-hover)] border border-[var(--border)] rounded-2xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] placeholder-[var(--text-muted)]"
-                  />
-                </div>
+              <div className="space-y-3.5">
+                <form onSubmit={handleJoinSubmit} className="space-y-3">
+                  <div>
+                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] block mb-1.5">
+                      Enter Match Code to Play or Watch Live
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={roomCode}
+                        onChange={(e) => setRoomCode(e.target.value)}
+                        placeholder="Paste room code (e.g. a8f41c)"
+                        className="flex-1 px-4 py-2.5 text-sm font-bold bg-[var(--surface-hover)] border border-[var(--border)] rounded-2xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] placeholder-[var(--text-muted)]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!roomCode.trim()}
+                        className="px-5 py-2.5 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs uppercase tracking-wider shadow transition-all disabled:opacity-50"
+                      >
+                        Enter
+                      </button>
+                    </div>
+                  </div>
+                </form>
 
-                <button
-                  type="submit"
-                  disabled={!roomCode.trim()}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
-                >
-                  <Users className="w-4 h-4 stroke-[2.5]" />
-                  Enter Room / Spectate
-                  <ArrowRight className="w-4 h-4 stroke-[2.5]" />
-                </button>
-              </form>
+                {/* Real Active Rooms List */}
+                <div className="pt-2 border-t border-[var(--border)]">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] block mb-2">
+                    Open & Live Matches ({liveRooms.length})
+                  </span>
+                  {liveRooms.length === 0 ? (
+                    <p className="text-xs text-[var(--text-muted)] py-2">
+                      No active matches right now — create a room or start Quick Match!
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                      {liveRooms.map((r) => {
+                        const isWaiting = r.status === 'WAITING';
+                        return (
+                          <div
+                            key={r.id}
+                            className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] text-xs"
+                          >
+                            <div className="flex items-center gap-2 truncate">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: 'var(--dot-live)' }}
+                              />
+                              <span className="font-bold truncate">
+                                {r.players?.white || 'Player 1'} vs {r.players?.black || 'Open Seat'}
+                              </span>
+                              <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                                {r.timeControl?.label || '10 min'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onJoinRoom(r.id)}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#d4ff00] text-zinc-950 font-extrabold text-[11px] shrink-0"
+                            >
+                              {isWaiting ? (
+                                <>
+                                  <Swords className="w-3 h-3" /> Play
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-3 h-3" /> Watch ({r.spectatorCount})
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
             )}
 
-            {/* Status Strip */}
+            {/* Honest Player Status Strip */}
             <div className="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] font-semibold">
               <span className="flex items-center gap-1.5">
                 <span
                   className="w-2 h-2 rounded-full"
                   style={{ backgroundColor: 'var(--dot-live)' }}
                 />
-                Guest Play Active • Google Auth Next
+                Play Instantly as Guest
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border)]">
-                <Bot className="w-3 h-3 text-[var(--lime-text)]" /> Stockfish Bots (Phase 2)
+                <Mic className="w-3 h-3 text-[var(--lime-text)]" /> Live Voice & Spectators Included
               </span>
             </div>
           </motion.div>
         </div>
 
-        {/* RIGHT COLUMN: Live Interactive Mini Arena Preview */}
+        {/* RIGHT COLUMN: Real Playable Interactive Chessboard */}
         <div className="lg:col-span-6">
-          <LiveHeroShowcase username={username} />
+          <LiveHeroShowcase
+            username={username}
+            liveRoomsCount={liveRooms.length}
+            onJoinFirstLiveRoom={() => {
+              if (liveRooms[0]) onJoinRoom(liveRooms[0].id);
+            }}
+          />
         </div>
       </div>
     </section>

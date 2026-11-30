@@ -16,40 +16,40 @@ const STAGES: StageCard[] = [
   {
     num: '01',
     tag: 'VOICE',
-    title: 'WebRTC Live Talk',
+    title: 'Real-Time Voice Chat',
     description:
-      'Connect mic-to-mic directly between players with peer-to-peer WebRTC audio. Zero server bandwidth load and instant reactions.',
-    pills: ['P2P Audio', 'Mic Mute', 'Wave Status', 'Free STUN'],
+      'Talk directly with your opponent while playing. Mute or unmute in one click, react to blunders, and enjoy real banter.',
+    pills: ['Built-in Mic', '1-Click Mute', 'Clear Audio', 'Live Reaction'],
     variant: 'dark',
     staggered: false,
   },
   {
     num: '02',
-    tag: '3D FX',
-    title: 'Capture Showdown',
+    tag: 'CAPTURES',
+    title: '3D Capture Battles',
     description:
-      'Lightning-fast 2D precision for every move — and the moment a piece is taken, Three.js triggers a 3D battle burst with particles.',
-    pills: ['Three.js FX', 'Spiral Pieces', 'Zero Lag 2D', 'Material Tray'],
+      'Move effortlessly on a fast tactical board — and watch every captured piece trigger a dramatic 3D battle scene before hitting the tray.',
+    pills: ['3D Showdown', 'Custom Pieces', 'Material Score', 'Sound Effects'],
     variant: 'lime',
     staggered: true,
   },
   {
     num: '03',
-    tag: 'ARENA',
-    title: 'Spectators & Emotes',
+    tag: 'SPECTATE',
+    title: 'Watch & Cheer Live',
     description:
-      'Share your match URL with friends. Viewers join live as spectators to watch clocks tick, chat, and throw animated King emotes.',
-    pills: ['Live Spectate', 'Viewer Count', 'King Emotes', 'Room Chat'],
+      'Share your match link anywhere. Friends join instantly as spectators to watch moves unfold, track clocks, and send emotes.',
+    pills: ['Watch Live', 'Viewer Count', 'Match Chat', 'King Emotes'],
     variant: 'dark',
     staggered: false,
   },
   {
     num: '04',
-    tag: 'ENGINE',
-    title: 'Bots & Review',
+    tag: 'MODES',
+    title: 'Bullet, Blitz & Rapid',
     description:
-      'Sharpen tactics against Stockfish AI levels, play 5/10/15 min clocks, and review matches with accuracy % and blunder alerts.',
-    pills: ['Stockfish Bot', 'Accuracy %', 'Premoves', '5m / 10m / 15m'],
+      'Pick the pace that fits your mood — from 1-minute Bullet scrambles to 5, 10, and 15-minute matches with instant rematches.',
+    pills: ['1m Bullet', '3m & 5m Blitz', '10m & 15m Rapid', 'Quick Rematch'],
     variant: 'lime',
     staggered: true,
   },
@@ -58,7 +58,7 @@ const STAGES: StageCard[] = [
 export const StaggeredStages = () => {
   return (
     <section id="features" className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
-      {/* Editorial Header (Left-aligned bold Urbanist style from Reference Image 1) */}
+      {/* Player-Focused Editorial Header */}
       <div className="max-w-3xl mb-14 sm:mb-16">
         <motion.h2
           initial={{ opacity: 0, y: 20 }}
@@ -66,8 +66,8 @@ export const StaggeredStages = () => {
           viewport={{ once: true }}
           className="text-4xl sm:text-5xl md:text-6xl font-black tracking-[-0.03em] leading-[1.03] text-[var(--text)]"
         >
-          From Opening Move <br />
-          to Final Checkmate.
+          Every Move Counts. <br />
+          Built for Real Play.
         </motion.h2>
         <motion.p
           initial={{ opacity: 0, y: 15 }}
@@ -76,11 +76,11 @@ export const StaggeredStages = () => {
           transition={{ delay: 0.1 }}
           className="mt-5 text-base sm:text-lg text-[var(--text-muted)] font-medium leading-relaxed max-w-xl"
         >
-          Four core pillars built into Our Chess. — blending fast authoritative chess mechanics with live voice, 3D captures, and spectator energy.
+          Whether you are playing a fast 1-minute blitz or a 15-minute match with friends, everything you need lives right on the board.
         </motion.p>
       </div>
 
-      {/* 4 Staggered Cards Grid (Reference Image 1 exact aesthetic) */}
+      {/* 4 Staggered Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:pb-10">
         {STAGES.map((stage, idx) => {
           const isLime = stage.variant === 'lime';

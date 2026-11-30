@@ -65,7 +65,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
             href="#features"
             className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
           >
-            Pillars
+            Features
           </a>
           <a
             href="#pieces"
@@ -84,18 +84,18 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
               style={isConnected ? { backgroundColor: 'var(--dot-live)' } : undefined}
             />
             <span className="text-[var(--text-muted)] text-[11px]">
-              {isConnected ? 'Engine Live' : 'Offline'}
+              {isConnected ? 'Arena Open' : 'Connecting...'}
             </span>
           </div>
 
-          {/* Guest Handle Input */}
+          {/* Player Handle Input */}
           <div className="relative flex items-center">
             <User className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 pointer-events-none" />
             <input
               type="text"
               value={username}
               onChange={(e) => onUsernameChange(e.target.value)}
-              placeholder="Player Name"
+              placeholder="Your handle"
               maxLength={18}
               className="w-28 sm:w-36 pl-8 pr-3 py-1.5 text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] shadow-sm transition-colors"
             />

@@ -19,20 +19,27 @@ export const Footer = () => {
               />
             </span>
             <p className="text-xs text-[var(--text-muted)]">
-              Real-Time Voice Chess • 3D Showdowns • Live Spectators
+              Play live chess with friends, voice chat, and spectators.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {['Next.js', 'Node.js Modular Monolith', 'Socket.io', 'WebRTC', 'Three.js', 'MongoDB'].map((tech) => (
-            <span
-              key={tech}
-              className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)]"
-            >
-              {tech}
-            </span>
-          ))}
+        <div className="flex flex-wrap items-center justify-center gap-5 text-xs font-bold text-[var(--text-muted)]">
+          <a href="#play" className="hover:text-[var(--text)] transition-colors">
+            Play Now
+          </a>
+          <a href="#showcase" className="hover:text-[var(--text)] transition-colors">
+            Live Experience
+          </a>
+          <a href="#features" className="hover:text-[var(--text)] transition-colors">
+            Features
+          </a>
+          <a href="#pieces" className="hover:text-[var(--text)] transition-colors">
+            Piece Guide
+          </a>
+          <span className="text-[var(--text-muted)]/60 font-medium">
+            © 2026 Our Chess. Play Fair.
+          </span>
         </div>
       </div>
     </footer>

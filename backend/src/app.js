@@ -4,6 +4,7 @@ import { ENV } from './shared/config/env.js';
 import { requestLogger } from './shared/middlewares/logger.js';
 import { errorHandler } from './shared/middlewares/errorHandler.js';
 import userRoutes from './modules/users/user.routes.js';
+import roomRoutes from './modules/rooms/room.routes.js';
 
 const app = express();
 
@@ -29,6 +30,7 @@ app.get('/health', (req, res) => {
 
 // Domain Routes
 app.use('/api/users', userRoutes);
+app.use('/api/rooms', roomRoutes);
 
 // Centralized Error Handling
 app.use(errorHandler);

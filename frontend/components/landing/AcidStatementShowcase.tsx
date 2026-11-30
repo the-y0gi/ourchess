@@ -6,7 +6,6 @@ import { SpiralKing, SpiralKnight, SpiralQueen } from '@/components/board/Spiral
 export const AcidStatementShowcase = () => {
   return (
     <section id="showcase" className="w-full max-w-6xl mx-auto px-4 py-14 sm:py-20">
-      {/* Sleek Device/Frame Wrapper inspired by Reference Image 3 */}
       <motion.div
         initial={{ opacity: 0, y: 28 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -30,26 +29,25 @@ export const AcidStatementShowcase = () => {
         </svg>
 
         <div className="relative z-10 flex flex-col items-center text-center max-w-4xl mx-auto">
-          {/* Top Editorial Uppercase Copy with Sharp Highlight Capsules */}
+          {/* Top Player-First Editorial Copy */}
           <h2 className="text-xl sm:text-3xl md:text-[2.15rem] font-extrabold uppercase tracking-tight leading-[1.28] text-zinc-950">
-            OUR CHESS. IS A{' '}
+            CHESS IS BETTER WHEN YOU{' '}
             <span className="inline-block px-3 py-0.5 rounded-xl bg-zinc-950 text-[#d4ff00] mx-0.5 shadow-sm">
-              LIVE ARENA
-            </span>{' '}
-            FOR STRATEGISTS
-            <br className="hidden sm:inline" /> WHO WANT MORE THAN SILENT MOVES AND{' '}
+              HEAR THE REACTION
+            </span>
+            <br className="hidden sm:inline" /> AND SEE EVERY{' '}
             <span className="inline-block px-3 py-0.5 rounded-xl bg-zinc-950 text-[#d4ff00] mx-0.5 shadow-sm">
-              FLAT BOARDS
+              CAPTURE IN 3D
             </span>
           </h2>
 
-          {/* Mathematically Perfect Split-Circle Centerpiece */}
+          {/* Split-Circle Centerpiece */}
           <motion.div
             whileHover={{ scale: 1.03 }}
             transition={{ type: 'spring', stiffness: 260, damping: 20 }}
             className="my-9 sm:my-11 relative w-64 h-64 sm:w-72 sm:h-72 rounded-full overflow-hidden border-[3px] border-zinc-950 shadow-2xl grid grid-rows-2 bg-zinc-950"
           >
-            {/* Top Hemisphere: Obsidian Stage with High-Contrast White Ceramic Pieces */}
+            {/* Top Hemisphere */}
             <div className="relative bg-zinc-950 flex items-end justify-center gap-3 pb-3 px-6 overflow-hidden">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_100%,rgba(212,255,0,0.28),transparent_70%)] pointer-events-none" />
               <div className="w-14 h-14 sm:w-16 sm:h-16 relative z-10 -rotate-6">
@@ -63,29 +61,29 @@ export const AcidStatementShowcase = () => {
               </div>
             </div>
 
-            {/* Bottom Hemisphere: Pure Ceramic White with Crisp Callout */}
+            {/* Bottom Hemisphere */}
             <div className="relative bg-white text-zinc-950 flex flex-col items-center justify-center px-6 pt-2 border-t-[3px] border-[#d4ff00]">
               <span className="text-[10px] font-black uppercase tracking-[0.22em] text-zinc-500">
-                3D IMPACT • P2P VOICE
+                LIVE VOICE • SPECTATORS
               </span>
               <span className="text-lg sm:text-xl font-black tracking-tight text-zinc-950 leading-tight mt-1">
-                EVERY CAPTURE COUNTS
+                PLAY BOLD. TALK LIVE.
               </span>
             </div>
 
-            {/* Center Split Floating VS Pill */}
+            {/* Center Split Badge */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 px-2.5 py-0.5 rounded-full bg-[#d4ff00] border-2 border-zinc-950 text-[10px] font-black uppercase tracking-widest text-zinc-950 shadow">
-              3D
+              LIVE
             </div>
           </motion.div>
 
-          {/* Bottom Editorial Uppercase Copy */}
+          {/* Bottom Player-First Editorial Copy */}
           <p className="text-lg sm:text-2xl md:text-[1.75rem] font-extrabold uppercase tracking-tight leading-[1.3] text-zinc-950">
-            TALK IN REAL-TIME,{' '}
+            CREATE A ROOM IN ONE CLICK,{' '}
             <span className="inline-block px-3 py-0.5 rounded-xl bg-zinc-950 text-[#d4ff00] mx-0.5 shadow-sm">
-              WATCH PIECES SHATTER IN 3D
+              TALK LIVE DURING THE GAME
             </span>
-            <br className="hidden sm:inline" /> AND LET FRIENDS SPECTATE EVERY MATCH TOGETHER
+            <br className="hidden sm:inline" /> AND LET FRIENDS WATCH EVERY MOVE
           </p>
         </div>
       </motion.div>
