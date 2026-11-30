@@ -21,6 +21,12 @@ export const metadata: Metadata = {
   title: 'Our Chess. — Real-Time Voice Chess & 3D Showdowns',
   description:
     'Our Chess. is a high-contrast modern chess arena with Urbanist typography, Acid-Lime aesthetics, WebRTC real-time voice banter, and 3D spiral piece showdowns.',
+  openGraph: {
+    title: 'Our Chess. — Real-Time Voice Chess & 3D Showdowns',
+    description:
+      'Play bold chess with friends, talk live over WebRTC voice chat, and witness every capture in 0.16x 3D slow-motion.',
+    images: ['/our-chess-logo.png'],
+  },
 };
 
 export default function RootLayout({

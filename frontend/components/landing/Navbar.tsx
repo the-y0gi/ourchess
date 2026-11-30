@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
-import { SpiralKing } from '@/components/board/SpiralChessPieces';
+import { OurChessLogo } from '@/components/ui/OurChessLogo';
 import { User } from 'lucide-react';
 
 interface NavbarProps {
@@ -31,21 +31,8 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
         {/* Brand Lockup */}
-        <a href="#" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[#d4ff00] border border-[var(--lime-btn-border)] flex items-center justify-center shadow-md shadow-[#d4ff00]/20 transition-transform group-hover:scale-105">
-            <div className="w-5 h-5 sm:w-7 sm:h-7">
-              <SpiralKing color="b" />
-            </div>
-          </div>
-          <div className="flex items-baseline">
-            <span className="font-black text-lg sm:text-2xl tracking-tight text-[var(--text)] whitespace-nowrap">
-              Our Chess
-              <span
-                className="inline-block w-2 h-2 rounded-full bg-[#d4ff00] ml-0.5"
-                style={{ border: '1px solid var(--dot-accent-border)' }}
-              />
-            </span>
-          </div>
+        <a href="#" aria-label="Our Chess home">
+          <OurChessLogo />
         </a>
 
         {/* Navigation Links (Desktop) */}

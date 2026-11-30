@@ -18,6 +18,7 @@ import { ChatBox, ChatMessage } from '@/components/chat/ChatBox';
 import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
+import { OurChessMark } from '@/components/ui/OurChessLogo';
 
 export default function GameRoomPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -322,13 +323,15 @@ export default function GameRoomPage({ params }: { params: Promise<{ id: string 
 
       {/* Header Bar */}
       <header className="border-b border-[var(--border)] bg-[var(--surface)]/80 backdrop-blur-md px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={() => router.push('/')}
             className="p-2 rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00]/10 text-[var(--text-muted)] hover:text-[#d4ff00] border border-[var(--border)] transition-colors"
+            title="Back to Home"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
+          <OurChessMark className="w-8 h-8 hidden sm:block shrink-0" />
           <div className="flex items-center gap-2">
             <span className="font-extrabold text-sm tracking-tight">Room: {roomId}</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#d4ff00]/15 text-[#d4ff00] border border-[#d4ff00]/30 font-bold">

@@ -1,0 +1,21 @@
+<svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="kk-bg" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#deff2e" />
+      <stop offset="100%" stop-color="#c5ed00" />
+    </linearGradient>
+    <linearGradient id="kk-acc" x1="15" y1="12" x2="65" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#18181b" />
+      <stop offset="100%" stop-color="#09090b" />
+    </linearGradient>
+    <linearGradient id="kk-iv" x1="20" y1="14" x2="60" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27272a" />
+      <stop offset="100%" stop-color="#09090b" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="72" height="72" rx="20" fill="url(#kk-bg)" stroke="#9ec200" stroke-width="2.2" />
+  <path d="M 20 45.5 C 18.2 32.5, 22.8 21, 31 15" stroke="url(#kk-acc)" stroke-width="3.6" stroke-linecap="round" />
+  <path d="M 36.2 14 L 40.5 19.2 C 48.5 21.2, 55.6 26.8, 59.5 34.8 C 58.4 37.8, 54.8 39.2, 51.2 38.6 L 43.8 37.2 C 41.5 40.8, 34.5 44.6, 25.2 46.5 C 23.6 34.5, 27.4 22.5, 36.2 14 Z" fill="url(#kk-iv)" />
+  <path d="M 25.6 50.4 C 35.8 48.2, 43.5 44.2, 46.8 40.2 C 50.6 45.6, 54 51.2, 55.4 58.4 L 24.8 58.4 C 24.8 55.6, 25.1 52.8, 25.6 50.4 Z" fill="url(#kk-acc)" />
+  <rect x="22" y="61.5" width="36" height="4.4" rx="2.2" fill="url(#kk-iv)" />
+</svg>
