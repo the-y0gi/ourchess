@@ -26,17 +26,17 @@ export const SpiralPieceGallery = () => {
   return (
     <section
       id="pieces"
-      className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24 border-t border-[var(--border)]"
+      className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-24 border-t border-[var(--border)]"
     >
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 sm:gap-6 mb-8 sm:mb-12">
         <div>
-          <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-[var(--lime-text)]">
+          <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.2em] text-[var(--lime-text)]">
             The Pieces
           </span>
-          <h2 className="text-3xl sm:text-5xl font-black tracking-tight mt-2 text-[var(--text)]">
+          <h2 className="text-[1.75rem] sm:text-5xl font-black tracking-tight mt-1.5 sm:mt-2 text-[var(--text)] leading-tight">
             Sculpted for Instant Clarity.
           </h2>
-          <p className="text-sm sm:text-base text-[var(--text-muted)] mt-2 max-w-xl font-medium">
+          <p className="text-[13px] sm:text-base text-[var(--text-muted)] mt-2 max-w-xl font-medium">
             Every piece is crafted for fast recognition under time pressure — whether you are dragging moves on desktop or tapping on mobile.
           </p>
         </div>
@@ -45,7 +45,7 @@ export const SpiralPieceGallery = () => {
         <div className="inline-flex p-1 rounded-2xl bg-[var(--surface)] border border-[var(--border)] self-start">
           <button
             onClick={() => setPreviewColor('b')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+            className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all ${
               previewColor === 'b'
                 ? 'bg-[#d4ff00] text-zinc-950 shadow'
                 : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -55,7 +55,7 @@ export const SpiralPieceGallery = () => {
           </button>
           <button
             onClick={() => setPreviewColor('w')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+            className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all ${
               previewColor === 'w'
                 ? 'bg-[#d4ff00] text-zinc-950 shadow'
                 : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -67,7 +67,7 @@ export const SpiralPieceGallery = () => {
       </div>
 
       {/* 6-Piece Showcase Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         {PIECE_LIST.map(({ name, role, value, Component }, idx) => (
           <motion.div
             key={name}
@@ -76,14 +76,14 @@ export const SpiralPieceGallery = () => {
             viewport={{ once: true }}
             transition={{ delay: idx * 0.05 }}
             whileHover={{ y: -6 }}
-            className="group relative rounded-3xl bg-[var(--surface)] border border-[var(--border)] hover:border-[#d4ff00]/70 p-4 flex flex-col items-center justify-between transition-all shadow-sm hover:shadow-2xl hover:shadow-[#d4ff00]/10 overflow-hidden"
+            className="group relative rounded-2xl sm:rounded-3xl bg-[var(--surface)] border border-[var(--border)] hover:border-[#d4ff00]/70 p-3 sm:p-4 flex flex-col items-center justify-between transition-all shadow-sm hover:shadow-2xl hover:shadow-[#d4ff00]/10 overflow-hidden"
           >
-            <div className="w-full flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)] z-10">
-              <span>{role}</span>
-              <span className="font-bold text-[var(--lime-text)]">{value}</span>
+            <div className="w-full flex items-center justify-between gap-1 text-[9px] sm:text-[10px] font-mono text-[var(--text-muted)] z-10">
+              <span className="truncate">{role}</span>
+              <span className="font-bold text-[var(--lime-text)] shrink-0">{value}</span>
             </div>
 
-            <div className="relative w-full aspect-square my-2 rounded-2xl bg-[var(--surface-hover)]/70 border border-[var(--border)]/50 flex items-center justify-center overflow-hidden">
+            <div className="relative w-full aspect-square my-1.5 sm:my-2 rounded-xl sm:rounded-2xl bg-[var(--surface-hover)]/70 border border-[var(--border)]/50 flex items-center justify-center overflow-hidden">
               <div
                 className="absolute inset-x-0 bottom-0 h-1/3 opacity-35"
                 style={{
@@ -95,13 +95,13 @@ export const SpiralPieceGallery = () => {
               />
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(212,255,0,0.18),transparent_68%)] opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
-              <div className="w-32 h-32 sm:w-36 sm:h-36 relative z-10 transition-transform duration-300 group-hover:scale-110">
+              <div className="w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 relative z-10 transition-transform duration-300 group-hover:scale-110">
                 <Component color={previewColor} />
               </div>
             </div>
 
-            <div className="w-full text-center pt-2">
-              <span className="font-extrabold text-sm tracking-tight">{name}</span>
+            <div className="w-full text-center pt-1 sm:pt-2">
+              <span className="font-extrabold text-xs sm:text-sm tracking-tight">{name}</span>
             </div>
           </motion.div>
         ))}

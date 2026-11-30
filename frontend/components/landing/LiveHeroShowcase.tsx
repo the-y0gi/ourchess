@@ -390,17 +390,17 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
         </div>
 
         {/* Unmistakable Turn Banner (White Move / Black Move) + Status */}
-        <div className="flex items-center justify-between gap-2 px-1.5 py-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center justify-between gap-2 px-1 sm:px-1.5 py-1.5 sm:py-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-wider border shrink-0 ${
                 currentTurn === 'w'
                   ? 'bg-white text-zinc-950 border-zinc-300 shadow-xs'
                   : 'bg-zinc-900 text-[#d4ff00] border-zinc-700 shadow-xs'
               }`}
             >
               <span
-                className={`w-2 h-2 rounded-full border ${
+                className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full border ${
                   currentTurn === 'w'
                     ? 'bg-zinc-100 border-zinc-500'
                     : 'bg-[#d4ff00] border-zinc-950'
@@ -422,18 +422,18 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
 
         {/* Bottom Bar (White Side) */}
         <div
-          className={`flex items-center justify-between px-3 py-2 rounded-2xl border transition-colors ${
+          className={`flex items-center justify-between gap-2 px-2.5 sm:px-3 py-2 rounded-2xl border transition-colors ${
             currentTurn === 'w' && !isCheckmate && !isDraw
               ? 'bg-[#d4ff00]/16 border-[#d4ff00]/60'
               : 'bg-[var(--surface-hover)] border-[var(--border)]'
           }`}
         >
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-white border border-zinc-300 flex items-center justify-center p-0.5 shadow-xs">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-white border border-zinc-300 flex items-center justify-center p-0.5 shadow-xs shrink-0">
               <SpiralKing color="w" />
             </div>
-            <div>
-              <span className="text-xs font-extrabold tracking-tight block text-[var(--text)]">
+            <div className="min-w-0">
+              <span className="text-[11px] sm:text-xs font-extrabold tracking-tight block text-[var(--text)] truncate">
                 {displayName} (White)
               </span>
               {currentTurn === 'w' && !isCheckmate && !isDraw ? (
@@ -449,7 +449,7 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#d4ff00] border border-[var(--lime-btn-border)] text-zinc-950 text-[11px] font-black shadow-sm">
+          <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl bg-[#d4ff00] border border-[var(--lime-btn-border)] text-zinc-950 text-[10px] sm:text-[11px] font-black shadow-sm shrink-0">
             <Mic className="w-3 h-3 stroke-[2.5]" />
             <span>Voice Ready</span>
           </div>

@@ -76,11 +76,11 @@ export const HeroSection = ({
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.05 }}
-            className="text-[clamp(3rem,6vw,5.25rem)] font-black tracking-[-0.045em] leading-[0.9] text-[var(--text)] select-none"
+            className="text-[clamp(2.5rem,11vw,5.25rem)] font-black tracking-[-0.045em] leading-[0.9] text-[var(--text)] select-none"
           >
             Our Chess
             <span
-              className="inline-block w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#d4ff00] ml-1.5 align-baseline"
+              className="inline-block w-3 h-3 sm:w-4 sm:h-4 rounded-full bg-[#d4ff00] ml-1.5 align-baseline"
               style={{ border: '1px solid var(--dot-accent-border)' }}
             />
           </motion.h1>
@@ -90,18 +90,18 @@ export const HeroSection = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="mt-3.5 flex flex-col items-center lg:items-start"
+            className="mt-2.5 sm:mt-3.5 flex flex-col items-center lg:items-start"
           >
-            <p className="text-sm sm:text-base font-extrabold uppercase tracking-[0.14em] text-[var(--text)]">
+            <p className="text-[11px] sm:text-base font-extrabold uppercase tracking-[0.08em] sm:tracking-[0.14em] text-[var(--text)]">
               Challenge Friends. Talk Live. Play Bold.
             </p>
-            <div className="mt-2 flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">
+            <div className="mt-2 flex flex-wrap justify-center lg:justify-start items-center gap-2 sm:gap-3 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] sm:tracking-[0.2em] text-[var(--text-muted)]">
               <span>Live Voice Chat</span>
               <span
-                className="w-5 h-5 rounded-md flex items-center justify-center shadow-sm"
+                className="w-4 h-4 sm:w-5 sm:h-5 rounded-md flex items-center justify-center shadow-sm"
                 style={{ backgroundColor: 'var(--star-bg)' }}
               >
-                <svg width="11" height="11" viewBox="0 0 24 24" className="text-[#d4ff00] fill-current">
+                <svg width="10" height="10" viewBox="0 0 24 24" className="text-[#d4ff00] fill-current">
                   <path d="M12 0L14.6 8.4L23 5.8L16.8 12L23 18.2L14.6 15.6L12 24L9.4 15.6L1 18.2L7.2 12L1 5.8L9.4 8.4L12 0Z" />
                 </svg>
               </span>
@@ -115,44 +115,44 @@ export const HeroSection = ({
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.15 }}
-            className="mt-6 w-full max-w-xl rounded-[1.85rem] bg-[var(--surface)]/95 backdrop-blur-xl border-2 border-[var(--border)] p-4 sm:p-5 text-left"
+            className="mt-5 sm:mt-6 w-full max-w-xl rounded-2xl sm:rounded-[1.85rem] bg-[var(--surface)]/95 backdrop-blur-xl border-2 border-[var(--border)] p-3 sm:p-5 text-left"
             style={{ boxShadow: 'var(--card-shadow)' }}
           >
             {/* Mode Switch Tabs */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--bg)] border border-[var(--border)] mb-4">
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 rounded-2xl bg-[var(--bg)] border border-[var(--border)] mb-3.5 sm:mb-4">
               <button
                 onClick={() => setActiveTab('create')}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-all ${
                   activeTab === 'create'
                     ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
-                <Swords className="w-3.5 h-3.5" />
+                <Swords className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                 <span>Create Room</span>
               </button>
 
               <button
                 onClick={() => setActiveTab('matchmaking')}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-all ${
                   activeTab === 'matchmaking'
                     ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
-                <Zap className="w-3.5 h-3.5" />
+                <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                 <span>Quick Match</span>
               </button>
 
               <button
                 onClick={() => setActiveTab('join')}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-all ${
                   activeTab === 'join'
                     ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
-                <Users className="w-3.5 h-3.5" />
+                <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                 <span>Join / Watch</span>
               </button>
             </div>
@@ -160,17 +160,17 @@ export const HeroSection = ({
             {activeTab !== 'join' ? (
               <>
                 {/* Clock Header */}
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[var(--lime-text)]" /> Choose Time Control
+                <div className="flex items-center justify-between mb-2 sm:mb-2.5">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
+                    <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--lime-text)]" /> Choose Time Control
                   </span>
-                  <span className="text-[11px] font-bold text-[var(--lime-text)]">
+                  <span className="text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)]">
                     1v1 & Spectate Ready
                   </span>
                 </div>
 
                 {/* Time Control Grid */}
-                <div className="grid grid-cols-5 gap-2 mb-4">
+                <div className="grid grid-cols-5 gap-1 sm:gap-2 mb-3.5 sm:mb-4">
                   {TIME_PRESETS.map(({ key, label, sub, Icon }) => {
                     const active = selectedTimeControl === key;
                     return (
@@ -178,22 +178,22 @@ export const HeroSection = ({
                         key={key}
                         onClick={() => onSelectTimeControl(key)}
                         disabled={isSearchingMatch}
-                        className={`flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition-all ${
+                        className={`flex flex-col items-center justify-center py-2 sm:py-2.5 px-0.5 sm:px-1 rounded-xl sm:rounded-2xl border transition-all ${
                           active
                             ? 'bg-[#d4ff00] border-[var(--lime-btn-border)] text-zinc-950 font-black shadow-md shadow-[#d4ff00]/20 scale-[1.03]'
                             : 'bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--text-muted)]/50 hover:text-[var(--text)]'
                         } disabled:opacity-60`}
                       >
                         <Icon
-                          className={`w-4 h-4 mb-1 ${
+                          className={`w-3.5 h-3.5 sm:w-4 sm:h-4 mb-0.5 sm:mb-1 ${
                             active ? 'text-zinc-950 stroke-[2.5]' : 'text-[var(--lime-text)]'
                           }`}
                         />
-                        <span className="text-xs font-extrabold leading-tight whitespace-nowrap">
+                        <span className="text-[11px] sm:text-xs font-extrabold leading-tight whitespace-nowrap">
                           {label}
                         </span>
                         <span
-                          className={`text-[10px] whitespace-nowrap mt-0.5 ${
+                          className={`text-[9px] sm:text-[10px] whitespace-nowrap mt-0.5 ${
                             active ? 'text-zinc-900 font-bold' : 'opacity-65'
                           }`}
                         >
@@ -255,12 +255,12 @@ export const HeroSection = ({
                         value={roomCode}
                         onChange={(e) => setRoomCode(e.target.value)}
                         placeholder="Paste room code (e.g. a8f41c)"
-                        className="flex-1 px-4 py-2.5 text-sm font-bold bg-[var(--surface-hover)] border border-[var(--border)] rounded-2xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] placeholder-[var(--text-muted)]"
+                        className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold bg-[var(--surface-hover)] border border-[var(--border)] rounded-2xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] placeholder-[var(--text-muted)]"
                       />
                       <button
                         type="submit"
                         disabled={!roomCode.trim()}
-                        className="px-5 py-2.5 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs uppercase tracking-wider shadow transition-all disabled:opacity-50"
+                        className="px-4 sm:px-5 py-2.5 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs uppercase tracking-wider shadow transition-all disabled:opacity-50 shrink-0"
                       >
                         Enter
                       </button>
@@ -268,14 +268,14 @@ export const HeroSection = ({
                   </div>
                 </form>
 
-                <p className="text-xs text-[var(--text-muted)]">
+                <p className="text-[11px] sm:text-xs text-[var(--text-muted)]">
                   Ask your friend for their room link or code to join as player or spectator.
                 </p>
               </div>
             )}
 
             {/* Honest Player Status Strip */}
-            <div className="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] font-semibold">
+            <div className="mt-3.5 sm:mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[var(--text-muted)] font-semibold">
               <span className="flex items-center gap-1.5">
                 <span
                   className="w-2 h-2 rounded-full"

@@ -57,14 +57,14 @@ const STAGES: StageCard[] = [
 
 export const StaggeredStages = () => {
   return (
-    <section id="features" className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
+    <section id="features" className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-24">
       {/* Player-Focused Editorial Header */}
-      <div className="max-w-3xl mb-14 sm:mb-16">
+      <div className="max-w-3xl mb-8 sm:mb-16">
         <motion.h2
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          className="text-4xl sm:text-5xl md:text-6xl font-black tracking-[-0.03em] leading-[1.03] text-[var(--text)]"
+          className="text-[1.85rem] sm:text-5xl md:text-6xl font-black tracking-[-0.03em] leading-[1.06] sm:leading-[1.03] text-[var(--text)]"
         >
           Every Move Counts. <br />
           Built for Real Play.
@@ -74,14 +74,14 @@ export const StaggeredStages = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ delay: 0.1 }}
-          className="mt-5 text-base sm:text-lg text-[var(--text-muted)] font-medium leading-relaxed max-w-xl"
+          className="mt-3 sm:mt-5 text-[13px] sm:text-lg text-[var(--text-muted)] font-medium leading-relaxed max-w-xl"
         >
           Whether you are playing a fast 1-minute blitz or a 15-minute match with friends, everything you need lives right on the board.
         </motion.p>
       </div>
 
       {/* 4 Staggered Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:pb-10">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 lg:pb-10">
         {STAGES.map((stage, idx) => {
           const isLime = stage.variant === 'lime';
 
@@ -92,7 +92,7 @@ export const StaggeredStages = () => {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ delay: idx * 0.08 }}
-              className={`rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between min-h-[380px] transition-transform duration-300 hover:-translate-y-1.5 ${
+              className={`rounded-2xl sm:rounded-[1.75rem] p-5 sm:p-7 flex flex-col justify-between min-h-0 sm:min-h-[340px] lg:min-h-[380px] transition-transform duration-300 hover:-translate-y-1.5 ${
                 stage.staggered ? 'lg:translate-y-10' : ''
               } ${
                 isLime
@@ -102,9 +102,9 @@ export const StaggeredStages = () => {
             >
               <div>
                 {/* Top Number & Tag */}
-                <div className="flex items-start justify-between mb-6">
+                <div className="flex items-start justify-between mb-4 sm:mb-6">
                   <span
-                    className={`text-4xl font-light tracking-tight font-sans ${
+                    className={`text-3xl sm:text-4xl font-light tracking-tight font-sans ${
                       isLime ? 'text-zinc-950' : 'text-[var(--lime-text)]'
                     }`}
                   >
@@ -120,20 +120,20 @@ export const StaggeredStages = () => {
                 </div>
 
                 {/* Card Title */}
-                <h3 className="text-2xl font-extrabold tracking-tight leading-tight mb-4">
+                <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight mb-2.5 sm:mb-4">
                   {stage.title}
                 </h3>
 
                 {/* Subtle Horizontal Divider */}
                 <div
-                  className={`w-full h-px mb-4 ${
+                  className={`w-full h-px mb-3 sm:mb-4 ${
                     isLime ? 'bg-zinc-950/15' : 'bg-[var(--border)]'
                   }`}
                 />
 
                 {/* Description */}
                 <p
-                  className={`text-sm leading-relaxed font-medium ${
+                  className={`text-[13px] sm:text-sm leading-relaxed font-medium ${
                     isLime ? 'text-zinc-900/90' : 'text-[var(--text-muted)]'
                   }`}
                 >
@@ -142,11 +142,11 @@ export const StaggeredStages = () => {
               </div>
 
               {/* Bottom Pill Tags */}
-              <div className="mt-8 flex flex-wrap gap-2">
+              <div className="mt-5 sm:mt-8 flex flex-wrap gap-1.5 sm:gap-2">
                 {stage.pills.map((pill) => (
                   <span
                     key={pill}
-                    className={`text-[11px] font-semibold px-3 py-1 rounded-full border ${
+                    className={`text-[10px] sm:text-[11px] font-semibold px-2.5 sm:px-3 py-1 rounded-full border ${
                       isLime
                         ? 'border-zinc-950/25 text-zinc-950 bg-zinc-950/5'
                         : 'border-[var(--border)] text-[var(--text-muted)] bg-[var(--surface-hover)]/60'

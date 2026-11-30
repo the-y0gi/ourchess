@@ -25,20 +25,20 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
     <header
       className={`sticky top-0 z-50 w-full transition-all duration-300 ${
         scrolled
-          ? 'border-b border-[var(--border)] bg-[var(--surface)]/85 backdrop-blur-xl py-3 shadow-lg shadow-black/5'
-          : 'border-b border-transparent bg-transparent py-3.5'
+          ? 'border-b border-[var(--border)] bg-[var(--surface)]/85 backdrop-blur-xl py-2.5 sm:py-3 shadow-lg shadow-black/5'
+          : 'border-b border-transparent bg-transparent py-2.5 sm:py-3.5'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
         {/* Brand Lockup */}
-        <a href="#" className="flex items-center gap-2.5 group">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-[#d4ff00] border border-[var(--lime-btn-border)] flex items-center justify-center shadow-md shadow-[#d4ff00]/20 transition-transform group-hover:scale-105">
-            <div className="w-6 h-6 sm:w-7 sm:h-7">
+        <a href="#" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[#d4ff00] border border-[var(--lime-btn-border)] flex items-center justify-center shadow-md shadow-[#d4ff00]/20 transition-transform group-hover:scale-105">
+            <div className="w-5 h-5 sm:w-7 sm:h-7">
               <SpiralKing color="b" />
             </div>
           </div>
           <div className="flex items-baseline">
-            <span className="font-black text-xl sm:text-2xl tracking-tight text-[var(--text)]">
+            <span className="font-black text-lg sm:text-2xl tracking-tight text-[var(--text)] whitespace-nowrap">
               Our Chess
               <span
                 className="inline-block w-2 h-2 rounded-full bg-[#d4ff00] ml-0.5"
@@ -77,7 +77,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
         </nav>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
           {/* Server Live Status Pill */}
           <div className="hidden sm:flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm">
             <span
@@ -91,14 +91,14 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
 
           {/* Player Handle Input */}
           <div className="relative flex items-center">
-            <User className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 pointer-events-none" />
+            <User className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--text-muted)] absolute left-2.5 sm:left-3 pointer-events-none" />
             <input
               type="text"
               value={username}
               onChange={(e) => onUsernameChange(e.target.value)}
-              placeholder="Your handle"
+              placeholder="Handle"
               maxLength={18}
-              className="w-28 sm:w-36 pl-8 pr-3 py-1.5 text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] shadow-sm transition-colors"
+              className="w-24 sm:w-36 pl-7 sm:pl-8 pr-2 sm:pr-3 py-1.5 text-[11px] sm:text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] shadow-sm transition-colors"
             />
           </div>
 

@@ -54,30 +54,30 @@ export const AcidStatementShowcase = () => {
     activePhase === 'ATTACK' || activePhase === 'SLOWMO' || activePhase === 'SETTLED';
 
   return (
-    <section id="showcase" className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
-      {/* Editorial Section Header (Consistent with Hero & Staggered Stages) */}
+    <section id="showcase" className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-24">
+      {/* Editorial Section Header */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.2 }}
         transition={{ duration: 0.5 }}
-        className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-12"
+        className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-6 mb-7 sm:mb-12"
       >
         <div className="max-w-3xl">
-          <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-[var(--lime-text)] block mb-3">
+          <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.2em] text-[var(--lime-text)] block mb-2 sm:mb-3">
             The 3D Arena
           </span>
 
-          <h2 className="text-4xl sm:text-5xl md:text-[3.35rem] font-black tracking-[-0.035em] leading-[1.04] text-[var(--text)]">
+          <h2 className="text-[1.75rem] sm:text-5xl md:text-[3.35rem] font-black tracking-[-0.03em] leading-[1.1] sm:leading-[1.04] text-[var(--text)]">
             Hear Every Reaction. <br className="hidden sm:inline" />
             See Every{' '}
-            <span className="inline-block px-3.5 py-0.5 rounded-2xl bg-[#d4ff00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-sm mt-1 sm:mt-0">
+            <span className="inline-block px-2.5 sm:px-3.5 py-0.5 rounded-xl sm:rounded-2xl bg-[#d4ff00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-sm mt-1 sm:mt-0">
               Capture in 3D.
             </span>
           </h2>
         </div>
 
-        <p className="text-sm sm:text-base text-[var(--text-muted)] font-medium leading-relaxed max-w-md">
+        <p className="text-[13px] sm:text-base text-[var(--text-muted)] font-medium leading-relaxed max-w-md">
           Create a room in one click, talk live with your opponent, and experience tactical
           captures explode in slow-motion while friends watch every move.
         </p>
@@ -93,29 +93,29 @@ export const AcidStatementShowcase = () => {
       >
         <div className="absolute -inset-4 bg-[#d4ff00]/10 blur-3xl rounded-full pointer-events-none" />
 
-        <div className="relative rounded-[2rem] sm:rounded-[2.25rem] border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-5 shadow-2xl">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+        <div className="relative rounded-2xl sm:rounded-[2.25rem] border border-[var(--border)] bg-[var(--surface)] p-2.5 sm:p-5 shadow-2xl">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-stretch">
             {/* Left Cinema Column: Interactive 3D Chessboard & Slow-Mo Capture */}
             <div className="lg:col-span-8 flex">
               <Showcase3DScene onPhaseChange={setActivePhase} stageRequest={stageRequest} />
             </div>
 
             {/* Right Column: Live Synced Tactical Feed + Perks + Play CTA */}
-            <div className="lg:col-span-4 flex flex-col justify-between gap-4">
+            <div className="lg:col-span-4 flex flex-col justify-between gap-3.5 sm:gap-4">
               {/* Interactive 5-Move Italian Game Breakdown */}
-              <div className="rounded-[1.5rem] border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5 flex-1 flex flex-col justify-between">
+              <div className="rounded-2xl sm:rounded-[1.5rem] border border-[var(--border)] bg-[var(--bg)] p-3.5 sm:p-5 flex-1 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-3.5">
+                  <div className="flex items-center justify-between gap-2 mb-3">
                     <div>
                       <span className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[var(--lime-text)] block">
                         Italian Game &bull; Pin Trap
                       </span>
-                      <h3 className="text-base font-black tracking-tight text-[var(--text)]">
+                      <h3 className="text-sm sm:text-base font-black tracking-tight text-[var(--text)]">
                         Tactical Sequence
                       </h3>
                     </div>
-                    <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)]">
-                      Click any move
+                    <span className="text-[10px] font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] shrink-0">
+                      Tap any move
                     </span>
                   </div>
 
@@ -129,7 +129,7 @@ export const AcidStatementShowcase = () => {
                           key={item.stage}
                           type="button"
                           onClick={() => handleSelectMove(item.stage)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-left transition-all cursor-pointer ${
                             isActive && item.isCapture
                               ? 'bg-[#d4ff00] border-[var(--lime-btn-border)] text-zinc-950 shadow-md'
                               : isActive
@@ -137,9 +137,9 @@ export const AcidStatementShowcase = () => {
                               : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text)] hover:border-[#d4ff00]/60'
                           }`}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                             <span
-                              className={`text-[11px] font-mono font-bold w-6 shrink-0 ${
+                              className={`text-[10px] sm:text-[11px] font-mono font-bold w-6 shrink-0 ${
                                 isActive && item.isCapture
                                   ? 'text-zinc-900'
                                   : 'text-[var(--text-muted)]'
@@ -148,17 +148,19 @@ export const AcidStatementShowcase = () => {
                               {item.ply}
                             </span>
                             <span
-                              className={`w-2.5 h-2.5 rounded-full shrink-0 border ${
+                              className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 border ${
                                 item.side === 'White'
                                   ? 'bg-[#e6e8ee] border-zinc-400'
                                   : 'bg-[#2a2d3a] border-zinc-600'
                               }`}
                             />
-                            <span className="text-xs font-black tracking-tight">{item.san}</span>
+                            <span className="text-[11px] sm:text-xs font-black tracking-tight">
+                              {item.san}
+                            </span>
                           </div>
 
                           <span
-                            className={`flex items-center gap-1 text-[11px] font-semibold truncate ${
+                            className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold truncate ${
                               isActive && item.isCapture
                                 ? 'text-zinc-950 font-extrabold'
                                 : 'text-[var(--text-muted)]'
@@ -174,19 +176,19 @@ export const AcidStatementShowcase = () => {
                 </div>
 
                 {/* Live Highlights Strip */}
-                <div className="mt-4 pt-3.5 border-t border-[var(--border)] grid grid-cols-1 gap-2">
+                <div className="mt-3.5 sm:mt-4 pt-3 sm:pt-3.5 border-t border-[var(--border)] grid grid-cols-1 gap-2">
                   {EXPERIENCE_PERKS.map((perk) => {
                     const Icon = perk.icon;
                     return (
-                      <div key={perk.title} className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shrink-0">
-                          <Icon className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+                      <div key={perk.title} className="flex items-center gap-2 sm:gap-2.5">
+                        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                          <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--lime-text)]" />
                         </div>
                         <div className="min-w-0 flex items-baseline gap-1.5 truncate">
-                          <span className="text-xs font-extrabold text-[var(--text)]">
+                          <span className="text-[11px] sm:text-xs font-extrabold text-[var(--text)]">
                             {perk.title}
                           </span>
-                          <span className="text-[11px] font-medium text-[var(--text-muted)] truncate">
+                          <span className="text-[10px] sm:text-[11px] font-medium text-[var(--text-muted)] truncate">
                             &mdash; {perk.sub}
                           </span>
                         </div>
@@ -199,7 +201,7 @@ export const AcidStatementShowcase = () => {
               {/* Primary Arena CTA */}
               <a
                 href="#play"
-                className="w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-sm tracking-tight shadow-lg shadow-[#d4ff00]/15 transition-transform hover:scale-[1.01] active:scale-[0.99]"
+                className="w-full flex items-center justify-center gap-2 px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm tracking-tight shadow-lg shadow-[#d4ff00]/15 transition-transform hover:scale-[1.01] active:scale-[0.99]"
               >
                 <Swords className="w-4 h-4 stroke-[2.5]" />
                 <span>Create a Room &amp; Play Live</span>
