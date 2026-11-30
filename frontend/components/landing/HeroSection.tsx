@@ -15,7 +15,6 @@ import {
   Search,
   X,
   Sparkles,
-  Eye,
   Mic,
 } from 'lucide-react';
 import { LiveHeroShowcase } from './LiveHeroShowcase';
@@ -28,14 +27,6 @@ export const TIME_PRESETS = [
   { key: 'RAPID_15', label: '15 min', sub: 'Rapid', Icon: Hourglass },
 ];
 
-export interface LiveRoomSummary {
-  id: string;
-  status: string;
-  timeControl?: { label?: string };
-  players?: { white?: string; black?: string };
-  spectatorCount: number;
-}
-
 type PlayTab = 'create' | 'matchmaking' | 'join';
 
 interface HeroSectionProps {
@@ -45,7 +36,6 @@ interface HeroSectionProps {
   onSelectTimeControl: (key: string) => void;
   isCreatingRoom: boolean;
   isSearchingMatch: boolean;
-  liveRooms: LiveRoomSummary[];
   onCreateRoom: () => void;
   onStartMatchmaking: () => void;
   onCancelMatchmaking: () => void;
@@ -59,7 +49,6 @@ export const HeroSection = ({
   onSelectTimeControl,
   isCreatingRoom,
   isSearchingMatch,
-  liveRooms,
   onCreateRoom,
   onStartMatchmaking,
   onCancelMatchmaking,
@@ -296,57 +285,9 @@ export const HeroSection = ({
                   </div>
                 </form>
 
-                {/* Real Active Rooms List */}
-                <div className="pt-2 border-t border-[var(--border)]">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] block mb-2">
-                    Open & Live Matches ({liveRooms.length})
-                  </span>
-                  {liveRooms.length === 0 ? (
-                    <p className="text-xs text-[var(--text-muted)] py-2">
-                      No active matches right now — create a room or start Quick Match!
-                    </p>
-                  ) : (
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                      {liveRooms.map((r) => {
-                        const isWaiting = r.status === 'WAITING';
-                        return (
-                          <div
-                            key={r.id}
-                            className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] text-xs"
-                          >
-                            <div className="flex items-center gap-2 truncate">
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: 'var(--dot-live)' }}
-                              />
-                              <span className="font-bold truncate">
-                                {r.players?.white || 'Player 1'} vs {r.players?.black || 'Open Seat'}
-                              </span>
-                              <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                                {r.timeControl?.label || '10 min'}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => onJoinRoom(r.id)}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#d4ff00] text-zinc-950 font-extrabold text-[11px] shrink-0"
-                            >
-                              {isWaiting ? (
-                                <>
-                                  <Swords className="w-3 h-3" /> Play
-                                </>
-                              ) : (
-                                <>
-                                  <Eye className="w-3 h-3" /> Watch ({r.spectatorCount})
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Ask your friend for their room link or code to join as player or spectator.
+                </p>
               </div>
             )}
 
@@ -366,15 +307,9 @@ export const HeroSection = ({
           </motion.div>
         </div>
 
-        {/* RIGHT COLUMN: Real Playable Interactive Chessboard */}
+        {/* RIGHT COLUMN: Playable Interactive Random Chessboard */}
         <div className="lg:col-span-6">
-          <LiveHeroShowcase
-            username={username}
-            liveRoomsCount={liveRooms.length}
-            onJoinFirstLiveRoom={() => {
-              if (liveRooms[0]) onJoinRoom(liveRooms[0].id);
-            }}
-          />
+          <LiveHeroShowcase username={username} />
         </div>
       </div>
     </section>

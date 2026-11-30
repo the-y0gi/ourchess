@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Chess, Square } from 'chess.js';
 import { motion } from 'framer-motion';
-import { Eye, Mic, Swords, RotateCcw, MousePointerClick } from 'lucide-react';
+import { Mic, MousePointerClick, Shuffle, Swords } from 'lucide-react';
 import {
   SpiralKing,
   SpiralQueen,
@@ -16,12 +16,29 @@ import { useSoundEffects } from '@/hooks/useSoundEffects';
 
 interface LiveHeroShowcaseProps {
   username: string;
-  liveRoomsCount: number;
-  onJoinFirstLiveRoom?: () => void;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+// Diverse mid-game positions with scattered pieces alternating White Move / Black Move
+const RANDOM_MIDGAME_FENS = [
+  'r2q1rk1/pp2bppp/2n1pn2/2bp4/3NP3/2N1BP2/PPPQ2PP/2KR1B1R w - - 0 10',
+  'r1b2rk1/1pq2ppp/p1np1n2/4p3/2B1P3/2NP1N2/PPPQ1PPP/R3R1K1 b - - 2 11',
+  '2rq1rk1/pb1nbppp/1p2pn2/3p4/2PP4/2NBPN2/PP3PPP/R1BQR1K1 w - - 4 11',
+  '2r2rk1/pp1bqppp/3p1n2/2pPn3/4P3/2N2N2/PPQ1BPPP/R2R2K1 b - - 1 14',
+  'r4rk1/1bq1bppp/p2p1n2/1ppNp3/4P3/1BNP1N2/PPP2PPP/R2Q1RK1 w - - 0 12',
+  '3r2k1/1p3ppp/p1n2n2/2b1p3/4P3/1PN1BP2/P1P2P1P/2KR2R1 b - - 0 18',
+  'r2qr1k1/1b1nbppp/p2p1n2/1p2p3/3PP3/1BN2N2/PPPBQPPP/R3R1K1 w - - 2 13',
+  '2kr3r/ppqb1ppp/2n1pn2/3p4/1bPP4/2N1PN2/PP1B1PPP/R2QKB1R b KQ - 4 9',
+];
+
+const CLIENT_INITIAL_INDEX =
+  typeof window !== 'undefined' ? Math.floor(Math.random() * RANDOM_MIDGAME_FENS.length) : 0;
+
+const emptySubscribe = () => () => {};
+const getClientInitialIndex = () => CLIENT_INITIAL_INDEX;
+const getServerInitialIndex = () => 0;
 
 const renderPiece = (type: string, color: 'w' | 'b') => {
   switch (type) {
@@ -40,15 +57,28 @@ const renderPiece = (type: string, color: 'w' | 'b') => {
   }
 };
 
-export const LiveHeroShowcase = ({
-  username,
-  liveRoomsCount,
-  onJoinFirstLiveRoom,
-}: LiveHeroShowcaseProps) => {
-  const [game, setGame] = useState(() => new Chess());
+export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
+  const initialIdx = useSyncExternalStore(
+    emptySubscribe,
+    getClientInitialIndex,
+    getServerInitialIndex
+  );
+
+  const [boardState, setBoardState] = useState<{
+    idx: number;
+    fen: string;
+    moveCount: number;
+    lastMove: { from: Square; to: Square } | null;
+  } | null>(null);
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
-  const [moveCount, setMoveCount] = useState(0);
   const sounds = useSoundEffects();
+
+  const activeIdx = boardState ? boardState.idx : initialIdx;
+  const activeFen = boardState ? boardState.fen : RANDOM_MIDGAME_FENS[initialIdx];
+  const moveCount = boardState ? boardState.moveCount : 0;
+  const lastMove = boardState ? boardState.lastMove : null;
+
+  const game = useMemo(() => new Chess(activeFen), [activeFen]);
 
   const displayName = (username || '').trim() || 'You';
   const currentTurn = game.turn(); // 'w' or 'b'
@@ -67,19 +97,22 @@ export const LiveHeroShowcase = ({
     return map;
   }, [game, selectedSquare]);
 
-  // Real playable square click handler using chess.js
+  // Interactive square click handler using chess.js
   const handleSquareClick = useCallback(
     (sq: Square) => {
       if (isCheckmate || isDraw) return;
 
-      // Attempt move if clicking a legal destination
       if (selectedSquare && legalTargets.has(sq)) {
-        const nextGame = new Chess(game.fen());
+        const nextGame = new Chess(activeFen);
         const move = nextGame.move({ from: selectedSquare, to: sq, promotion: 'q' });
         if (move) {
-          setGame(nextGame);
+          setBoardState({
+            idx: activeIdx,
+            fen: nextGame.fen(),
+            moveCount: moveCount + 1,
+            lastMove: { from: selectedSquare, to: sq },
+          });
           setSelectedSquare(null);
-          setMoveCount((c) => c + 1);
 
           if (nextGame.isCheckmate()) {
             sounds.playCheckmate(true);
@@ -94,7 +127,6 @@ export const LiveHeroShowcase = ({
         }
       }
 
-      // Select piece belonging to active turn
       const piece = game.get(sq);
       if (piece && piece.color === currentTurn) {
         setSelectedSquare((prev) => (prev === sq ? null : sq));
@@ -102,22 +134,44 @@ export const LiveHeroShowcase = ({
         setSelectedSquare(null);
       }
     },
-    [game, selectedSquare, legalTargets, currentTurn, isCheckmate, isDraw, sounds]
+    [
+      isCheckmate,
+      isDraw,
+      selectedSquare,
+      legalTargets,
+      activeFen,
+      activeIdx,
+      moveCount,
+      game,
+      currentTurn,
+      sounds,
+    ]
   );
 
-  const handleReset = () => {
-    setGame(new Chess());
+  // Pick a random scattered board position (alternating White Move / Black Move)
+  const handleShuffleBoard = () => {
+    let nextIdx = Math.floor(Math.random() * RANDOM_MIDGAME_FENS.length);
+    if (nextIdx === activeIdx) {
+      nextIdx = (activeIdx + 1) % RANDOM_MIDGAME_FENS.length;
+    }
+    setBoardState({
+      idx: nextIdx,
+      fen: RANDOM_MIDGAME_FENS[nextIdx],
+      moveCount: 0,
+      lastMove: null,
+    });
     setSelectedSquare(null);
-    setMoveCount(0);
+    sounds.playMove(true);
   };
 
+  const turnLabel = currentTurn === 'w' ? 'White Move' : 'Black Move';
   const statusText = isCheckmate
     ? `Checkmate! ${currentTurn === 'w' ? 'Black' : 'White'} wins`
     : isDraw
     ? 'Draw'
     : isCheck
-    ? `Check — ${currentTurn === 'w' ? 'White' : 'Black'} to move`
-    : `${currentTurn === 'w' ? 'White' : 'Black'} to move`;
+    ? `Check — ${turnLabel}`
+    : `Tap ${currentTurn === 'w' ? 'White' : 'Black'} piece to play`;
 
   return (
     <motion.div
@@ -129,61 +183,53 @@ export const LiveHeroShowcase = ({
       {/* Ambient Glow Behind Arena Card */}
       <div className="absolute -inset-6 bg-[#d4ff00]/12 blur-3xl rounded-full pointer-events-none" />
 
-      {/* Top-Right Status Pill (Real Live Room Count or Warm-Up label) */}
-      <motion.div
-        animate={{ y: [0, -3, 0] }}
-        transition={{ repeat: Infinity, duration: 3.5, ease: 'easeInOut' }}
-        onClick={liveRoomsCount > 0 ? onJoinFirstLiveRoom : undefined}
-        className={`hidden sm:flex absolute -top-3.5 right-5 z-20 items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-950 text-white border-2 border-[var(--surface)] shadow-xl text-[11px] font-bold tracking-tight ${
-          liveRoomsCount > 0 ? 'cursor-pointer hover:border-[#d4ff00]' : ''
-        }`}
-      >
-        <span className="w-2 h-2 rounded-full bg-[#d4ff00] animate-pulse shadow-sm shadow-[#d4ff00]" />
-        <Eye className="w-3.5 h-3.5 text-[#d4ff00]" />
-        <span>
-          {liveRoomsCount > 0
-            ? `${liveRoomsCount} Live ${liveRoomsCount === 1 ? 'Match' : 'Matches'}`
-            : 'Warm-Up Board'}
-        </span>
-      </motion.div>
-
       {/* Main Playable Board Card */}
       <div
         className="relative z-10 rounded-[1.85rem] bg-[var(--surface)] border-2 border-[var(--border)] p-3.5 sm:p-4"
         style={{ boxShadow: 'var(--card-shadow)' }}
       >
-        {/* Top Bar (Black Player Side) */}
+        {/* Top Bar (Black Side + Randomize Board Button) */}
         <div
           className={`flex items-center justify-between px-3 py-2 rounded-2xl border mb-2.5 transition-colors ${
             currentTurn === 'b' && !isCheckmate && !isDraw
-              ? 'bg-[#d4ff00]/12 border-[#d4ff00]/45'
+              ? 'bg-[#d4ff00]/16 border-[#d4ff00]/60'
               : 'bg-[var(--surface-hover)] border-[var(--border)]'
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-700 flex items-center justify-center p-0.5">
+            {/* High-Contrast Neutral Backing so Black King Reads Sharply */}
+            <div className="w-7 h-7 rounded-lg bg-[#e4e4e7] border border-zinc-300 flex items-center justify-center p-0.5 shadow-xs">
               <SpiralKing color="b" />
             </div>
             <div>
-              <span className="text-xs font-extrabold tracking-tight block">Black Pieces</span>
-              <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                {currentTurn === 'b' && !isCheckmate ? 'Your move (tap to play)' : 'Waiting'}
+              <span className="text-xs font-extrabold tracking-tight block text-[var(--text)]">
+                Black Pieces
               </span>
+              {currentTurn === 'b' && !isCheckmate && !isDraw ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[var(--lime-text)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#d4ff00] border border-zinc-900 animate-pulse" />
+                  Black Move
+                </span>
+              ) : (
+                <span className="text-[10px] font-semibold text-[var(--text-muted)]">
+                  Waiting
+                </span>
+              )}
             </div>
           </div>
 
           <button
             type="button"
-            onClick={handleReset}
-            title="Reset board"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[var(--surface)] hover:bg-[#d4ff00] hover:text-zinc-950 border border-[var(--border)] text-[11px] font-bold text-[var(--text-muted)] transition-colors"
+            onClick={handleShuffleBoard}
+            title="Load another random chess position"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--surface)] hover:bg-[#d4ff00] hover:text-zinc-950 border border-[var(--border)] text-[11px] font-bold text-[var(--text)] transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset</span>
+            <Shuffle className="w-3 h-3" />
+            <span>Randomize</span>
           </button>
         </div>
 
-        {/* Real Interactive 8x8 Chessboard powered by chess.js */}
+        {/* Interactive 8x8 Random Chessboard */}
         <div className="relative rounded-2xl overflow-hidden border border-[var(--border)] aspect-square w-full grid grid-cols-8 grid-rows-8 select-none shadow-inner">
           {RANKS.map((rank, rIdx) =>
             FILES.map((file, fIdx) => {
@@ -191,6 +237,7 @@ export const LiveHeroShowcase = ({
               const isDarkSquare = (rIdx + fIdx) % 2 === 1;
               const piece = game.get(sq);
               const isSelected = selectedSquare === sq;
+              const isLastMoveSq = lastMove?.from === sq || lastMove?.to === sq;
               const hasLegalMove = legalTargets.has(sq);
               const isCaptureTarget = legalTargets.get(sq) === true;
               const isKingInCheck = isCheck && piece?.type === 'k' && piece.color === currentTurn;
@@ -206,7 +253,9 @@ export const LiveHeroShowcase = ({
                     backgroundColor: isKingInCheck
                       ? 'rgba(244, 63, 94, 0.55)'
                       : isSelected
-                      ? 'rgba(212, 255, 0, 0.45)'
+                      ? 'rgba(212, 255, 0, 0.48)'
+                      : isLastMoveSq
+                      ? 'rgba(212, 255, 0, 0.24)'
                       : isDarkSquare
                       ? 'var(--board-dark)'
                       : 'var(--board-light)',
@@ -233,34 +282,63 @@ export const LiveHeroShowcase = ({
           )}
         </div>
 
-        {/* Clean Status Bar Between Board & White Bar */}
-        <div className="flex items-center justify-between px-2 py-1.5 text-[10px] font-semibold text-[var(--text-muted)]">
-          <span className="flex items-center gap-1.5">
-            <MousePointerClick className="w-3 h-3 text-[var(--lime-text)]" />
-            {moveCount === 0 ? 'Tap any White piece to try a move' : statusText}
-          </span>
-          <span className="font-mono text-[var(--lime-text)] font-bold">
-            {moveCount > 0 ? `${moveCount} ${moveCount === 1 ? 'ply' : 'plies'}` : 'Playable'}
+        {/* Unmistakable Turn Banner (White Move / Black Move) + Status */}
+        <div className="flex items-center justify-between gap-2 px-1.5 py-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border shrink-0 ${
+                currentTurn === 'w'
+                  ? 'bg-white text-zinc-950 border-zinc-300 shadow-xs'
+                  : 'bg-zinc-900 text-[#d4ff00] border-zinc-700 shadow-xs'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full border ${
+                  currentTurn === 'w'
+                    ? 'bg-zinc-100 border-zinc-500'
+                    : 'bg-[#d4ff00] border-zinc-950'
+                }`}
+              />
+              {turnLabel}
+            </span>
+
+            <span className="flex items-center gap-1 text-[10px] font-semibold text-[var(--text-muted)] truncate">
+              <MousePointerClick className="w-3 h-3 text-[var(--lime-text)] shrink-0" />
+              <span className="truncate">{statusText}</span>
+            </span>
+          </div>
+
+          <span className="font-mono text-[10px] text-[var(--lime-text)] font-bold shrink-0">
+            {moveCount > 0 ? `${moveCount} ${moveCount === 1 ? 'ply' : 'plies'}` : 'Interactive'}
           </span>
         </div>
 
-        {/* Bottom Bar (White Player Side) */}
+        {/* Bottom Bar (White Side) */}
         <div
           className={`flex items-center justify-between px-3 py-2 rounded-2xl border transition-colors ${
             currentTurn === 'w' && !isCheckmate && !isDraw
-              ? 'bg-[#d4ff00]/15 border-[#d4ff00]/45'
+              ? 'bg-[#d4ff00]/16 border-[#d4ff00]/60'
               : 'bg-[var(--surface-hover)] border-[var(--border)]'
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-white border border-zinc-300 flex items-center justify-center p-0.5">
+            <div className="w-7 h-7 rounded-lg bg-white border border-zinc-300 flex items-center justify-center p-0.5 shadow-xs">
               <SpiralKing color="w" />
             </div>
             <div>
-              <span className="text-xs font-extrabold tracking-tight block">{displayName} (White)</span>
-              <span className="text-[10px] font-bold text-[var(--lime-text)]">
-                {currentTurn === 'w' && !isCheckmate ? 'White to move' : 'White'}
+              <span className="text-xs font-extrabold tracking-tight block text-[var(--text)]">
+                {displayName} (White)
               </span>
+              {currentTurn === 'w' && !isCheckmate && !isDraw ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[var(--lime-text)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#d4ff00] border border-zinc-900 animate-pulse" />
+                  White Move
+                </span>
+              ) : (
+                <span className="text-[10px] font-semibold text-[var(--text-muted)]">
+                  Waiting
+                </span>
+              )}
             </div>
           </div>
 
@@ -271,14 +349,14 @@ export const LiveHeroShowcase = ({
         </div>
       </div>
 
-      {/* Bottom-Left Real Feature Badge */}
+      {/* Bottom-Left Feature Badge */}
       <motion.div
         animate={{ y: [0, 3, 0] }}
         transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }}
         className="hidden sm:flex absolute -bottom-3.5 left-5 z-20 items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-950 text-[#d4ff00] border-2 border-[var(--surface)] shadow-xl text-[11px] font-extrabold tracking-tight"
       >
         <Swords className="w-3.5 h-3.5" />
-        <span>Voice & 3D Captures Inside Every Match</span>
+        <span>Voice &amp; 3D Captures Inside Every Match</span>
       </motion.div>
     </motion.div>
   );

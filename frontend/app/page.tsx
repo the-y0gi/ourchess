@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSocket } from '@/hooks/useSocket';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { Navbar } from '@/components/landing/Navbar';
-import { HeroSection, LiveRoomSummary } from '@/components/landing/HeroSection';
+import { HeroSection } from '@/components/landing/HeroSection';
 import { AcidStatementShowcase } from '@/components/landing/AcidStatementShowcase';
 import { StaggeredStages } from '@/components/landing/StaggeredStages';
 import { SpiralPieceGallery } from '@/components/landing/SpiralPieceGallery';
@@ -13,7 +13,6 @@ import { Footer } from '@/components/landing/Footer';
 
 const USERNAME_STORAGE_KEY = 'chess_username';
 const USERNAME_EVENT = 'chess-username-change';
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 
 const subscribeUsername = (callback: () => void) => {
   window.addEventListener('storage', callback);
@@ -33,7 +32,6 @@ export default function HomePage() {
   const [selectedTimeControl, setSelectedTimeControl] = useState('RAPID_10');
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isSearchingMatch, setIsSearchingMatch] = useState(false);
-  const [liveRooms, setLiveRooms] = useState<LiveRoomSummary[]>([]);
 
   const username = useSyncExternalStore(
     subscribeUsername,
@@ -45,30 +43,6 @@ export default function HomePage() {
     localStorage.setItem(USERNAME_STORAGE_KEY, newName);
     window.dispatchEvent(new Event(USERNAME_EVENT));
   };
-
-  // Fetch real live rooms from backend so players can join or spectate active matches
-  useEffect(() => {
-    let active = true;
-    const fetchLiveRooms = async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/rooms/live`);
-        if (!res.ok) return;
-        const json = await res.json();
-        if (active && Array.isArray(json?.data?.rooms)) {
-          setLiveRooms(json.data.rooms);
-        }
-      } catch {
-        // Backend offline or unreachable
-      }
-    };
-
-    fetchLiveRooms();
-    const interval = setInterval(fetchLiveRooms, 5000);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, []);
 
   // Handle Matchmaking Found Listener
   useEffect(() => {
@@ -150,7 +124,6 @@ export default function HomePage() {
           onSelectTimeControl={setSelectedTimeControl}
           isCreatingRoom={isCreatingRoom}
           isSearchingMatch={isSearchingMatch}
-          liveRooms={liveRooms}
           onCreateRoom={handleCreateRoom}
           onStartMatchmaking={handleStartMatchmaking}
           onCancelMatchmaking={handleCancelMatchmaking}

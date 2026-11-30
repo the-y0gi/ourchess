@@ -39,11 +39,11 @@ const PieceDefs = ({ palette, isWhite }: { palette: PiecePalette; isWhite: boole
         </>
       ) : (
         <>
-          <stop offset="0%" stopColor="#16161b" />
-          <stop offset="26%" stopColor="#464652" />
-          <stop offset="56%" stopColor="#1e1e24" />
-          <stop offset="88%" stopColor="#0b0b0e" />
-          <stop offset="100%" stopColor="#2e2e37" />
+          <stop offset="0%" stopColor="#23252f" />
+          <stop offset="26%" stopColor="#5c6070" />
+          <stop offset="56%" stopColor="#272a35" />
+          <stop offset="88%" stopColor="#161820" />
+          <stop offset="100%" stopColor="#444856" />
         </>
       )}
     </linearGradient>
@@ -57,8 +57,8 @@ const PieceDefs = ({ palette, isWhite }: { palette: PiecePalette; isWhite: boole
         </>
       ) : (
         <>
-          <stop offset="0%" stopColor="#050507" />
-          <stop offset="100%" stopColor="#272730" />
+          <stop offset="0%" stopColor="#0d0e13" />
+          <stop offset="100%" stopColor="#3f4250" />
         </>
       )}
     </linearGradient>
@@ -73,9 +73,9 @@ const PieceDefs = ({ palette, isWhite }: { palette: PiecePalette; isWhite: boole
         </>
       ) : (
         <>
-          <stop offset="0%" stopColor="#4a4a56" />
-          <stop offset="48%" stopColor="#1e1e24" />
-          <stop offset="100%" stopColor="#09090b" />
+          <stop offset="0%" stopColor="#626678" />
+          <stop offset="48%" stopColor="#262934" />
+          <stop offset="100%" stopColor="#13151b" />
         </>
       )}
     </linearGradient>
@@ -99,10 +99,10 @@ const usePiecePalette = (color: 'w' | 'b') => {
     gradInnerWallId: `inner-${uid}`,
     gradCrownId: `crown-${uid}`,
     shadowId: `shadow-${uid}`,
-    rimStroke: isWhite ? '#94a3b8' : '#32323a',
-    innerRim: isWhite ? '#ffffff' : '#63636e',
-    specular: isWhite ? '#ffffff' : '#71717a',
-    cleftColor: isWhite ? '#475569' : '#09090b',
+    rimStroke: isWhite ? '#94a3b8' : '#787a87',
+    innerRim: isWhite ? '#ffffff' : '#9ea2b0',
+    specular: isWhite ? '#ffffff' : '#a1a1aa',
+    cleftColor: isWhite ? '#475569' : '#0d0e13',
   };
 
   return { palette, isWhite };
