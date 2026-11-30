@@ -63,7 +63,7 @@ const BOARD_SETUP: Array<{ sq: string; type: PieceType3D; color: PieceColor3D; i
   { sq: 'h7', type: 'p', color: 'b' },
 ];
 
-type PhaseState =
+export type ShowcasePhaseState =
   | 'INTRO'
   | 'MOVE_1'
   | 'MOVE_2'
@@ -73,7 +73,9 @@ type PhaseState =
   | 'SLOWMO'
   | 'SETTLED';
 
-const PHASE_LABELS: Record<PhaseState, string> = {
+export type ShowcaseJumpStage = 'MOVE_1' | 'MOVE_2' | 'MOVE_3' | 'MOVE_4' | 'ATTACK';
+
+const PHASE_LABELS: Record<ShowcasePhaseState, string> = {
   INTRO: 'Italian Game • Pin Setup',
   MOVE_1: '1. White: Bg5 (Pin f6 Knight)',
   MOVE_2: '1... Black: Be6 (Challenge Bc4)',
@@ -257,11 +259,21 @@ const animateNormalMove = (
   piece.position.y = 0.05 + Math.sin(p * Math.PI) * liftHeight;
 };
 
-export const Showcase3DScene = () => {
+interface Showcase3DSceneProps {
+  onPhaseChange?: (phase: ShowcasePhaseState) => void;
+  stageRequest?: { stage: ShowcaseJumpStage; nonce: number } | null;
+}
+
+export const Showcase3DScene = ({ onPhaseChange, stageRequest }: Showcase3DSceneProps) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const replayFullRef = useRef<(() => void) | null>(null);
-  const jumpCaptureRef = useRef<(() => void) | null>(null);
-  const [phaseLabel, setPhaseLabel] = useState<PhaseState>('INTRO');
+  const jumpStageRef = useRef<((stage: ShowcaseJumpStage) => void) | null>(null);
+  const [phaseLabel, setPhaseLabel] = useState<ShowcasePhaseState>('INTRO');
+
+  const onPhaseChangeRef = useRef(onPhaseChange);
+  useEffect(() => {
+    onPhaseChangeRef.current = onPhaseChange;
+  }, [onPhaseChange]);
 
   const { isMuted, audioUnlocked, toggleMute, unlockAudio, playMove, playShatter } =
     useSoundEffects();
@@ -270,6 +282,12 @@ export const Showcase3DScene = () => {
   useEffect(() => {
     soundRef.current = { playMove, playShatter };
   }, [playMove, playShatter]);
+
+  useEffect(() => {
+    if (!stageRequest) return;
+    unlockAudio();
+    jumpStageRef.current?.(stageRequest.stage);
+  }, [stageRequest, unlockAudio]);
 
   const handleSoundButtonClick = useCallback(
     (e: React.MouseEvent) => {
@@ -293,7 +311,7 @@ export const Showcase3DScene = () => {
     (e: React.MouseEvent) => {
       e.stopPropagation();
       unlockAudio();
-      jumpCaptureRef.current?.();
+      jumpStageRef.current?.('ATTACK');
     },
     [unlockAudio]
   );
@@ -552,12 +570,13 @@ export const Showcase3DScene = () => {
     let shatterSpawned = false;
     let sfxStage = 0;
     let isVisible = true;
-    let currentPhase: PhaseState = 'INTRO';
+    let currentPhase: ShowcasePhaseState = 'INTRO';
 
-    const setPhase = (next: PhaseState) => {
+    const setPhase = (next: ShowcasePhaseState) => {
       if (currentPhase !== next) {
         currentPhase = next;
         setPhaseLabel(next);
+        onPhaseChangeRef.current?.(next);
       }
     };
 
@@ -654,15 +673,22 @@ export const Showcase3DScene = () => {
       cycleClock = 0.25;
     };
 
-    jumpCaptureRef.current = () => {
+    jumpStageRef.current = (stage: ShowcaseJumpStage) => {
       resetAnimation();
-      // Place all 4 genuine opening moves cleanly into their end squares and launch Move 5 (3. Bxf6!)
-      if (wBishop) wBishop.position.copy(g5Pos);
-      if (bBishop) bBishop.position.copy(e6Pos);
-      if (wKnight) wKnight.position.copy(d5Pos);
-      if (bKnight) bKnight.position.copy(a5Pos);
-      sfxStage = 4;
-      cycleClock = ATTACK_START;
+      const stageConfig: Record<ShowcaseJumpStage, { clock: number; order: number }> = {
+        MOVE_1: { clock: M1_START, order: 0 },
+        MOVE_2: { clock: M2_START, order: 1 },
+        MOVE_3: { clock: M3_START, order: 2 },
+        MOVE_4: { clock: M4_START, order: 3 },
+        ATTACK: { clock: ATTACK_START, order: 4 },
+      };
+      const cfg = stageConfig[stage];
+      if (cfg.order >= 1 && wBishop) wBishop.position.copy(g5Pos);
+      if (cfg.order >= 2 && bBishop) bBishop.position.copy(e6Pos);
+      if (cfg.order >= 3 && wKnight) wKnight.position.copy(d5Pos);
+      if (cfg.order >= 4 && bKnight) bKnight.position.copy(a5Pos);
+      sfxStage = cfg.order;
+      cycleClock = cfg.clock;
     };
 
     const ioObserver = new IntersectionObserver(
@@ -879,7 +905,7 @@ export const Showcase3DScene = () => {
       container.removeEventListener('pointermove', handlePointerMove);
       container.removeEventListener('pointerleave', handlePointerLeave);
       replayFullRef.current = null;
-      jumpCaptureRef.current = null;
+      jumpStageRef.current = null;
 
       backdropTex.dispose();
       envRT.dispose();
@@ -904,7 +930,7 @@ export const Showcase3DScene = () => {
   }, []);
 
   return (
-    <div className="relative w-full max-w-[780px] mx-auto my-7 sm:my-9 rounded-[2rem] border-[3px] border-zinc-950 bg-[#181a22] shadow-2xl overflow-hidden">
+    <div className="relative w-full h-full flex flex-col rounded-[1.5rem] border border-zinc-800/90 bg-[#181a22] shadow-2xl overflow-hidden">
       {/* Top Status & Quick Action HUD */}
       <div className="absolute top-3.5 left-4 right-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
         <div
@@ -974,7 +1000,7 @@ export const Showcase3DScene = () => {
         ref={mountRef}
         onClick={handleReplayFull}
         title="Click to replay 5-move match & slow-mo capture"
-        className="w-full h-[310px] sm:h-[420px] cursor-pointer"
+        className="w-full flex-1 h-[320px] sm:h-[430px] lg:h-[465px] cursor-pointer"
       />
 
       {/* Bottom Interactive Caption Strip */}

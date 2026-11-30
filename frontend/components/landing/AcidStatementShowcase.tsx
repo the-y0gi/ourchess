@@ -1,57 +1,213 @@
 'use client';
 
+import { useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Showcase3DScene } from './Showcase3DScene';
+import { ArrowUpRight, Mic, Sparkles, Swords, Users, Zap } from 'lucide-react';
+import {
+  Showcase3DScene,
+  ShowcaseJumpStage,
+  ShowcasePhaseState,
+} from './Showcase3DScene';
+
+interface TacticalMoveItem {
+  stage: ShowcaseJumpStage;
+  ply: string;
+  side: 'White' | 'Black';
+  san: string;
+  note: string;
+  isCapture?: boolean;
+}
+
+const TACTICAL_MOVES: TacticalMoveItem[] = [
+  { stage: 'MOVE_1', ply: '1.', side: 'White', san: 'Bg5', note: 'Pins f6 Knight' },
+  { stage: 'MOVE_2', ply: '1...', side: 'Black', san: 'Be6', note: 'Challenges Bc4' },
+  { stage: 'MOVE_3', ply: '2.', side: 'White', san: 'Nd5!', note: 'Double pin pressure' },
+  { stage: 'MOVE_4', ply: '2...', side: 'Black', san: 'Na5?', note: 'Chases Bishop' },
+  {
+    stage: 'ATTACK',
+    ply: '3.',
+    side: 'White',
+    san: 'Bxf6!',
+    note: '0.16x 3D Shatter',
+    isCapture: true,
+  },
+];
+
+const EXPERIENCE_PERKS = [
+  { icon: Mic, title: 'Live Voice Reactions', sub: 'Hear gasps in real time' },
+  { icon: Sparkles, title: '0.16x Bullet-Time', sub: 'Sculpted 3D capture VFX' },
+  { icon: Users, title: '1-Click Spectators', sub: 'Share link so friends cheer' },
+];
 
 export const AcidStatementShowcase = () => {
-  return (
-    <section id="showcase" className="w-full max-w-6xl mx-auto px-4 py-14 sm:py-20">
-      <motion.div
-        initial={{ opacity: 0, y: 28 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        transition={{ duration: 0.55 }}
-        className="relative rounded-[2rem] sm:rounded-[2.75rem] border-[4px] border-[var(--showcase-frame)] bg-[#d4ff00] text-zinc-950 shadow-2xl overflow-hidden px-5 py-10 sm:px-12 sm:py-12"
-      >
-        {/* Dynamic Wavy Ribbon Background SVG */}
-        <svg
-          className="absolute inset-0 w-full h-full pointer-events-none opacity-45"
-          viewBox="0 0 1200 600"
-          preserveAspectRatio="none"
-          fill="none"
-        >
-          <path
-            d="M-60 390 C 120 260, 260 470, 460 320 C 640 180, 780 430, 960 280 C 1080 180, 1180 260, 1280 210"
-            stroke="#b6e200"
-            strokeWidth="44"
-            strokeLinecap="round"
-          />
-        </svg>
+  const [activePhase, setActivePhase] = useState<ShowcasePhaseState>('INTRO');
+  const [stageRequest, setStageRequest] = useState<{
+    stage: ShowcaseJumpStage;
+    nonce: number;
+  } | null>(null);
 
-        <div className="relative z-10 flex flex-col items-center text-center max-w-4xl mx-auto">
-          {/* Top Player-First Editorial Copy */}
-          <h2 className="text-xl sm:text-3xl md:text-[2.15rem] font-extrabold uppercase tracking-tight leading-[1.28] text-zinc-950">
-            CHESS IS BETTER WHEN YOU{' '}
-            <span className="inline-block px-3 py-0.5 rounded-xl bg-zinc-950 text-[#d4ff00] mx-0.5 shadow-sm">
-              HEAR THE REACTION
-            </span>
-            <br className="hidden sm:inline" /> AND SEE EVERY{' '}
-            <span className="inline-block px-3 py-0.5 rounded-xl bg-zinc-950 text-[#d4ff00] mx-0.5 shadow-sm">
-              CAPTURE IN 3D
+  const handleSelectMove = useCallback((stage: ShowcaseJumpStage) => {
+    setStageRequest((prev) => ({ stage, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
+
+  const isCapturePhase =
+    activePhase === 'ATTACK' || activePhase === 'SLOWMO' || activePhase === 'SETTLED';
+
+  return (
+    <section id="showcase" className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      {/* Editorial Section Header (Consistent with Hero & Staggered Stages) */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.2 }}
+        transition={{ duration: 0.5 }}
+        className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-12"
+      >
+        <div className="max-w-3xl">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm text-[11px] font-extrabold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-5">
+            <span className="w-2 h-2 rounded-full bg-[#d4ff00] border border-[var(--dot-accent-border)] animate-pulse" />
+            <span>3D Capture Arena &bull; Built-In Audio</span>
+          </div>
+
+          <h2 className="text-4xl sm:text-5xl md:text-[3.35rem] font-black tracking-[-0.035em] leading-[1.04] text-[var(--text)]">
+            Hear Every Reaction. <br className="hidden sm:inline" />
+            See Every{' '}
+            <span className="inline-block px-3.5 py-0.5 rounded-2xl bg-[#d4ff00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-sm mt-1 sm:mt-0">
+              Capture in 3D.
             </span>
           </h2>
+        </div>
 
-          {/* Real-Time Three.js 3D Capture Battle Animation Stage */}
-          <Showcase3DScene />
+        <p className="text-sm sm:text-base text-[var(--text-muted)] font-medium leading-relaxed max-w-md">
+          Create a room in one click, talk live with your opponent, and experience tactical
+          captures explode in slow-motion while friends watch every move.
+        </p>
+      </motion.div>
 
-          {/* Bottom Player-First Editorial Copy */}
-          <p className="text-lg sm:text-2xl md:text-[1.75rem] font-extrabold uppercase tracking-tight leading-[1.3] text-zinc-950">
-            CREATE A ROOM IN ONE CLICK,{' '}
-            <span className="inline-block px-3 py-0.5 rounded-xl bg-zinc-950 text-[#d4ff00] mx-0.5 shadow-sm">
-              TALK LIVE DURING THE GAME
-            </span>
-            <br className="hidden sm:inline" /> AND LET FRIENDS WATCH EVERY MOVE
-          </p>
+      {/* Main Architectural Cinema Bento Stage */}
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.12 }}
+        transition={{ duration: 0.55, delay: 0.05 }}
+        className="relative"
+      >
+        <div className="absolute -inset-4 bg-[#d4ff00]/10 blur-3xl rounded-full pointer-events-none" />
+
+        <div className="relative rounded-[2rem] sm:rounded-[2.25rem] border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-5 shadow-2xl">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+            {/* Left Cinema Column: Interactive 3D Chessboard & Slow-Mo Capture */}
+            <div className="lg:col-span-8 flex">
+              <Showcase3DScene onPhaseChange={setActivePhase} stageRequest={stageRequest} />
+            </div>
+
+            {/* Right Column: Live Synced Tactical Feed + Perks + Play CTA */}
+            <div className="lg:col-span-4 flex flex-col justify-between gap-4">
+              {/* Interactive 5-Move Italian Game Breakdown */}
+              <div className="rounded-[1.5rem] border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5 flex-1 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3.5">
+                    <div>
+                      <span className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[var(--lime-text)] block">
+                        Italian Game &bull; Pin Trap
+                      </span>
+                      <h3 className="text-base font-black tracking-tight text-[var(--text)]">
+                        Tactical Sequence
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)]">
+                      Click any move
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {TACTICAL_MOVES.map((item) => {
+                      const isActive =
+                        item.stage === 'ATTACK' ? isCapturePhase : activePhase === item.stage;
+
+                      return (
+                        <button
+                          key={item.stage}
+                          type="button"
+                          onClick={() => handleSelectMove(item.stage)}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            isActive && item.isCapture
+                              ? 'bg-[#d4ff00] border-[var(--lime-btn-border)] text-zinc-950 shadow-md'
+                              : isActive
+                              ? 'bg-[var(--lime-dim)] border-[#d4ff00] text-[var(--text)] shadow-sm'
+                              : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text)] hover:border-[#d4ff00]/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`text-[11px] font-mono font-bold w-6 shrink-0 ${
+                                isActive && item.isCapture
+                                  ? 'text-zinc-900'
+                                  : 'text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {item.ply}
+                            </span>
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full shrink-0 border ${
+                                item.side === 'White'
+                                  ? 'bg-[#e6e8ee] border-zinc-400'
+                                  : 'bg-[#2a2d3a] border-zinc-600'
+                              }`}
+                            />
+                            <span className="text-xs font-black tracking-tight">{item.san}</span>
+                          </div>
+
+                          <span
+                            className={`flex items-center gap-1 text-[11px] font-semibold truncate ${
+                              isActive && item.isCapture
+                                ? 'text-zinc-950 font-extrabold'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {item.isCapture && <Zap className="w-3 h-3 shrink-0" />}
+                            {item.note}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Highlights Strip */}
+                <div className="mt-4 pt-3.5 border-t border-[var(--border)] grid grid-cols-1 gap-2">
+                  {EXPERIENCE_PERKS.map((perk) => {
+                    const Icon = perk.icon;
+                    return (
+                      <div key={perk.title} className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                          <Icon className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+                        </div>
+                        <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+                          <span className="text-xs font-extrabold text-[var(--text)]">
+                            {perk.title}
+                          </span>
+                          <span className="text-[11px] font-medium text-[var(--text-muted)] truncate">
+                            &mdash; {perk.sub}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Primary Arena CTA */}
+              <a
+                href="#play"
+                className="w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-sm tracking-tight shadow-lg shadow-[#d4ff00]/15 transition-transform hover:scale-[1.01] active:scale-[0.99]"
+              >
+                <Swords className="w-4 h-4 stroke-[2.5]" />
+                <span>Create a Room &amp; Play Live</span>
+                <ArrowUpRight className="w-4 h-4 stroke-[2.5]" />
+              </a>
+            </div>
+          </div>
         </div>
       </motion.div>
     </section>
