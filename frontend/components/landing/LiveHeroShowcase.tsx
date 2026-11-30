@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useMemo, useCallback, useSyncExternalStore } from 'react';
-import { Chess, Square } from 'chess.js';
+import { Chess, PieceSymbol, Square } from 'chess.js';
 import { motion } from 'framer-motion';
-import { Mic, MousePointerClick, Shuffle, Swords } from 'lucide-react';
+import { Mic, MousePointerClick, Shuffle } from 'lucide-react';
 import {
   SpiralKing,
   SpiralQueen,
@@ -40,6 +40,70 @@ const emptySubscribe = () => () => {};
 const getClientInitialIndex = () => CLIENT_INITIAL_INDEX;
 const getServerInitialIndex = () => 0;
 
+interface BoardPieceItem {
+  id: string;
+  type: PieceSymbol;
+  color: 'w' | 'b';
+  sq: Square;
+}
+
+const buildPiecesFromFen = (fen: string, batchKey: number): BoardPieceItem[] => {
+  const chess = new Chess(fen);
+  const board = chess.board();
+  const items: BoardPieceItem[] = [];
+  let counter = 0;
+
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const cell = board[r][f];
+      if (cell) {
+        items.push({
+          id: `${batchKey}-${counter++}`,
+          type: cell.type,
+          color: cell.color,
+          sq: cell.square,
+        });
+      }
+    }
+  }
+  return items;
+};
+
+const applyMoveToPieces = (
+  prevPieces: BoardPieceItem[],
+  move: { from: Square; to: Square; flags: string; color: 'w' | 'b'; promotion?: PieceSymbol }
+): BoardPieceItem[] => {
+  const epCapturedSq = move.flags.includes('e')
+    ? (`${move.to[0]}${move.from[1]}` as Square)
+    : null;
+
+  let rookFrom: Square | null = null;
+  let rookTo: Square | null = null;
+  if (move.flags.includes('k')) {
+    rookFrom = move.color === 'w' ? 'h1' : 'h8';
+    rookTo = move.color === 'w' ? 'f1' : 'f8';
+  } else if (move.flags.includes('q')) {
+    rookFrom = move.color === 'w' ? 'a1' : 'a8';
+    rookTo = move.color === 'w' ? 'd1' : 'd8';
+  }
+
+  return prevPieces
+    .filter((p) => p.sq !== move.to && p.sq !== epCapturedSq)
+    .map((p) => {
+      if (p.sq === move.from) {
+        return {
+          ...p,
+          sq: move.to,
+          type: move.promotion ?? p.type,
+        };
+      }
+      if (rookFrom && rookTo && p.sq === rookFrom) {
+        return { ...p, sq: rookTo };
+      }
+      return p;
+    });
+};
+
 const renderPiece = (type: string, color: 'w' | 'b') => {
   switch (type) {
     case 'k':
@@ -66,15 +130,24 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
 
   const [boardState, setBoardState] = useState<{
     idx: number;
+    batch: number;
     fen: string;
+    pieces: BoardPieceItem[];
     moveCount: number;
     lastMove: { from: Square; to: Square } | null;
   } | null>(null);
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const sounds = useSoundEffects();
 
+  const initialPieces = useMemo(
+    () => buildPiecesFromFen(RANDOM_MIDGAME_FENS[initialIdx], initialIdx),
+    [initialIdx]
+  );
+
   const activeIdx = boardState ? boardState.idx : initialIdx;
+  const activeBatch = boardState ? boardState.batch : initialIdx;
   const activeFen = boardState ? boardState.fen : RANDOM_MIDGAME_FENS[initialIdx];
+  const activePieces = boardState ? boardState.pieces : initialPieces;
   const moveCount = boardState ? boardState.moveCount : 0;
   const lastMove = boardState ? boardState.lastMove : null;
 
@@ -108,7 +181,9 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
         if (move) {
           setBoardState({
             idx: activeIdx,
+            batch: activeBatch,
             fen: nextGame.fen(),
+            pieces: applyMoveToPieces(activePieces, move),
             moveCount: moveCount + 1,
             lastMove: { from: selectedSquare, to: sq },
           });
@@ -141,6 +216,8 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
       legalTargets,
       activeFen,
       activeIdx,
+      activeBatch,
+      activePieces,
       moveCount,
       game,
       currentTurn,
@@ -154,9 +231,13 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
     if (nextIdx === activeIdx) {
       nextIdx = (activeIdx + 1) % RANDOM_MIDGAME_FENS.length;
     }
+    const nextBatch = activeBatch + RANDOM_MIDGAME_FENS.length + 1;
+    const nextFen = RANDOM_MIDGAME_FENS[nextIdx];
     setBoardState({
       idx: nextIdx,
-      fen: RANDOM_MIDGAME_FENS[nextIdx],
+      batch: nextBatch,
+      fen: nextFen,
+      pieces: buildPiecesFromFen(nextFen, nextBatch),
       moveCount: 0,
       lastMove: null,
     });
@@ -178,19 +259,19 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 0.12 }}
-      className="relative w-full max-w-[440px] xl:max-w-[465px] mx-auto"
+      className="relative w-full max-w-[415px] xl:max-w-[435px] mx-auto"
     >
       {/* Ambient Glow Behind Arena Card */}
       <div className="absolute -inset-6 bg-[#d4ff00]/12 blur-3xl rounded-full pointer-events-none" />
 
       {/* Main Playable Board Card */}
       <div
-        className="relative z-10 rounded-[1.85rem] bg-[var(--surface)] border-2 border-[var(--border)] p-3.5 sm:p-4"
+        className="relative z-10 rounded-[1.75rem] bg-[var(--surface)] border-2 border-[var(--border)] p-3 sm:p-3.5"
         style={{ boxShadow: 'var(--card-shadow)' }}
       >
         {/* Top Bar (Black Side + Randomize Board Button) */}
         <div
-          className={`flex items-center justify-between px-3 py-2 rounded-2xl border mb-2.5 transition-colors ${
+          className={`flex items-center justify-between px-3 py-2 rounded-2xl border mb-2 transition-colors ${
             currentTurn === 'b' && !isCheckmate && !isDraw
               ? 'bg-[#d4ff00]/16 border-[#d4ff00]/60'
               : 'bg-[var(--surface-hover)] border-[var(--border)]'
@@ -229,57 +310,83 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
           </button>
         </div>
 
-        {/* Interactive 8x8 Random Chessboard */}
-        <div className="relative rounded-2xl overflow-hidden border border-[var(--border)] aspect-square w-full grid grid-cols-8 grid-rows-8 select-none shadow-inner">
-          {RANKS.map((rank, rIdx) =>
-            FILES.map((file, fIdx) => {
-              const sq = `${file}${rank}` as Square;
-              const isDarkSquare = (rIdx + fIdx) % 2 === 1;
-              const piece = game.get(sq);
-              const isSelected = selectedSquare === sq;
-              const isLastMoveSq = lastMove?.from === sq || lastMove?.to === sq;
-              const hasLegalMove = legalTargets.has(sq);
-              const isCaptureTarget = legalTargets.get(sq) === true;
-              const isKingInCheck = isCheck && piece?.type === 'k' && piece.color === currentTurn;
+        {/* Interactive 8x8 Random Chessboard with GPU Piece Slide Layer */}
+        <div className="relative rounded-2xl overflow-hidden border border-[var(--border)] aspect-square w-full select-none shadow-inner">
+          {/* Square Grid */}
+          <div className="w-full h-full grid grid-cols-8 grid-rows-8">
+            {RANKS.map((rank, rIdx) =>
+              FILES.map((file, fIdx) => {
+                const sq = `${file}${rank}` as Square;
+                const isDarkSquare = (rIdx + fIdx) % 2 === 1;
+                const piece = game.get(sq);
+                const isSelected = selectedSquare === sq;
+                const isLastMoveSq = lastMove?.from === sq || lastMove?.to === sq;
+                const hasLegalMove = legalTargets.has(sq);
+                const isCaptureTarget = legalTargets.get(sq) === true;
+                const isKingInCheck = isCheck && piece?.type === 'k' && piece.color === currentTurn;
+
+                return (
+                  <button
+                    key={sq}
+                    type="button"
+                    onClick={() => handleSquareClick(sq)}
+                    aria-label={`Square ${sq}`}
+                    className="relative flex items-center justify-center transition-colors cursor-pointer hover:brightness-110"
+                    style={{
+                      backgroundColor: isKingInCheck
+                        ? 'rgba(244, 63, 94, 0.55)'
+                        : isSelected
+                        ? 'rgba(212, 255, 0, 0.48)'
+                        : isLastMoveSq
+                        ? 'rgba(212, 255, 0, 0.24)'
+                        : isDarkSquare
+                        ? 'var(--board-dark)'
+                        : 'var(--board-light)',
+                    }}
+                  >
+                    {/* Legal Move Dot */}
+                    {hasLegalMove && !isCaptureTarget && (
+                      <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#d4ff00] shadow-md ring-2 ring-zinc-950/35 z-10" />
+                    )}
+
+                    {/* Capture Target Ring */}
+                    {isCaptureTarget && (
+                      <span className="absolute inset-0.5 rounded-full border-[2.5px] border-[#d4ff00] ring-1 ring-zinc-950/30 animate-pulse z-10" />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Smooth 60fps Sliding Pieces Overlay */}
+          <div className="absolute inset-0 pointer-events-none z-20">
+            {activePieces.map((p) => {
+              const fileIdx = FILES.indexOf(p.sq[0]);
+              const rankIdx = RANKS.indexOf(p.sq[1]);
+              const isSelectedPiece = selectedSquare === p.sq;
+              const isMovedPiece = lastMove?.to === p.sq;
 
               return (
-                <button
-                  key={sq}
-                  type="button"
-                  onClick={() => handleSquareClick(sq)}
-                  aria-label={`Square ${sq}`}
-                  className="relative flex items-center justify-center transition-colors cursor-pointer hover:brightness-110"
+                <div
+                  key={p.id}
+                  className="absolute top-0 left-0 w-[12.5%] h-[12.5%] flex items-center justify-center transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
                   style={{
-                    backgroundColor: isKingInCheck
-                      ? 'rgba(244, 63, 94, 0.55)'
-                      : isSelected
-                      ? 'rgba(212, 255, 0, 0.48)'
-                      : isLastMoveSq
-                      ? 'rgba(212, 255, 0, 0.24)'
-                      : isDarkSquare
-                      ? 'var(--board-dark)'
-                      : 'var(--board-light)',
+                    transform: `translate3d(${fileIdx * 100}%, ${rankIdx * 100}%, 0)`,
+                    zIndex: isSelectedPiece || isMovedPiece ? 30 : 20,
                   }}
                 >
-                  {piece && (
-                    <div className="w-[88%] h-[88%] relative z-10">
-                      {renderPiece(piece.type, piece.color)}
-                    </div>
-                  )}
-
-                  {/* Legal Move Dot */}
-                  {hasLegalMove && !isCaptureTarget && (
-                    <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#d4ff00] shadow-md ring-2 ring-zinc-950/35 z-20" />
-                  )}
-
-                  {/* Capture Target Ring */}
-                  {isCaptureTarget && (
-                    <span className="absolute inset-1 rounded-full border-[2.5px] border-[#d4ff00] ring-1 ring-zinc-950/30 animate-pulse z-20" />
-                  )}
-                </button>
+                  <div
+                    className={`w-[88%] h-[88%] transition-transform duration-150 ${
+                      isSelectedPiece ? 'scale-110 -translate-y-0.5 drop-shadow-md' : 'scale-100'
+                    }`}
+                  >
+                    {renderPiece(p.type, p.color)}
+                  </div>
+                </div>
               );
-            })
-          )}
+            })}
+          </div>
         </div>
 
         {/* Unmistakable Turn Banner (White Move / Black Move) + Status */}
@@ -348,16 +455,6 @@ export const LiveHeroShowcase = ({ username }: LiveHeroShowcaseProps) => {
           </div>
         </div>
       </div>
-
-      {/* Bottom-Left Feature Badge */}
-      <motion.div
-        animate={{ y: [0, 3, 0] }}
-        transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }}
-        className="hidden sm:flex absolute -bottom-3.5 left-5 z-20 items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-950 text-[#d4ff00] border-2 border-[var(--surface)] shadow-xl text-[11px] font-extrabold tracking-tight"
-      >
-        <Swords className="w-3.5 h-3.5" />
-        <span>Voice &amp; 3D Captures Inside Every Match</span>
-      </motion.div>
     </motion.div>
   );
 };

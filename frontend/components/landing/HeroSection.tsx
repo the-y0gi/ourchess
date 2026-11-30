@@ -14,7 +14,6 @@ import {
   Users,
   Search,
   X,
-  Sparkles,
   Mic,
 } from 'lucide-react';
 import { LiveHeroShowcase } from './LiveHeroShowcase';
@@ -64,7 +63,7 @@ export const HeroSection = ({
   };
 
   return (
-    <section className="relative w-full overflow-hidden bg-chess-grid pt-4 pb-12 sm:pt-6 sm:pb-16 border-b border-[var(--border)]">
+    <section className="relative w-full overflow-hidden bg-chess-grid pt-5 pb-10 sm:pt-6 sm:pb-12 border-b border-[var(--border)]">
       {/* Subtle Ambient Acid-Lime Glow & Vignette */}
       <div className="absolute -top-24 left-1/4 w-[620px] h-[360px] bg-[#d4ff00]/10 blur-[140px] rounded-full pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[var(--bg)] pointer-events-none" />
@@ -72,22 +71,6 @@ export const HeroSection = ({
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* LEFT COLUMN: Wordmark + Play Console */}
         <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left">
-          {/* High-Contrast Pill Badge */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-[0.18em] shadow-sm mb-4"
-            style={{
-              backgroundColor: 'var(--pill-bg)',
-              borderColor: 'var(--pill-border)',
-              borderWidth: '1px',
-              color: 'var(--pill-text)',
-            }}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Play Chess • Live Voice • 3D Captures</span>
-          </motion.div>
-
           {/* Monumental Wordmark ("Our Chess.") */}
           <motion.h1
             initial={{ opacity: 0, y: 14 }}

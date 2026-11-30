@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { RotateCw, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { RotateCw, Swords, Volume2, VolumeX, Zap } from 'lucide-react';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
   createSpiralPieceMaterials,
@@ -1006,7 +1006,7 @@ export const Showcase3DScene = ({ onPhaseChange, stageRequest }: Showcase3DScene
       {/* Bottom Interactive Caption Strip */}
       <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-950/95 border-t border-zinc-800 text-[11px] font-bold text-zinc-300">
         <span className="flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[#d4ff00]" />
+          <Swords className="w-3.5 h-3.5 text-[#d4ff00]" />
           <span className="text-white font-extrabold">PLAY BOLD. TALK LIVE.</span>
         </span>
         <span className="text-zinc-400 hidden sm:inline">

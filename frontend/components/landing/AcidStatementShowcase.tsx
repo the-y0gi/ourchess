@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Mic, Sparkles, Swords, Users, Zap } from 'lucide-react';
+import { ArrowUpRight, Box, Mic, Swords, Users, Zap } from 'lucide-react';
 import {
   Showcase3DScene,
   ShowcaseJumpStage,
@@ -35,7 +35,7 @@ const TACTICAL_MOVES: TacticalMoveItem[] = [
 
 const EXPERIENCE_PERKS = [
   { icon: Mic, title: 'Live Voice Reactions', sub: 'Hear gasps in real time' },
-  { icon: Sparkles, title: '0.16x Bullet-Time', sub: 'Sculpted 3D capture VFX' },
+  { icon: Box, title: '0.16x Bullet-Time', sub: 'Sculpted 3D capture VFX' },
   { icon: Users, title: '1-Click Spectators', sub: 'Share link so friends cheer' },
 ];
 
@@ -64,10 +64,9 @@ export const AcidStatementShowcase = () => {
         className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-12"
       >
         <div className="max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm text-[11px] font-extrabold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-5">
-            <span className="w-2 h-2 rounded-full bg-[#d4ff00] border border-[var(--dot-accent-border)] animate-pulse" />
-            <span>3D Capture Arena &bull; Built-In Audio</span>
-          </div>
+          <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-[var(--lime-text)] block mb-3">
+            The 3D Arena
+          </span>
 
           <h2 className="text-4xl sm:text-5xl md:text-[3.35rem] font-black tracking-[-0.035em] leading-[1.04] text-[var(--text)]">
             Hear Every Reaction. <br className="hidden sm:inline" />
