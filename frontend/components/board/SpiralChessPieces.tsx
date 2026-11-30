@@ -156,7 +156,7 @@ const PieceBase = ({
   );
 };
 
-// 1. KING — Tallest Sculpted Tower, Open Spiral Window + Lower Flute Groove
+// 1. KING — Tallest Sculpted Tower, Open Spiral Window + Royal Crown
 export const SpiralKing = ({ color, svgStyle }: PieceProps) => {
   const { palette, isWhite } = usePiecePalette(color);
 
@@ -190,16 +190,6 @@ export const SpiralKing = ({ color, svgStyle }: PieceProps) => {
         stroke={palette.innerRim}
         strokeWidth="1"
         opacity="0.65"
-      />
-
-      {/* Secondary Helical Flute Groove on Lower Skirt */}
-      <path
-        d="M 35 79.5 C 45 73, 55 64, 63 52"
-        fill="none"
-        stroke={palette.cleftColor}
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        opacity="0.75"
       />
 
       {/* Stepped Double Neck Collar */}
