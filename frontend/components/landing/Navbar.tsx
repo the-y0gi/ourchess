@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { SoundToggle } from '@/components/ui/SoundToggle';
 import { SpiralKing } from '@/components/board/SpiralChessPieces';
 import { User } from 'lucide-react';
 
@@ -101,6 +102,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
             />
           </div>
 
+          <SoundToggle />
           <ThemeToggle />
         </div>
       </div>

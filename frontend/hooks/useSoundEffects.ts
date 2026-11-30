@@ -1,134 +1,384 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+
+const MUTE_STORAGE_KEY = 'our-chess-sfx-muted';
+
+// Module-level shared Web Audio & Mute store so Navbar, 2D Hero Board,
+// 3D Showcase, and Live Game Room all share one synced mute toggle & unlocked AudioContext.
+let sharedCtx: AudioContext | null = null;
+let sharedNoiseBuffer: AudioBuffer | null = null;
+let listenersAttached = false;
+let unlockedState = false;
+const storeListeners = new Set<() => void>();
+
+const emitStoreChange = () => {
+  storeListeners.forEach((listener) => listener());
+};
+
+const readMutedPreference = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(MUTE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+const setMutedPreference = (muted: boolean) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MUTE_STORAGE_KEY, String(muted));
+  } catch {
+    // Ignore storage quota / privacy mode restrictions
+  }
+  emitStoreChange();
+};
+
+const subscribeStore = (callback: () => void) => {
+  storeListeners.add(callback);
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === MUTE_STORAGE_KEY) callback();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorage);
+  }
+  return () => {
+    storeListeners.delete(callback);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', handleStorage);
+    }
+  };
+};
+
+const getMutedSnapshot = () => readMutedPreference();
+const getUnlockedSnapshot = () => unlockedState;
+const getServerSnapshot = () => false;
+
+const getOrCreateAudioContext = (): AudioContext | null => {
+  if (typeof window === 'undefined') return null;
+  if (!sharedCtx) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    sharedCtx = new AudioCtx();
+  }
+  if (!sharedNoiseBuffer && sharedCtx) {
+    const sampleRate = sharedCtx.sampleRate;
+    const len = Math.floor(sampleRate * 0.65);
+    const buffer = sharedCtx.createBuffer(1, len, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    sharedNoiseBuffer = buffer;
+  }
+  return sharedCtx;
+};
+
+const markUnlockedIfRunning = (ctx: AudioContext) => {
+  if (ctx.state === 'running' && !unlockedState) {
+    unlockedState = true;
+    emitStoreChange();
+  }
+};
 
 /**
- * High-performance Web Audio API synthesizer for instant Chess SFX
- * Works out-of-the-box without needing external MP3 asset downloads!
+ * Unlocks Web Audio safely inside a user gesture. Avoids creating/starting AudioContext
+ * on un-interacted background loops (prevents Chrome warnings & queued burst SFX).
+ */
+export const unlockSharedAudio = (): AudioContext | null => {
+  const ctx = getOrCreateAudioContext();
+  if (!ctx) return null;
+
+  if (ctx.state === 'suspended') {
+    ctx
+      .resume()
+      .then(() => {
+        markUnlockedIfRunning(ctx);
+      })
+      .catch(() => {
+        // Browser blocked resume outside user gesture; next interaction retries cleanly
+      });
+  } else {
+    markUnlockedIfRunning(ctx);
+  }
+  return ctx;
+};
+
+const attachGlobalUnlockListeners = () => {
+  if (typeof window === 'undefined' || listenersAttached || unlockedState) return;
+  listenersAttached = true;
+
+  const onFirstGesture = () => {
+    const ctx = unlockSharedAudio();
+    if (ctx && ctx.state === 'running') {
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+      listenersAttached = false;
+    }
+  };
+
+  window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+  window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
+};
+
+interface ToneOptions {
+  type: OscillatorType;
+  fStart: number;
+  fEnd: number;
+  dur: number;
+  gainPeak: number;
+  delay?: number;
+}
+
+const scheduleTone = (ctx: AudioContext, opts: ToneOptions) => {
+  const { type, fStart, fEnd, dur, gainPeak, delay = 0 } = opts;
+  const start = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(fStart, start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(18, fEnd), start + dur);
+
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(gainPeak, start + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(start);
+  osc.stop(start + dur + 0.01);
+};
+
+interface NoiseOptions {
+  filterType: BiquadFilterType;
+  freqStart: number;
+  freqEnd?: number;
+  q: number;
+  dur: number;
+  gainPeak: number;
+  delay?: number;
+}
+
+const scheduleNoise = (ctx: AudioContext, opts: NoiseOptions) => {
+  if (!sharedNoiseBuffer) return;
+  const { filterType, freqStart, freqEnd, q, dur, gainPeak, delay = 0 } = opts;
+  const start = ctx.currentTime + delay;
+
+  const src = ctx.createBufferSource();
+  src.buffer = sharedNoiseBuffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = filterType;
+  filter.frequency.setValueAtTime(freqStart, start);
+  if (freqEnd !== undefined) {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(80, freqEnd), start + dur);
+  }
+  filter.Q.setValueAtTime(q, start);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(gainPeak, start + 0.003);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  src.start(start);
+  src.stop(start + dur + 0.01);
+};
+
+/**
+ * High-performance Web Audio API synthesizer for acoustic chess SFX & 3D Slow-Mo Shatter.
+ * Includes global shared Mute/Unmute state + browser autoplay unlock safety.
  */
 export const useSoundEffects = () => {
-  const audioCtxRef = useRef<AudioContext | null>(null);
+  const isMuted = useSyncExternalStore(subscribeStore, getMutedSnapshot, getServerSnapshot);
+  const audioUnlocked = useSyncExternalStore(
+    subscribeStore,
+    getUnlockedSnapshot,
+    getServerSnapshot
+  );
 
-  const getAudioContext = useCallback(() => {
-    if (typeof window === 'undefined') return null;
-    if (!audioCtxRef.current) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audioCtxRef.current = new AudioCtx();
-    }
-    if (audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume();
-    }
-    return audioCtxRef.current;
+  useEffect(() => {
+    attachGlobalUnlockListeners();
   }, []);
 
-  // Standard Piece Move Sound (soft wooden tap)
-  const playMove = useCallback(() => {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+  // Returns an active AudioContext for auto-triggered events only when unlocked & unmuted;
+  // for user-triggered clicks (`fromUserGesture = true`), resumes context immediately.
+  const getPlayableCtx = useCallback((fromUserGesture = false): AudioContext | null => {
+    if (readMutedPreference()) return null;
+    if (fromUserGesture) {
+      return unlockSharedAudio();
+    }
+    if (!sharedCtx || sharedCtx.state !== 'running') return null;
+    return sharedCtx;
+  }, []);
 
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(320, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(140, ctx.currentTime + 0.08);
+  // Crisp Acoustic Marble/Wood Chess Piece Tap (*Thock*)
+  const playMove = useCallback(
+    (fromUserGesture = false) => {
+      const ctx = getPlayableCtx(fromUserGesture);
+      if (!ctx) return;
 
-    gain.gain.setValueAtTime(0.4, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+      // Board body thud
+      scheduleTone(ctx, { type: 'sine', fStart: 220, fEnd: 82, dur: 0.068, gainPeak: 0.34 });
+      // Crisp stone/wood knock overtone
+      scheduleTone(ctx, { type: 'triangle', fStart: 460, fEnd: 175, dur: 0.036, gainPeak: 0.18 });
+      // Tactile dry placement snap
+      scheduleNoise(ctx, {
+        filterType: 'bandpass',
+        freqStart: 1400,
+        freqEnd: 900,
+        q: 2.1,
+        dur: 0.024,
+        gainPeak: 0.16,
+      });
+    },
+    [getPlayableCtx]
+  );
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+  // Heavy Tournament Capture Strike (Punch + Crack + Body Slam)
+  const playCapture = useCallback(
+    (fromUserGesture = false) => {
+      const ctx = getPlayableCtx(fromUserGesture);
+      if (!ctx) return;
 
-    osc.start();
-    osc.stop(ctx.currentTime + 0.08);
-  }, [getAudioContext]);
+      // Heavy low-end impact thud
+      scheduleTone(ctx, { type: 'sine', fStart: 165, fEnd: 44, dur: 0.17, gainPeak: 0.56 });
+      // Sharp impact crack
+      scheduleTone(ctx, { type: 'triangle', fStart: 540, fEnd: 110, dur: 0.09, gainPeak: 0.32 });
+      // Woody/ceramic slam transient
+      scheduleNoise(ctx, {
+        filterType: 'bandpass',
+        freqStart: 2200,
+        freqEnd: 750,
+        q: 1.5,
+        dur: 0.075,
+        gainPeak: 0.38,
+      });
+    },
+    [getPlayableCtx]
+  );
 
-  // Capture Sound (impact crunch)
-  const playCapture = useCallback(() => {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+  // Cinematic 3D Slow-Motion Shatter + Acid-Lime Impact Boom
+  const playShatter = useCallback(
+    (fromUserGesture = false) => {
+      const ctx = getPlayableCtx(fromUserGesture);
+      if (!ctx) return;
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(450, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(80, ctx.currentTime + 0.12);
+      // 1. Deep Hit-Stop Impact Sub-Drop Boom
+      scheduleTone(ctx, { type: 'sine', fStart: 125, fEnd: 30, dur: 0.56, gainPeak: 0.72 });
+      scheduleTone(ctx, { type: 'triangle', fStart: 560, fEnd: 85, dur: 0.11, gainPeak: 0.34 });
+      scheduleNoise(ctx, {
+        filterType: 'bandpass',
+        freqStart: 2500,
+        freqEnd: 650,
+        q: 1.2,
+        dur: 0.095,
+        gainPeak: 0.44,
+      });
 
-    gain.gain.setValueAtTime(0.5, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      // 2. Staggered 0.16x Slow-Mo Crystalline Shard Spray
+      const shardPitches = [1680, 1180, 2140, 1460, 1890];
+      shardPitches.forEach((freq, i) => {
+        const delay = 0.055 + i * 0.072;
+        scheduleNoise(ctx, {
+          filterType: 'bandpass',
+          freqStart: freq * 1.35,
+          freqEnd: freq * 0.65,
+          q: 3.4,
+          dur: 0.11,
+          gainPeak: 0.16 - i * 0.02,
+          delay,
+        });
+        scheduleTone(ctx, {
+          type: 'sine',
+          fStart: freq,
+          fEnd: freq * 0.88,
+          dur: 0.16,
+          gainPeak: 0.065 - i * 0.008,
+          delay,
+        });
+      });
+    },
+    [getPlayableCtx]
+  );
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+  // King Check Warning Chime
+  const playCheck = useCallback(
+    (fromUserGesture = false) => {
+      const ctx = getPlayableCtx(fromUserGesture);
+      if (!ctx) return;
+      [520, 680].forEach((freq, i) => {
+        scheduleTone(ctx, {
+          type: 'sine',
+          fStart: freq,
+          fEnd: freq * 0.98,
+          dur: 0.24,
+          gainPeak: 0.32,
+          delay: i * 0.055,
+        });
+      });
+    },
+    [getPlayableCtx]
+  );
 
-    osc.start();
-    osc.stop(ctx.currentTime + 0.12);
-  }, [getAudioContext]);
+  // Checkmate Victory Arpeggio
+  const playCheckmate = useCallback(
+    (fromUserGesture = false) => {
+      const ctx = getPlayableCtx(fromUserGesture);
+      if (!ctx) return;
+      [440, 554, 659, 880].forEach((freq, idx) => {
+        scheduleTone(ctx, {
+          type: 'sine',
+          fStart: freq,
+          fEnd: freq,
+          dur: 0.48,
+          gainPeak: 0.26,
+          delay: idx * 0.095,
+        });
+      });
+    },
+    [getPlayableCtx]
+  );
 
-  // King Check Sound (tense harmonic warning chime)
-  const playCheck = useCallback(() => {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    [520, 680].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.05);
-
-      gain.gain.setValueAtTime(0.4, ctx.currentTime + i * 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.05 + 0.25);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(ctx.currentTime + i * 0.05);
-      osc.stop(ctx.currentTime + i * 0.05 + 0.25);
-    });
-  }, [getAudioContext]);
-
-  // Checkmate / Victory Chime
-  const playCheckmate = useCallback(() => {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const notes = [440, 554, 659, 880]; // A major arpeggio
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.1);
-
-      gain.gain.setValueAtTime(0.3, ctx.currentTime + idx * 0.1);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.1 + 0.5);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(ctx.currentTime + idx * 0.1);
-      osc.stop(ctx.currentTime + idx * 0.1 + 0.5);
-    });
-  }, [getAudioContext]);
-
-  // Low Time Tick Sound
+  // Low Time Tick
   const playTick = useCallback(() => {
-    const ctx = getAudioContext();
+    const ctx = getPlayableCtx(false);
     if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    scheduleTone(ctx, { type: 'sine', fStart: 820, fEnd: 740, dur: 0.04, gainPeak: 0.16 });
+  }, [getPlayableCtx]);
 
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(800, ctx.currentTime);
+  const unlockAudio = useCallback(() => {
+    unlockSharedAudio();
+  }, []);
 
-    gain.gain.setValueAtTime(0.2, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
+  const toggleMute = useCallback(() => {
+    const currentlyMuted = readMutedPreference();
+    const nextMuted = !currentlyMuted;
+    setMutedPreference(nextMuted);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start();
-    osc.stop(ctx.currentTime + 0.04);
-  }, [getAudioContext]);
+    if (!nextMuted) {
+      const ctx = unlockSharedAudio();
+      if (ctx) {
+        // Subtle crisp confirmation tap when unmuting
+        scheduleTone(ctx, { type: 'sine', fStart: 540, fEnd: 720, dur: 0.075, gainPeak: 0.16 });
+      }
+    }
+  }, []);
 
   return {
+    isMuted,
+    audioUnlocked,
+    toggleMute,
+    unlockAudio,
     playMove,
     playCapture,
+    playShatter,
     playCheck,
     playCheckmate,
     playTick,

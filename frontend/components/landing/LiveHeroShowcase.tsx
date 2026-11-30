@@ -82,13 +82,13 @@ export const LiveHeroShowcase = ({
           setMoveCount((c) => c + 1);
 
           if (nextGame.isCheckmate()) {
-            sounds.playCheckmate();
+            sounds.playCheckmate(true);
           } else if (nextGame.isCheck()) {
-            sounds.playCheck();
+            sounds.playCheck(true);
           } else if (move.captured) {
-            sounds.playCapture();
+            sounds.playCapture(true);
           } else {
-            sounds.playMove();
+            sounds.playMove(true);
           }
           return;
         }

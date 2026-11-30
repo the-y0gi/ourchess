@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { RotateCw, Sparkles, Zap } from 'lucide-react';
+import { RotateCw, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
   createSpiralPieceMaterials,
   createSpiralPiece3D,
@@ -262,14 +263,40 @@ export const Showcase3DScene = () => {
   const jumpCaptureRef = useRef<(() => void) | null>(null);
   const [phaseLabel, setPhaseLabel] = useState<PhaseState>('INTRO');
 
-  const handleReplayFull = useCallback(() => {
-    replayFullRef.current?.();
-  }, []);
+  const { isMuted, audioUnlocked, toggleMute, unlockAudio, playMove, playShatter } =
+    useSoundEffects();
+  const soundRef = useRef({ playMove, playShatter });
 
-  const handleJumpCapture = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    jumpCaptureRef.current?.();
-  }, []);
+  useEffect(() => {
+    soundRef.current = { playMove, playShatter };
+  }, [playMove, playShatter]);
+
+  const handleSoundButtonClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (!isMuted && !audioUnlocked) {
+        unlockAudio();
+        soundRef.current.playMove(true);
+        return;
+      }
+      toggleMute();
+    },
+    [isMuted, audioUnlocked, unlockAudio, toggleMute]
+  );
+
+  const handleReplayFull = useCallback(() => {
+    unlockAudio();
+    replayFullRef.current?.();
+  }, [unlockAudio]);
+
+  const handleJumpCapture = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      unlockAudio();
+      jumpCaptureRef.current?.();
+    },
+    [unlockAudio]
+  );
 
   useEffect(() => {
     const container = mountRef.current;
@@ -523,6 +550,7 @@ export const Showcase3DScene = () => {
     let cycleClock = 0;
     let lastTime = performance.now();
     let shatterSpawned = false;
+    let sfxStage = 0;
     let isVisible = true;
     let currentPhase: PhaseState = 'INTRO';
 
@@ -580,12 +608,17 @@ export const Showcase3DScene = () => {
       waveRing2.scale.setScalar(1);
       impactFlashLight.intensity = 0;
       shatterSpawned = false;
+      sfxStage = 0;
     };
 
     const triggerShatter = () => {
       shatterSpawned = true;
       if (targetKnight) targetKnight.visible = false;
       impactFlashLight.intensity = 18;
+      if (sfxStage < 5) {
+        sfxStage = 5;
+        soundRef.current.playShatter();
+      }
 
       shatterChunks.forEach((c, idx) => {
         c.mesh.visible = true;
@@ -628,6 +661,7 @@ export const Showcase3DScene = () => {
       if (bBishop) bBishop.position.copy(e6Pos);
       if (wKnight) wKnight.position.copy(d5Pos);
       if (bKnight) bKnight.position.copy(a5Pos);
+      sfxStage = 4;
       cycleClock = ATTACK_START;
     };
 
@@ -689,6 +723,10 @@ export const Showcase3DScene = () => {
         setPhase('MOVE_1');
         setHighlightPair(c1Pos, g5Pos, 0.3);
         animateNormalMove(wBishop, c1Pos, g5Pos, (cycleClock - M1_START) / (M1_END - M1_START), 0.24);
+        if (cycleClock >= M1_END && sfxStage < 1) {
+          sfxStage = 1;
+          soundRef.current.playMove();
+        }
         updateOverviewCamera();
       } else if (cycleClock < M3_START) {
         // MOVE 2 (Black): 1... Be6 (Challenges White's strong c4 Italian Bishop)
@@ -696,6 +734,10 @@ export const Showcase3DScene = () => {
         if (wBishop) wBishop.position.copy(g5Pos);
         setHighlightPair(c8Pos, e6Pos, 0.3);
         animateNormalMove(bBishop, c8Pos, e6Pos, (cycleClock - M2_START) / (M2_END - M2_START), 0.24);
+        if (cycleClock >= M2_END && sfxStage < 2) {
+          sfxStage = 2;
+          soundRef.current.playMove();
+        }
         updateOverviewCamera();
       } else if (cycleClock < M4_START) {
         // MOVE 3 (White): 2. Nd5! (Parabolic Knight jump piling onto pinned f6 Knight)
@@ -703,6 +745,10 @@ export const Showcase3DScene = () => {
         if (bBishop) bBishop.position.copy(e6Pos);
         setHighlightPair(c3Pos, d5Pos, 0.3);
         animateNormalMove(wKnight, c3Pos, d5Pos, (cycleClock - M3_START) / (M3_END - M3_START), 0.54);
+        if (cycleClock >= M3_END && sfxStage < 3) {
+          sfxStage = 3;
+          soundRef.current.playMove();
+        }
         updateOverviewCamera();
       } else if (cycleClock < ATTACK_START) {
         // MOVE 4 (Black): 2... Na5? (Counter-attacks c4 Bishop, leaving f6 exposed)
@@ -710,6 +756,11 @@ export const Showcase3DScene = () => {
         if (wKnight) wKnight.position.copy(d5Pos);
         const m4P = (cycleClock - M4_START) / (M4_END - M4_START);
         animateNormalMove(bKnight, c6Pos, a5Pos, m4P, 0.54);
+
+        if (cycleClock >= M4_END && sfxStage < 4) {
+          sfxStage = 4;
+          soundRef.current.playMove();
+        }
 
         if (cycleClock > M4_END) {
           // Anticipation pulse on g5 & f6 right before 3. Bxf6!
@@ -874,8 +925,34 @@ export const Showcase3DScene = () => {
         <div className="flex items-center gap-1.5 pointer-events-auto">
           <button
             type="button"
+            onClick={handleSoundButtonClick}
+            title={isMuted ? 'Unmute Move & Capture Sound' : 'Mute Move & Capture Sound'}
+            aria-label={isMuted ? 'Unmute sound' : 'Mute sound'}
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full border text-[11px] font-bold shadow transition-transform hover:scale-105 active:scale-95 cursor-pointer ${
+              isMuted
+                ? 'bg-zinc-950/85 hover:bg-zinc-900 border-zinc-700 text-zinc-400'
+                : 'bg-zinc-950/90 hover:bg-zinc-900 border-[#d4ff00]/50 text-white'
+            }`}
+          >
+            {isMuted ? (
+              <>
+                <VolumeX className="w-3.5 h-3.5 text-zinc-400" />
+                <span className="hidden sm:inline">Muted</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5 text-[#d4ff00]" />
+                <span className="hidden sm:inline">
+                  {audioUnlocked ? 'Sound On' : 'Tap for Sound'}
+                </span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={handleJumpCapture}
-            className="hidden sm:flex items-center gap-1 px-3 py-1 rounded-full bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700 text-white text-[11px] font-bold shadow transition-transform hover:scale-105 active:scale-95"
+            className="hidden sm:flex items-center gap-1 px-3 py-1 rounded-full bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700 text-white text-[11px] font-bold shadow transition-transform hover:scale-105 active:scale-95 cursor-pointer"
           >
             <Zap className="w-3 h-3 text-[#d4ff00]" />
             <span>Skip to 3D Capture</span>
@@ -884,7 +961,7 @@ export const Showcase3DScene = () => {
           <button
             type="button"
             onClick={handleReplayFull}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d4ff00] hover:bg-[#c2ea00] text-zinc-950 text-[11px] font-black shadow-lg transition-transform hover:scale-105 active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d4ff00] hover:bg-[#c2ea00] text-zinc-950 text-[11px] font-black shadow-lg transition-transform hover:scale-105 active:scale-95 cursor-pointer"
           >
             <RotateCw className="w-3 h-3 stroke-[2.5]" />
             <span>Replay Match</span>

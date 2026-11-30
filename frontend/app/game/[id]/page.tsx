@@ -17,6 +17,7 @@ import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { ChatBox, ChatMessage } from '@/components/chat/ChatBox';
 import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { SoundToggle } from '@/components/ui/SoundToggle';
 
 export default function GameRoomPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -352,7 +353,8 @@ export default function GameRoomPage({ params }: { params: Promise<{ id: string 
             {copiedLink ? 'Copied!' : 'Share Link'}
           </button>
 
-          {/* Theme Toggle */}
+          {/* Sound & Theme Toggles */}
+          <SoundToggle />
           <ThemeToggle />
         </div>
       </header>
