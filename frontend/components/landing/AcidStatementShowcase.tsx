@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { SpiralKing, SpiralKnight, SpiralQueen } from '@/components/board/SpiralChessPieces';
+import { Showcase3DScene } from './Showcase3DScene';
 
 export const AcidStatementShowcase = () => {
   return (
@@ -9,9 +9,9 @@ export const AcidStatementShowcase = () => {
       <motion.div
         initial={{ opacity: 0, y: 28 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
+        viewport={{ once: true, amount: 0.15 }}
         transition={{ duration: 0.55 }}
-        className="relative rounded-[2rem] sm:rounded-[2.75rem] border-[4px] border-[var(--showcase-frame)] bg-[#d4ff00] text-zinc-950 shadow-2xl overflow-hidden px-5 py-10 sm:px-12 sm:py-14"
+        className="relative rounded-[2rem] sm:rounded-[2.75rem] border-[4px] border-[var(--showcase-frame)] bg-[#d4ff00] text-zinc-950 shadow-2xl overflow-hidden px-5 py-10 sm:px-12 sm:py-12"
       >
         {/* Dynamic Wavy Ribbon Background SVG */}
         <svg
@@ -41,41 +41,8 @@ export const AcidStatementShowcase = () => {
             </span>
           </h2>
 
-          {/* Split-Circle Centerpiece */}
-          <motion.div
-            whileHover={{ scale: 1.03 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-            className="my-9 sm:my-11 relative w-64 h-64 sm:w-72 sm:h-72 rounded-full overflow-hidden border-[3px] border-zinc-950 shadow-2xl grid grid-rows-2 bg-zinc-950"
-          >
-            {/* Top Hemisphere */}
-            <div className="relative bg-zinc-950 flex items-end justify-center gap-3 pb-3 px-6 overflow-hidden">
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_100%,rgba(212,255,0,0.28),transparent_70%)] pointer-events-none" />
-              <div className="w-14 h-14 sm:w-16 sm:h-16 relative z-10 -rotate-6">
-                <SpiralKnight color="w" />
-              </div>
-              <div className="w-20 h-20 sm:w-22 sm:h-22 relative z-10">
-                <SpiralKing color="w" />
-              </div>
-              <div className="w-14 h-14 sm:w-16 sm:h-16 relative z-10 rotate-6">
-                <SpiralQueen color="w" />
-              </div>
-            </div>
-
-            {/* Bottom Hemisphere */}
-            <div className="relative bg-white text-zinc-950 flex flex-col items-center justify-center px-6 pt-2 border-t-[3px] border-[#d4ff00]">
-              <span className="text-[10px] font-black uppercase tracking-[0.22em] text-zinc-500">
-                LIVE VOICE • SPECTATORS
-              </span>
-              <span className="text-lg sm:text-xl font-black tracking-tight text-zinc-950 leading-tight mt-1">
-                PLAY BOLD. TALK LIVE.
-              </span>
-            </div>
-
-            {/* Center Split Badge */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 px-2.5 py-0.5 rounded-full bg-[#d4ff00] border-2 border-zinc-950 text-[10px] font-black uppercase tracking-widest text-zinc-950 shadow">
-              LIVE
-            </div>
-          </motion.div>
+          {/* Real-Time Three.js 3D Capture Battle Animation Stage */}
+          <Showcase3DScene />
 
           {/* Bottom Player-First Editorial Copy */}
           <p className="text-lg sm:text-2xl md:text-[1.75rem] font-extrabold uppercase tracking-tight leading-[1.3] text-zinc-950">
