@@ -10,6 +10,7 @@ interface ChessBoardContainerProps {
   fen: string;
   playerColor?: 'w' | 'b' | 'spectator';
   isCheck?: boolean;
+  isGameActive?: boolean;
   turn?: 'w' | 'b';
   possibleMoves: string[];
   selectedSquare: Square | null;
@@ -21,6 +22,7 @@ export const ChessBoardContainer = ({
   fen,
   playerColor = 'w',
   isCheck = false,
+  isGameActive = true,
   turn = 'w',
   possibleMoves,
   selectedSquare,
@@ -30,22 +32,21 @@ export const ChessBoardContainer = ({
   const { theme } = useTheme();
   const boardOrientation = playerColor === 'b' ? 'black' : 'white';
 
-  // Highlight Styles with Acid-Lime Accent (#d4ff00) from Image 3 & 4
+  // Acid-Lime Square & Legal Move Highlights
   const customSquareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
 
-    // Selected Square Highlight: Soft Neon Acid-Lime glow
     if (selectedSquare) {
       styles[selectedSquare] = {
-        backgroundColor: 'rgba(212, 255, 0, 0.35)',
-        boxShadow: 'inset 0 0 12px rgba(212, 255, 0, 0.5)',
+        backgroundColor: 'rgba(212, 255, 0, 0.36)',
+        boxShadow: 'inset 0 0 12px rgba(212, 255, 0, 0.55)',
       };
     }
 
-    // Legal Move Dots: Crisp Acid-Lime dot with radial aura
     possibleMoves.forEach((sq) => {
       styles[sq] = {
-        background: 'radial-gradient(circle, #d4ff00 24%, rgba(212, 255, 0, 0.25) 28%, transparent 55%)',
+        background:
+          'radial-gradient(circle, #d4ff00 24%, rgba(212, 255, 0, 0.25) 28%, transparent 55%)',
         borderRadius: '50%',
       };
     });
@@ -53,18 +54,28 @@ export const ChessBoardContainer = ({
     return styles;
   }, [selectedSquare, possibleMoves]);
 
-  // Dynamic Theme Colors for board squares
+  // Balanced slate/pearl contrast tuned so both White & Black spiral pieces stay crisp in both themes
   const isDark = theme === 'dark';
-  const darkSquareColor = isDark ? '#181b22' : '#8c97a8';
-  const lightSquareColor = isDark ? '#2c3240' : '#d8dde6';
+  const darkSquareColor = isDark ? '#3a4152' : '#7c879b';
+  const lightSquareColor = isDark ? '#838da3' : '#e3e7f0';
 
   return (
-    <div className="relative rounded-3xl overflow-hidden border-2 border-border shadow-2xl bg-surface max-w-[560px] w-full aspect-square mx-auto p-1 transition-colors duration-200">
+    <div
+      className="relative rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] w-full max-w-[min(100%,440px)] lg:max-w-[min(100%,calc(100dvh-332px),520px)] aspect-square mx-auto p-1 sm:p-1.5 transition-colors duration-200"
+      style={{ boxShadow: 'var(--card-shadow)' }}
+    >
       <Chessboard
         options={{
+          id: 'live-match-board',
           position: fen,
-          boardOrientation: boardOrientation,
-          pieces: customSpiralPieces, // Image 1 Sculpted Spiral Pieces!
+          boardOrientation,
+          pieces: customSpiralPieces,
+          dragActivationDistance: 6,
+          canDragPiece: ({ piece }) =>
+            isGameActive &&
+            playerColor !== 'spectator' &&
+            turn === playerColor &&
+            piece.pieceType.startsWith(playerColor),
           onPieceDrop: ({ piece, sourceSquare, targetSquare }) => {
             if (!targetSquare) return false;
             return onPieceDrop(sourceSquare as Square, targetSquare as Square, piece.pieceType);
@@ -74,19 +85,18 @@ export const ChessBoardContainer = ({
           },
           squareStyles: customSquareStyles,
           boardStyle: {
-            borderRadius: '20px',
+            borderRadius: '12px',
             overflow: 'hidden',
           },
           darkSquareStyle: { backgroundColor: darkSquareColor },
           lightSquareStyle: { backgroundColor: lightSquareColor },
-          animationDurationInMs: 220,
-          allowDragging: playerColor !== 'spectator',
+          animationDurationInMs: 200,
+          allowDragging: playerColor !== 'spectator' && isGameActive,
         }}
       />
 
-      {/* Check Alert indicator */}
       {isCheck && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 px-4 py-1 bg-rose-600/90 text-white text-xs font-black uppercase tracking-widest rounded-full shadow-lg border border-rose-400 animate-pulse pointer-events-none">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1 bg-rose-600/95 text-white text-[11px] font-black uppercase tracking-widest rounded-full shadow-lg border border-rose-400 animate-pulse pointer-events-none">
           Check!
         </div>
       )}

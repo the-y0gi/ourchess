@@ -2,10 +2,10 @@
 
 import { Mic, MicOff } from 'lucide-react';
 import { GameTimer } from './GameTimer';
+import { SpiralKing } from './SpiralChessPieces';
 
 interface PlayerCardProps {
   username: string;
-  avatar?: string;
   eloRating?: number;
   isTurn: boolean;
   color: 'w' | 'b';
@@ -16,7 +16,6 @@ interface PlayerCardProps {
 
 export const PlayerCard = ({
   username,
-  avatar,
   eloRating = 1200,
   isTurn,
   color,
@@ -24,52 +23,51 @@ export const PlayerCard = ({
   isMuted = true,
   isSpeaking = false,
 }: PlayerCardProps) => {
-  const avatarUrl = avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${username}`;
-
   return (
     <div
-      className={`flex items-center justify-between w-full px-4 py-3 rounded-2xl border transition-all duration-200 ${
+      className={`flex items-center justify-between gap-2 w-full px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl border transition-all duration-200 ${
         isTurn
-          ? 'bg-surface border-[#d4ff00] shadow-lg shadow-[#d4ff00]/10 ring-1 ring-[#d4ff00]/40'
-          : 'bg-surface border-border'
+          ? 'bg-[var(--surface)] border-[var(--lime-btn-border)] ring-1 ring-[#d4ff00]/50'
+          : 'bg-[var(--surface)] border-[var(--border)]'
       }`}
+      style={{ boxShadow: 'var(--card-shadow)' }}
     >
-      {/* Player Identity */}
-      <div className="flex items-center gap-3">
-        <div className="relative">
-          <img
-            src={avatarUrl}
-            alt={username}
-            className={`w-11 h-11 rounded-2xl border-2 bg-surface object-cover ${
-              isTurn ? 'border-[#d4ff00]' : 'border-border'
-            }`}
-          />
-          {/* Piece Color badge */}
+      {/* Player Identity with Sculpted Spiral King Avatar */}
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div
+          className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+            color === 'w'
+              ? 'bg-[#23262f] border-zinc-700'
+              : 'bg-[#e4e8f0] border-zinc-300'
+          }`}
+        >
+          <SpiralKing color={color} svgStyle={{ width: 26, height: 26 }} />
           <span
-            className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-lg border-2 border-surface flex items-center justify-center text-[10px] font-black ${
-              color === 'w' ? 'bg-slate-100 text-slate-900' : 'bg-slate-900 text-slate-100'
+            className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-md border border-[var(--surface)] flex items-center justify-center text-[9px] font-black leading-none ${
+              color === 'w' ? 'bg-white text-zinc-900' : 'bg-zinc-900 text-white'
             }`}
           >
             {color === 'w' ? 'W' : 'B'}
           </span>
         </div>
 
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-sm tracking-tight">{username}</span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-surface-hover text-text-muted border border-border">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <span className="font-bold text-xs sm:text-sm tracking-tight text-[var(--text)] truncate">
+              {username}
+            </span>
+            <span className="text-[10px] sm:text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-[var(--surface-hover)] text-[var(--text-muted)] border border-[var(--border)] shrink-0">
               {eloRating}
             </span>
           </div>
 
-          {/* Voice Indicator */}
-          <div className="flex items-center gap-1.5 mt-1">
+          <div className="flex items-center gap-1 mt-0.5">
             {isMuted ? (
-              <span className="flex items-center gap-1 text-[11px] text-text-muted">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[var(--text-muted)]">
                 <MicOff className="w-3 h-3" /> Muted
               </span>
             ) : (
-              <span className="flex items-center gap-1 text-[11px] text-[#d4ff00] font-semibold">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)]">
                 <Mic className={`w-3 h-3 ${isSpeaking ? 'animate-bounce' : ''}`} />
                 {isSpeaking ? 'Speaking...' : 'Voice Live'}
               </span>
@@ -78,7 +76,7 @@ export const PlayerCard = ({
         </div>
       </div>
 
-      {/* Clock */}
+      {/* Match Clock */}
       <GameTimer timeInSeconds={timeInSeconds} isActive={isTurn} playerName={username} />
     </div>
   );

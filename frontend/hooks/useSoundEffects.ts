@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 
 const MUTE_STORAGE_KEY = 'our-chess-sfx-muted';
 
@@ -371,16 +371,30 @@ export const useSoundEffects = () => {
     }
   }, []);
 
-  return {
-    isMuted,
-    audioUnlocked,
-    toggleMute,
-    unlockAudio,
-    playMove,
-    playCapture,
-    playShatter,
-    playCheck,
-    playCheckmate,
-    playTick,
-  };
+  return useMemo(
+    () => ({
+      isMuted,
+      audioUnlocked,
+      toggleMute,
+      unlockAudio,
+      playMove,
+      playCapture,
+      playShatter,
+      playCheck,
+      playCheckmate,
+      playTick,
+    }),
+    [
+      isMuted,
+      audioUnlocked,
+      toggleMute,
+      unlockAudio,
+      playMove,
+      playCapture,
+      playShatter,
+      playCheck,
+      playCheckmate,
+      playTick,
+    ]
+  );
 };

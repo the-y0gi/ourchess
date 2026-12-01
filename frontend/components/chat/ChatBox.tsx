@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { Send, Smile } from 'lucide-react';
-import { EmotePicker, CHESS_EMOTES } from './EmotePicker';
+import { EmotePicker } from './EmotePicker';
 
 export interface ChatMessage {
   id: string;
@@ -36,32 +36,40 @@ export const ChatBox = ({ messages, onSendMessage, onSendEmote }: ChatBoxProps) 
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
+    <div
+      className="flex flex-col h-full bg-[var(--surface)] border border-[var(--border)] rounded-2xl overflow-hidden transition-colors"
+      style={{ boxShadow: 'var(--card-shadow)' }}
+    >
       {/* Header */}
-      <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Match Chat & Emotes</span>
+      <div className="px-4 py-2.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--surface)]">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+          Match Chat & Emotes
+        </span>
+        <span className="w-2 h-2 rounded-full bg-[var(--dot-live)]" />
       </div>
 
       {/* Messages Scroll Area */}
-      <div ref={scrollRef} className="flex-1 p-3 overflow-y-auto space-y-2.5 text-xs">
+      <div ref={scrollRef} className="flex-1 p-3 overflow-y-auto space-y-2.5 text-xs min-h-[140px]">
         {messages.length === 0 ? (
-          <p className="text-slate-500 italic text-center py-6">Say hi or send an emote to your opponent!</p>
+          <p className="text-[var(--text-muted)] italic text-center py-6">
+            Say hi or send an emote to your opponent!
+          </p>
         ) : (
           messages.map((m) => (
             <div key={m.id} className="flex flex-col">
               <div className="flex items-baseline gap-1.5">
-                <span className="font-bold text-amber-400">{m.sender}:</span>
-                <span className="text-slate-200 break-words">{m.text}</span>
+                <span className="font-bold text-[var(--lime-text)] shrink-0">{m.sender}:</span>
+                <span className="text-[var(--text)] break-words min-w-0">{m.text}</span>
               </div>
-              <span className="text-[10px] text-slate-500 self-end">{m.timestamp}</span>
+              <span className="text-[10px] text-[var(--text-muted)] self-end">{m.timestamp}</span>
             </div>
           ))
         )}
       </div>
 
-      {/* Emotes Overlay */}
+      {/* Emotes Drawer */}
       {showEmotes && (
-        <div className="p-2 border-t border-slate-800 bg-slate-950/80">
+        <div className="p-2 border-t border-[var(--border)] bg-[var(--bg)]">
           <EmotePicker
             onSelectEmote={(id) => {
               onSendEmote(id);
@@ -72,11 +80,19 @@ export const ChatBox = ({ messages, onSendMessage, onSendEmote }: ChatBoxProps) 
       )}
 
       {/* Input Bar */}
-      <form onSubmit={handleSubmit} className="p-2 border-t border-slate-800 flex items-center gap-1.5 bg-slate-950/40">
+      <form
+        onSubmit={handleSubmit}
+        className="p-2 border-t border-[var(--border)] flex items-center gap-1.5 bg-[var(--bg)]"
+      >
         <button
           type="button"
           onClick={() => setShowEmotes(!showEmotes)}
-          className="p-2 rounded-xl text-slate-400 hover:text-amber-400 hover:bg-slate-800 transition-colors"
+          aria-label="Toggle emotes"
+          className={`p-2 rounded-xl transition-colors cursor-pointer ${
+            showEmotes
+              ? 'bg-[var(--lime-dim)] text-[var(--lime-text)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--lime-text)] hover:bg-[var(--surface-hover)]'
+          }`}
         >
           <Smile className="w-4 h-4" />
         </button>
@@ -86,12 +102,13 @@ export const ChatBox = ({ messages, onSendMessage, onSendEmote }: ChatBoxProps) 
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           placeholder="Type message..."
-          className="flex-1 bg-slate-800/80 border border-slate-700/60 rounded-xl px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+          className="flex-1 min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--lime-btn-border)] transition-colors"
         />
 
         <button
           type="submit"
-          className="p-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors"
+          aria-label="Send message"
+          className="p-2 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] transition-colors cursor-pointer shrink-0"
         >
           <Send className="w-4 h-4" />
         </button>

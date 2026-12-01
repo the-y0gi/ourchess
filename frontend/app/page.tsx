@@ -4,6 +4,7 @@ import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket } from '@/hooks/useSocket';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
+import { getClientPlayerIdentity } from '@/lib/utils/playerIdentity';
 import { Navbar } from '@/components/landing/Navbar';
 import { HeroSection } from '@/components/landing/HeroSection';
 import { AcidStatementShowcase } from '@/components/landing/AcidStatementShowcase';
@@ -64,10 +65,7 @@ export default function HomePage() {
     if (!socket || !isConnected) return;
     setIsCreatingRoom(true);
 
-    const user = {
-      username: username.trim() || 'GuestPlayer',
-      isGuest: true,
-    };
+    const user = getClientPlayerIdentity(username);
 
     socket.emit(SOCKET_EVENTS.ROOM_CREATE, {
       timeControlKey: selectedTimeControl,
@@ -87,10 +85,7 @@ export default function HomePage() {
 
     socket.emit(SOCKET_EVENTS.MATCHMAKING_JOIN, {
       timeControlKey: selectedTimeControl,
-      user: {
-        username: username.trim() || 'GuestPlayer',
-        isGuest: true,
-      },
+      user: getClientPlayerIdentity(username),
     });
   };
 

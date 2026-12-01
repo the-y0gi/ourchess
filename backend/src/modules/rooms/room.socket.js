@@ -18,7 +18,7 @@ export const registerRoomHandlers = (io, socket) => {
         room: formatRoomData(room),
       });
 
-      console.log(`[Room Created] ID: ${room.id} by ${user?.username || 'Guest'}`);
+      console.log(`[Room Created] ID: ${room.id} by ${room.white?.username || 'Guest'}`);
     } catch (error) {
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: error.message });
     }
@@ -32,7 +32,7 @@ export const registerRoomHandlers = (io, socket) => {
         return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: result.error });
       }
 
-      const { room, role } = result;
+      const { room, role, alreadyInSeat } = result;
       socket.join(roomId);
 
       socket.emit(SOCKET_EVENTS.ROOM_JOINED, {
@@ -41,12 +41,21 @@ export const registerRoomHandlers = (io, socket) => {
         room: formatRoomData(room),
       });
 
-      // Notify others in room
-      socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_JOINED, {
-        role,
-        user: { ...user, socketId: socket.id },
-        room: formatRoomData(room),
-      });
+      // Notify others only on genuine new join or reconnect using canonical room player record
+      if (!alreadyInSeat) {
+        const canonicalUser =
+          role === 'w'
+            ? room.white
+            : role === 'b'
+            ? room.black
+            : { ...user, socketId: socket.id };
+
+        socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_JOINED, {
+          role,
+          user: canonicalUser,
+          room: formatRoomData(room),
+        });
+      }
 
       // If both players joined, start timer and game!
       if (room.white && room.black && room.status === 'IN_PROGRESS' && !room.timers.timerInterval) {
@@ -56,7 +65,9 @@ export const registerRoomHandlers = (io, socket) => {
         });
       }
 
-      console.log(`[User Joined] ${user?.username || 'User'} joined ${roomId} as ${role}`);
+      if (!alreadyInSeat) {
+        console.log(`[User Joined] ${user?.username || 'User'} joined ${roomId} as ${role}`);
+      }
     } catch (error) {
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: error.message });
     }

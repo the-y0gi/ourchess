@@ -8,7 +8,9 @@ export const useSocket = () => {
   const [socket] = useState<Socket | null>(() =>
     typeof window !== 'undefined' ? getSocket() : null
   );
-  const [isConnected, setIsConnected] = useState(false);
+  const [isConnected, setIsConnected] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? getSocket().connected : false
+  );
 
   useEffect(() => {
     if (!socket) return;

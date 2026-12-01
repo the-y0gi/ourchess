@@ -1,10 +1,17 @@
 'use client';
 
 import { useMemo } from 'react';
+import {
+  SpiralBishop,
+  SpiralKnight,
+  SpiralPawn,
+  SpiralQueen,
+  SpiralRook,
+} from './SpiralChessPieces';
 
 interface CapturedPiecesTrayProps {
   captured: Array<{ type: string; color: string }>;
-  color: 'w' | 'b'; // tray for White or Black
+  color: 'w' | 'b';
   opponentCaptured: Array<{ type: string; color: string }>;
 }
 
@@ -17,41 +24,75 @@ const PIECE_VALUES: Record<string, number> = {
   k: 0,
 };
 
-const PIECE_SYMBOLS: Record<string, { w: string; b: string }> = {
-  p: { w: '♙', b: '♟' },
-  n: { w: '♘', b: '♞' },
-  b: { w: '♗', b: '♝' },
-  r: { w: '♖', b: '♜' },
-  q: { w: '♕', b: '♛' },
+const renderMiniPiece = (type: string, color: 'w' | 'b') => {
+  const style = { width: 18, height: 18 };
+  switch (type.toLowerCase()) {
+    case 'q':
+      return <SpiralQueen color={color} svgStyle={style} />;
+    case 'r':
+      return <SpiralRook color={color} svgStyle={style} />;
+    case 'b':
+      return <SpiralBishop color={color} svgStyle={style} />;
+    case 'n':
+      return <SpiralKnight color={color} svgStyle={style} />;
+    default:
+      return <SpiralPawn color={color} svgStyle={style} />;
+  }
 };
 
-export const CapturedPiecesTray = ({ captured, color, opponentCaptured }: CapturedPiecesTrayProps) => {
-  // Calculate material difference
+export const CapturedPiecesTray = ({
+  captured,
+  color,
+  opponentCaptured,
+}: CapturedPiecesTrayProps) => {
+  const sortedCaptured = useMemo(
+    () =>
+      [...captured].sort(
+        (a, b) =>
+          (PIECE_VALUES[b.type.toLowerCase()] || 0) -
+          (PIECE_VALUES[a.type.toLowerCase()] || 0)
+      ),
+    [captured]
+  );
+
   const advantage = useMemo(() => {
-    const myScore = captured.reduce((acc, curr) => acc + (PIECE_VALUES[curr.type.toLowerCase()] || 0), 0);
-    const oppScore = opponentCaptured.reduce((acc, curr) => acc + (PIECE_VALUES[curr.type.toLowerCase()] || 0), 0);
+    const myScore = captured.reduce(
+      (acc, curr) => acc + (PIECE_VALUES[curr.type.toLowerCase()] || 0),
+      0
+    );
+    const oppScore = opponentCaptured.reduce(
+      (acc, curr) => acc + (PIECE_VALUES[curr.type.toLowerCase()] || 0),
+      0
+    );
     const diff = myScore - oppScore;
     return diff > 0 ? `+${diff}` : null;
   }, [captured, opponentCaptured]);
 
+  if (sortedCaptured.length === 0 && !advantage) {
+    return (
+      <div
+        aria-label={`Captured pieces for ${color === 'w' ? 'White' : 'Black'}`}
+        className="min-h-[20px]"
+      />
+    );
+  }
+
   return (
-    <div className="flex items-center gap-1.5 min-h-[28px] text-xl select-none flex-wrap">
-      {captured.map((p, idx) => {
-        const symbol = PIECE_SYMBOLS[p.type.toLowerCase()]?.[p.color as 'w' | 'b'] || p.type;
-        return (
-          <span
-            key={idx}
-            className={`transition-transform hover:scale-125 ${
-              p.color === 'w' ? 'text-slate-200 drop-shadow' : 'text-slate-900 drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]'
-            }`}
-          >
-            {symbol}
-          </span>
-        );
-      })}
+    <div
+      aria-label={`Captured pieces for ${color === 'w' ? 'White' : 'Black'}`}
+      className="flex items-center gap-0.5 min-h-[20px] px-1 select-none flex-wrap"
+    >
+      {sortedCaptured.map((p, idx) => (
+        <span
+          key={`${p.type}-${p.color}-${idx}`}
+          className="inline-flex items-center justify-center transition-transform hover:scale-125"
+        >
+          {renderMiniPiece(p.type, (p.color === 'b' ? 'b' : 'w') as 'w' | 'b')}
+        </span>
+      ))}
 
       {advantage && (
-        <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 ml-1">
+        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 ml-1 tabular-nums">
           {advantage}
         </span>
       )}

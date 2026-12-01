@@ -1,7 +1,5 @@
 'use client';
 
-import { motion } from 'framer-motion';
-
 export interface EmoteItem {
   id: string;
   emoji: string;
@@ -23,13 +21,15 @@ interface EmotePickerProps {
 
 export const EmotePicker = ({ onSelectEmote }: EmotePickerProps) => {
   return (
-    <div className="flex items-center gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-xl">
+    <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-1.5 p-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-xl">
       {CHESS_EMOTES.map((e) => (
         <button
           key={e.id}
+          type="button"
           onClick={() => onSelectEmote(e.id)}
           title={e.label}
-          className="p-1.5 text-lg hover:bg-slate-800 rounded-lg transition-transform hover:scale-125 active:scale-95"
+          aria-label={e.label}
+          className="p-1.5 text-lg hover:bg-[var(--surface-hover)] rounded-lg transition-transform hover:scale-125 active:scale-95 cursor-pointer"
         >
           {e.emoji}
         </button>

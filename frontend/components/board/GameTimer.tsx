@@ -11,8 +11,9 @@ interface GameTimerProps {
 
 export const GameTimer = ({ timeInSeconds, isActive, playerName }: GameTimerProps) => {
   const formattedTime = useMemo(() => {
-    const minutes = Math.floor(timeInSeconds / 60);
-    const seconds = timeInSeconds % 60;
+    const clamped = Math.max(0, timeInSeconds);
+    const minutes = Math.floor(clamped / 60);
+    const seconds = clamped % 60;
     return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   }, [timeInSeconds]);
 
@@ -21,18 +22,19 @@ export const GameTimer = ({ timeInSeconds, isActive, playerName }: GameTimerProp
 
   return (
     <div
-      className={`flex items-center gap-2 px-4 py-2 rounded-2xl border transition-all duration-200 font-mono text-lg font-extrabold select-none ${
+      aria-label={`Clock for ${playerName}: ${formattedTime}`}
+      className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xl border transition-all duration-200 font-mono text-sm sm:text-base font-extrabold select-none shrink-0 ${
         isActive
           ? isCriticalTime
-            ? 'bg-rose-500/20 border-rose-500 text-rose-400 shadow-lg shadow-rose-500/20 animate-pulse'
+            ? 'bg-rose-600 border-rose-500 text-white shadow-sm animate-pulse'
             : isLowTime
-            ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-md shadow-amber-500/10'
-            : 'bg-[#d4ff00]/15 border-[#d4ff00] text-[#d4ff00] dark:text-[#d4ff00] shadow-lg shadow-[#d4ff00]/15'
-          : 'bg-surface border-border text-text-muted opacity-75'
+            ? 'bg-amber-400 border-amber-600 text-zinc-950 shadow-sm'
+            : 'bg-[#d4ff00] border-[var(--lime-btn-border)] text-zinc-950 shadow-sm'
+          : 'bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-muted)]'
       }`}
     >
-      <Clock className={`w-4 h-4 ${isActive ? 'text-current animate-pulse' : 'opacity-40'}`} />
-      <span className="tracking-tight">{formattedTime}</span>
+      <Clock className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isActive ? 'text-current' : 'opacity-60'}`} />
+      <span className="tracking-tight tabular-nums">{formattedTime}</span>
     </div>
   );
 };

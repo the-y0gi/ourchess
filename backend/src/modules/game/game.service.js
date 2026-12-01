@@ -33,6 +33,8 @@ export const GameService = {
       if (move.captured) {
         captureInfo = {
           piece: move.captured, // 'p', 'n', 'b', 'r', 'q', 'k'
+          attackerPiece: move.piece, // attacking piece type
+          san: move.san,
           color: move.color === 'w' ? 'b' : 'w', // color of the piece captured
           capturedBy: move.color,
           from: move.from,
