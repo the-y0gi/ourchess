@@ -12,6 +12,7 @@ import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { getClientPlayerIdentity } from '@/lib/utils/playerIdentity';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
 import { PlayerCard } from '@/components/board/PlayerCard';
+import { PlayerReactionState } from '@/components/board/ReactionBubble';
 import { CapturedPiecesTray } from '@/components/board/CapturedPiecesTray';
 import { GameControls } from '@/components/board/GameControls';
 import { MoveHistoryPanel } from '@/components/board/MoveHistoryPanel';
@@ -90,8 +91,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   // Move History
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
 
-  // Quick Emoji Reactions
-  const [floatingEmote, setFloatingEmote] = useState<LatestEmoteBanner | null>(null);
+  // Quick Emoji Reactions (displayed right beside each player's name)
+  const [playerReactions, setPlayerReactions] = useState<{
+    w: PlayerReactionState | null;
+    b: PlayerReactionState | null;
+  }>({ w: null, b: null });
   const [lastEmote, setLastEmote] = useState<LatestEmoteBanner | null>(null);
 
   // Game Over & Room Status Notice
@@ -105,7 +109,13 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const roleRef = useRef<'w' | 'b' | 'spectator'>(role);
   const gameStatusRef = useRef<string>(gameStatus);
   const soundsRef = useRef(sounds);
+  const reactionSeqRef = useRef(0);
+  const whitePlayerRef = useRef<RoomPlayer | null>(whitePlayer);
   const lastConfirmedFenRef = useRef<string>('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+
+  useEffect(() => {
+    whitePlayerRef.current = whitePlayer;
+  }, [whitePlayer]);
 
   useEffect(() => {
     roleRef.current = role;
@@ -314,18 +324,44 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setSpectatorCount(count);
     };
 
-    const handleChatEmote = ({ emoteId, sender }: { emoteId: string; sender?: string }) => {
+    const handleChatEmote = ({
+      emoteId,
+      sender,
+      senderColor,
+    }: {
+      emoteId: string;
+      sender?: string;
+      senderColor?: 'w' | 'b' | 'spectator';
+    }) => {
       const emote = getEmoteById(emoteId);
-      const reaction: LatestEmoteBanner = {
-        id: Date.now(),
+      const seq = ++reactionSeqRef.current;
+      const reaction: PlayerReactionState = {
+        id: seq,
+        emoteId: emote.id,
         emoji: emote.emoji,
         sender: sender || 'Player',
       };
-      setLastEmote(reaction);
-      setFloatingEmote(reaction);
-      setTimeout(() => {
-        setFloatingEmote((current) => (current?.id === reaction.id ? null : current));
-      }, 2200);
+      setLastEmote({ id: seq, emoji: emote.emoji, sender: reaction.sender });
+
+      const targetColor: 'w' | 'b' | null =
+        senderColor === 'w' || senderColor === 'b'
+          ? senderColor
+          : sender && whitePlayerRef.current?.username === sender
+          ? 'w'
+          : sender
+          ? 'b'
+          : null;
+
+      if (targetColor) {
+        setPlayerReactions((prev) => ({ ...prev, [targetColor]: reaction }));
+        // Notify opponent with crisp soft bubble-pop sound (when sound unlocked/unmuted)
+        soundsRef.current.playReaction(targetColor === roleRef.current);
+        setTimeout(() => {
+          setPlayerReactions((prev) =>
+            prev[targetColor]?.id === seq ? { ...prev, [targetColor]: null } : prev
+          );
+        }, 3800);
+      }
     };
 
     const handleRoomError = ({ message }: { message?: string }) => {
@@ -389,8 +425,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   };
 
   const handleSendEmote = (emoteId: string) => {
+    soundsRef.current.unlockAudio();
     const sender = role === 'w' ? whitePlayer?.username : role === 'b' ? blackPlayer?.username : 'Spectator';
-    socket?.emit(SOCKET_EVENTS.CHAT_EMOTE, { roomId, emoteId, sender });
+    socket?.emit(SOCKET_EVENTS.CHAT_EMOTE, { roomId, emoteId, sender, senderColor: role });
   };
 
   const handleCopyLink = () => {
@@ -417,16 +454,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
       {/* 3D Studio Capture Showdown Overlay */}
       <CaptureShowdown capture={activeCapture} onComplete={() => setActiveCapture(null)} />
-
-      {/* Floating Animated Emote Reaction */}
-      {floatingEmote && (
-        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none flex flex-col items-center gap-1.5 animate-bounce">
-          <span className="text-6xl sm:text-7xl drop-shadow-2xl">{floatingEmote.emoji}</span>
-          <span className="px-3 py-0.5 rounded-full bg-zinc-950/90 border border-[#d4ff00]/60 text-[#d4ff00] text-xs font-extrabold shadow-lg">
-            {floatingEmote.sender}
-          </span>
-        </div>
-      )}
 
       {/* Header Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md shrink-0">
@@ -537,6 +564,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               onShareLink={handleCopyLink}
               captured={capturedPieces[topColor]}
               opponentCaptured={capturedPieces[bottomColor]}
+              reaction={playerReactions[topColor]}
             />
             <div className="hidden min-[900px]:block min-[900px]:px-2.5 min-[900px]:empty:hidden">
               <CapturedPiecesTray
@@ -615,6 +643,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               isMuted={isMuted}
               captured={capturedPieces[bottomColor]}
               opponentCaptured={capturedPieces[topColor]}
+              reaction={playerReactions[bottomColor]}
             />
           </div>
         </div>

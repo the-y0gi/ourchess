@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 export interface EmoteItem {
   id: string;
   emoji: string;
@@ -31,6 +33,16 @@ interface EmotePickerProps {
 }
 
 export const EmotePicker = ({ onSelectEmote, lastEmote }: EmotePickerProps) => {
+  const [recentId, setRecentId] = useState<string | null>(null);
+
+  const handleTap = (emoteId: string) => {
+    setRecentId(emoteId);
+    onSelectEmote(emoteId);
+    setTimeout(() => {
+      setRecentId((curr) => (curr === emoteId ? null : curr));
+    }, 900);
+  };
+
   return (
     <div
       className="bg-[var(--surface)] border border-[var(--border)] min-[900px]:border-0 min-[900px]:bg-transparent shadow-xs min-[900px]:shadow-none rounded-xl sm:rounded-2xl min-[900px]:rounded-none p-1 sm:p-2 min-[900px]:p-0 w-full transition-colors"
@@ -41,27 +53,40 @@ export const EmotePicker = ({ onSelectEmote, lastEmote }: EmotePickerProps) => {
           Quick Reactions
         </span>
 
-        {lastEmote && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 text-[10px] font-bold max-w-[180px] truncate">
-            <span>{lastEmote.emoji}</span>
-            <span className="truncate">{lastEmote.sender}</span>
+        {recentId ? (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#d4ff00] text-zinc-950 border border-[var(--lime-btn-border)] text-[10px] font-extrabold">
+            Sent to opponent ✓
           </span>
+        ) : (
+          lastEmote && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 text-[10px] font-bold max-w-[180px] truncate">
+              <span>{lastEmote.emoji}</span>
+              <span className="truncate">{lastEmote.sender}</span>
+            </span>
+          )
         )}
       </div>
 
       <div className="grid grid-cols-6 gap-1 sm:gap-1.5">
-        {CHESS_EMOTES.map((e) => (
-          <button
-            key={e.id}
-            type="button"
-            onClick={() => onSelectEmote(e.id)}
-            title={e.label}
-            aria-label={`Send ${e.label} reaction`}
-            className="h-8 sm:h-9 min-[900px]:h-10 rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--lime-dim)] border border-[var(--border)] hover:border-[var(--lime-btn-border)]/60 text-base sm:text-lg min-[900px]:text-xl flex items-center justify-center transition-transform hover:scale-110 active:scale-90 cursor-pointer select-none"
-          >
-            {e.emoji}
-          </button>
-        ))}
+        {CHESS_EMOTES.map((e) => {
+          const isJustSent = recentId === e.id;
+          return (
+            <button
+              key={e.id}
+              type="button"
+              onClick={() => handleTap(e.id)}
+              title={`Send ${e.label} to opponent`}
+              aria-label={`Send ${e.label} reaction`}
+              className={`h-8 sm:h-9 min-[900px]:h-10 rounded-lg sm:rounded-xl border text-base sm:text-lg min-[900px]:text-xl flex items-center justify-center transition-all cursor-pointer select-none ${
+                isJustSent
+                  ? 'bg-[#d4ff00] border-[var(--lime-btn-border)] scale-105 -translate-y-0.5 shadow-sm'
+                  : 'bg-[var(--surface-hover)] hover:bg-[var(--lime-dim)] border-[var(--border)] hover:border-[var(--lime-btn-border)]/60 hover:scale-110 active:scale-90'
+              }`}
+            >
+              {e.emoji}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

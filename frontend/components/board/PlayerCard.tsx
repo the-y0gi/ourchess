@@ -4,6 +4,7 @@ import { Check, Mic, MicOff, Share2 } from 'lucide-react';
 import { GameTimer } from './GameTimer';
 import { SpiralKing } from './SpiralChessPieces';
 import { CapturedPiecesTray } from './CapturedPiecesTray';
+import { PlayerReactionState, ReactionBubble } from './ReactionBubble';
 
 interface PlayerCardProps {
   username: string;
@@ -18,6 +19,7 @@ interface PlayerCardProps {
   onShareLink?: () => void;
   captured?: Array<{ type: string; color: string }>;
   opponentCaptured?: Array<{ type: string; color: string }>;
+  reaction?: PlayerReactionState | null;
 }
 
 export const PlayerCard = ({
@@ -33,17 +35,20 @@ export const PlayerCard = ({
   onShareLink,
   captured = [],
   opponentCaptured = [],
+  reaction = null,
 }: PlayerCardProps) => {
   return (
     <div
       className={`flex items-center justify-between gap-2 w-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 min-[900px]:px-3.5 min-[900px]:py-3 rounded-xl sm:rounded-2xl min-[900px]:rounded-none border min-[900px]:border-0 shadow-xs min-[900px]:shadow-none transition-all duration-200 ${
-        isTurn
+        reaction
+          ? 'bg-[var(--lime-dim)] border-[#d4ff00] ring-2 ring-[#d4ff00]/75 min-[900px]:ring-0 min-[900px]:bg-[var(--lime-dim)]/80 min-[900px]:shadow-[inset_3px_0_0_#d4ff00]'
+          : isTurn
           ? 'bg-[var(--surface)] border-[var(--lime-btn-border)] ring-1 ring-[#d4ff00]/50 min-[900px]:ring-0 min-[900px]:bg-[var(--lime-dim)]/45'
           : 'bg-[var(--surface)] border-[var(--border)] min-[900px]:bg-transparent'
       }`}
     >
       {/* Player Identity with Sculpted Spiral King Avatar */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <div
           className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl border flex items-center justify-center shrink-0 ${
             color === 'w'
@@ -61,7 +66,7 @@ export const PlayerCard = ({
           </span>
         </div>
 
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="font-bold text-xs sm:text-sm tracking-tight text-[var(--text)] truncate">
               {username}
@@ -71,6 +76,7 @@ export const PlayerCard = ({
                 {eloRating}
               </span>
             )}
+            <ReactionBubble reaction={reaction} />
           </div>
 
           <div className="flex items-center gap-2 mt-0.5 min-w-0">
