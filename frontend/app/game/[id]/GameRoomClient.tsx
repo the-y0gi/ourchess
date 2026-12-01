@@ -15,7 +15,7 @@ import { PlayerCard } from '@/components/board/PlayerCard';
 import { CapturedPiecesTray } from '@/components/board/CapturedPiecesTray';
 import { GameControls } from '@/components/board/GameControls';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
-import { ChatBox, ChatMessage } from '@/components/chat/ChatBox';
+import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
 import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
@@ -85,9 +85,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   // 3D Capture Showdown
   const [activeCapture, setActiveCapture] = useState<CaptureEvent | null>(null);
 
-  // Chat & Emotes
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [floatingEmote, setFloatingEmote] = useState<{ emoji: string; id: number } | null>(null);
+  // Quick Emoji Reactions
+  const [floatingEmote, setFloatingEmote] = useState<LatestEmoteBanner | null>(null);
+  const [lastEmote, setLastEmote] = useState<LatestEmoteBanner | null>(null);
 
   // Game Over & Room Status Notice
   const [gameOverResult, setGameOverResult] = useState<GameOverResult | null>(null);
@@ -304,21 +304,18 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setSpectatorCount(count);
     };
 
-    const handleChatMessage = (msg: ChatMessage) => {
-      setMessages((prev) => [...prev, msg]);
-    };
-
-    const handleChatEmote = ({ emoteId }: { emoteId: string }) => {
-      const emojiMap: Record<string, string> = {
-        crying_king: '😭',
-        fire: '🔥',
-        gg: '🤝',
-        mind_blown: '🤯',
-        dead: '💀',
-        king: '👑',
+    const handleChatEmote = ({ emoteId, sender }: { emoteId: string; sender?: string }) => {
+      const emote = getEmoteById(emoteId);
+      const reaction: LatestEmoteBanner = {
+        id: Date.now(),
+        emoji: emote.emoji,
+        sender: sender || 'Player',
       };
-      setFloatingEmote({ emoji: emojiMap[emoteId] || '🔥', id: Date.now() });
-      setTimeout(() => setFloatingEmote(null), 2500);
+      setLastEmote(reaction);
+      setFloatingEmote(reaction);
+      setTimeout(() => {
+        setFloatingEmote((current) => (current?.id === reaction.id ? null : current));
+      }, 2200);
     };
 
     const handleRoomError = ({ message }: { message?: string }) => {
@@ -338,7 +335,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket.on(SOCKET_EVENTS.GAME_OVER, handleGameOver);
     socket.on(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
     socket.on(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
-    socket.on(SOCKET_EVENTS.CHAT_MESSAGE, handleChatMessage);
     socket.on(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
     socket.on(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
 
@@ -354,7 +350,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off(SOCKET_EVENTS.GAME_OVER, handleGameOver);
       socket.off(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
       socket.off(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
-      socket.off(SOCKET_EVENTS.CHAT_MESSAGE, handleChatMessage);
       socket.off(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
       socket.off(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
     };
@@ -383,11 +378,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket?.emit(SOCKET_EVENTS.REMATCH_OFFER, { roomId });
   };
 
-  const handleSendMessage = (text: string) => {
-    const sender = role === 'w' ? whitePlayer?.username : role === 'b' ? blackPlayer?.username : 'Spectator';
-    socket?.emit(SOCKET_EVENTS.CHAT_MESSAGE, { roomId, text, sender });
-  };
-
   const handleSendEmote = (emoteId: string) => {
     const sender = role === 'w' ? whitePlayer?.username : role === 'b' ? blackPlayer?.username : 'Spectator';
     socket?.emit(SOCKET_EVENTS.CHAT_EMOTE, { roomId, emoteId, sender });
@@ -410,25 +400,27 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const topTime = isUserWhite ? blackTime : whiteTime;
   const bottomTime = isUserWhite ? whiteTime : blackTime;
 
-  const boardColumnWidth =
-    'w-full max-w-[min(100%,440px)] lg:max-w-[min(100%,calc(100dvh-332px),520px)]';
+  const sideBlockWidth = 'w-full max-w-[480px] lg:max-w-none mx-auto';
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
       {/* 3D Studio Capture Showdown Overlay */}
       <CaptureShowdown capture={activeCapture} onComplete={() => setActiveCapture(null)} />
 
-      {/* Floating Animated Emote */}
+      {/* Floating Animated Emote Reaction */}
       {floatingEmote && (
-        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none text-6xl sm:text-7xl animate-bounce">
-          {floatingEmote.emoji}
+        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none flex flex-col items-center gap-1.5 animate-bounce">
+          <span className="text-6xl sm:text-7xl drop-shadow-2xl">{floatingEmote.emoji}</span>
+          <span className="px-3 py-0.5 rounded-full bg-zinc-950/90 border border-[#d4ff00]/60 text-[#d4ff00] text-xs font-extrabold shadow-lg">
+            {floatingEmote.sender}
+          </span>
         </div>
       )}
 
       {/* Header Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md">
-        <div className="max-w-7xl w-full mx-auto px-3 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        <div className="max-w-[1160px] w-full mx-auto px-2.5 sm:px-5 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => router.push('/')}
@@ -438,7 +430,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <OurChessMark className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+            <OurChessMark className="w-6 h-6 sm:w-8 sm:h-8 shrink-0" />
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <span className="font-extrabold text-xs sm:text-sm tracking-tight truncate">
                 #{roomId}
@@ -469,7 +461,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             <button
               type="button"
               onClick={handleCopyLink}
-              className="flex items-center gap-1.5 text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00] hover:text-zinc-950 text-[var(--text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all shadow-sm cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-bold px-2 sm:px-3 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00] hover:text-zinc-950 text-[var(--text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all shadow-sm cursor-pointer"
               title="Copy room invite link"
             >
               {copiedLink ? (
@@ -486,23 +478,42 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         </div>
       </header>
 
-      {/* Main Game Stage */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 py-2.5 sm:px-5 sm:py-3 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-        {/* Left Board Column (Cols 1-7) */}
-        <div className="lg:col-span-7 flex flex-col items-center gap-1.5 w-full">
-          {roomError && (
-            <div className={`${boardColumnWidth} px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold text-center`}>
-              {roomError}
-            </div>
-          )}
-          {!roomError && gameStatus === 'WAITING' && (
-            <div className={`${boardColumnWidth} px-3 py-1.5 rounded-xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/40 text-[var(--lime-text)] text-xs font-bold text-center`}>
-              Waiting for opponent — share invite link to start the match
+      {/* Main Game Stage: Mobile single-column stack -> Laptop 2-col hero board + right HUD rail */}
+      <main className="flex-1 w-full max-w-[1160px] mx-auto px-2.5 sm:px-5 py-2 sm:py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px] xl:grid-cols-[minmax(0,1fr)_380px] gap-2 lg:gap-6 items-center">
+        {/* Hero Chessboard */}
+        <div className="order-2 lg:order-1 lg:col-start-1 flex items-center justify-center w-full">
+          <ChessBoardContainer
+            fen={fen}
+            playerColor={role}
+            isCheck={isCheck}
+            isGameActive={gameStatus === 'IN_PROGRESS'}
+            turn={turn}
+            possibleMoves={possibleMoves}
+            selectedSquare={selectedSquare}
+            onPieceDrop={onPieceDrop}
+            onSquareClick={onSquareClick}
+          />
+        </div>
+
+        {/* HUD Rail: contents on mobile so board stays between cards; flex column on laptop */}
+        <div className="contents lg:flex lg:flex-col lg:gap-2.5 lg:order-2 lg:col-start-2 lg:w-full">
+          {/* Status / Error Banner */}
+          {(roomError || gameStatus === 'WAITING') && (
+            <div className={`order-1 lg:order-1 ${sideBlockWidth}`}>
+              {roomError ? (
+                <div className="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold text-center">
+                  {roomError}
+                </div>
+              ) : (
+                <div className="px-3 py-1.5 rounded-xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/40 text-[var(--lime-text)] text-xs font-bold text-center">
+                  Waiting for opponent — share invite link to start
+                </div>
+              )}
             </div>
           )}
 
-          {/* Top Opponent Card + Captured Pieces */}
-          <div className={boardColumnWidth}>
+          {/* Opponent PlayerCard + Captured Pieces */}
+          <div className={`order-1 lg:order-2 ${sideBlockWidth}`}>
             <PlayerCard
               username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
               isTurn={activePlayerColor === topColor}
@@ -518,39 +529,23 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             </div>
           </div>
 
-          {/* 2D Chessboard Container */}
-          <ChessBoardContainer
-            fen={fen}
-            playerColor={role}
-            isCheck={isCheck}
-            isGameActive={gameStatus === 'IN_PROGRESS'}
-            turn={turn}
-            possibleMoves={possibleMoves}
-            selectedSquare={selectedSquare}
-            onPieceDrop={onPieceDrop}
-            onSquareClick={onSquareClick}
-          />
-
-          {/* Bottom User Card + Captured Pieces */}
-          <div className={boardColumnWidth}>
-            <div className="px-1 pb-1">
-              <CapturedPiecesTray
-                captured={capturedPieces[bottomColor]}
-                color={bottomColor}
-                opponentCaptured={capturedPieces[topColor]}
-              />
-            </div>
-            <PlayerCard
-              username={bottomPlayer?.username || 'You'}
-              isTurn={activePlayerColor === bottomColor}
-              color={bottomColor}
-              timeInSeconds={bottomTime}
+          {/* Realtime WebRTC Voice + Quick Emoji Reactions */}
+          <div className={`order-5 lg:order-3 ${sideBlockWidth} flex flex-col gap-2`}>
+            <VoiceChatBar
               isMuted={isMuted}
+              isPeerConnected={isPeerConnected}
+              hasMicPermission={hasMicPermission}
+              remoteAudioActive={remoteAudioActive}
+              remoteAudioRef={remoteAudioRef}
+              onStartVoice={startVoice}
+              onToggleMute={toggleMute}
+              isSpectator={role === 'spectator'}
             />
+            <EmotePicker onSelectEmote={handleSendEmote} lastEmote={lastEmote} />
           </div>
 
           {/* Game Action Controls */}
-          <div className={boardColumnWidth}>
+          <div className={`order-4 lg:order-4 ${sideBlockWidth}`}>
             <GameControls
               onResign={handleResign}
               onOfferDraw={handleOfferDraw}
@@ -564,26 +559,22 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               isSpectator={role === 'spectator'}
             />
           </div>
-        </div>
 
-        {/* Right Sidebar Column (Cols 8-12): Voice + Chat */}
-        <div className="lg:col-span-5 flex flex-col gap-3 w-full h-[360px] sm:h-[420px] lg:h-[calc(100dvh-88px)] lg:max-h-[700px] lg:sticky lg:top-[64px]">
-          <VoiceChatBar
-            isMuted={isMuted}
-            isPeerConnected={isPeerConnected}
-            hasMicPermission={hasMicPermission}
-            remoteAudioActive={remoteAudioActive}
-            remoteAudioRef={remoteAudioRef}
-            onStartVoice={startVoice}
-            onToggleMute={toggleMute}
-            isSpectator={role === 'spectator'}
-          />
-
-          <div className="flex-1 min-h-0">
-            <ChatBox
-              messages={messages}
-              onSendMessage={handleSendMessage}
-              onSendEmote={handleSendEmote}
+          {/* Your PlayerCard + Captured Pieces */}
+          <div className={`order-3 lg:order-5 ${sideBlockWidth}`}>
+            <div className="px-1 pb-1">
+              <CapturedPiecesTray
+                captured={capturedPieces[bottomColor]}
+                color={bottomColor}
+                opponentCaptured={capturedPieces[topColor]}
+              />
+            </div>
+            <PlayerCard
+              username={bottomPlayer?.username || 'You'}
+              isTurn={activePlayerColor === bottomColor}
+              color={bottomColor}
+              timeInSeconds={bottomTime}
+              isMuted={isMuted}
             />
           </div>
         </div>

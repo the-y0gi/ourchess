@@ -61,7 +61,7 @@ export const ChessBoardContainer = ({
 
   return (
     <div
-      className="relative rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] w-full max-w-[min(100%,440px)] lg:max-w-[min(100%,calc(100dvh-332px),520px)] aspect-square mx-auto p-1 sm:p-1.5 transition-colors duration-200"
+      className="relative rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] w-full max-w-[min(100%,480px)] lg:max-w-[min(100%,calc(100dvh-96px),660px)] aspect-square mx-auto p-1 sm:p-1.5 transition-colors duration-200"
       style={{ boxShadow: 'var(--card-shadow)' }}
     >
       <Chessboard
