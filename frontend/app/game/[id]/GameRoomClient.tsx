@@ -18,7 +18,7 @@ import { GameControls } from '@/components/board/GameControls';
 import { MoveHistoryPanel } from '@/components/board/MoveHistoryPanel';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
-import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
+import type { CaptureEvent } from '@/components/3d/CaptureShowdown';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessMark } from '@/components/ui/OurChessLogo';
@@ -288,6 +288,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           san: captureInfo.san || move?.san,
           fenAfter: newFen,
         });
+      } else {
+        setActiveCapture(null);
       }
     };
 
@@ -303,6 +305,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
     const handleGameOver = (result: GameOverResult) => {
       gameStatusRef.current = result.status;
+      setActiveCapture(null);
       setGameStatus(result.status);
       setGameOverResult(result);
       soundsRef.current.playCheckmate();
@@ -447,14 +450,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const topTime = isUserWhite ? blackTime : whiteTime;
   const bottomTime = isUserWhite ? whiteTime : blackTime;
 
+  const handleCaptureComplete = useCallback(() => {
+    setActiveCapture(null);
+  }, []);
+
   const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
   const dockInnerWidth = 'chess-hud-match-width mx-auto';
 
   return (
     <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
-      {/* 3D Studio Capture Showdown Overlay */}
-      <CaptureShowdown capture={activeCapture} onComplete={() => setActiveCapture(null)} />
-
       {/* Header Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md shrink-0">
         <div className="max-w-[1280px] w-full mx-auto px-2 sm:px-5 py-1 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
@@ -531,6 +535,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             selectedSquare={selectedSquare}
             onPieceDrop={onPieceDrop}
             onSquareClick={onSquareClick}
+            activeCapture={activeCapture}
+            onCaptureComplete={handleCaptureComplete}
           />
         </div>
 

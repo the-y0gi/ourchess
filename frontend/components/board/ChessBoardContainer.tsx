@@ -5,6 +5,7 @@ import { Chessboard } from 'react-chessboard';
 import { Square } from 'chess.js';
 import { customSpiralPieces } from './SpiralChessPieces';
 import { useTheme } from '@/context/ThemeContext';
+import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
 
 interface ChessBoardContainerProps {
   fen: string;
@@ -16,6 +17,8 @@ interface ChessBoardContainerProps {
   selectedSquare: Square | null;
   onPieceDrop: (sourceSquare: Square, targetSquare: Square, piece: string) => boolean;
   onSquareClick: (square: Square) => void;
+  activeCapture?: CaptureEvent | null;
+  onCaptureComplete?: () => void;
 }
 
 export const ChessBoardContainer = ({
@@ -28,6 +31,8 @@ export const ChessBoardContainer = ({
   selectedSquare,
   onPieceDrop,
   onSquareClick,
+  activeCapture = null,
+  onCaptureComplete,
 }: ChessBoardContainerProps) => {
   const { theme } = useTheme();
   const boardOrientation = playerColor === 'b' ? 'black' : 'white';
@@ -71,15 +76,17 @@ export const ChessBoardContainer = ({
           pieces: customSpiralPieces,
           dragActivationDistance: 6,
           canDragPiece: ({ piece }) =>
+            !activeCapture &&
             isGameActive &&
             playerColor !== 'spectator' &&
             turn === playerColor &&
             piece.pieceType.startsWith(playerColor),
           onPieceDrop: ({ piece, sourceSquare, targetSquare }) => {
-            if (!targetSquare) return false;
+            if (!targetSquare || activeCapture) return false;
             return onPieceDrop(sourceSquare as Square, targetSquare as Square, piece.pieceType);
           },
           onSquareClick: ({ square }) => {
+            if (activeCapture) return;
             onSquareClick(square as Square);
           },
           squareStyles: customSquareStyles,
@@ -90,14 +97,24 @@ export const ChessBoardContainer = ({
           darkSquareStyle: { backgroundColor: darkSquareColor },
           lightSquareStyle: { backgroundColor: lightSquareColor },
           animationDurationInMs: 200,
-          allowDragging: playerColor !== 'spectator' && isGameActive,
+          allowDragging: !activeCapture && playerColor !== 'spectator' && isGameActive,
         }}
       />
 
-      {isCheck && (
+      {/* Check Pill */}
+      {isCheck && !activeCapture && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1 bg-rose-600/95 text-white text-[11px] font-black uppercase tracking-widest rounded-full shadow-lg border border-rose-400 animate-pulse pointer-events-none">
           Check!
         </div>
+      )}
+
+      {/* Pre-warmed Seamless In-Board 3D Slow-Motion Shatter Arena */}
+      {onCaptureComplete && (
+        <CaptureShowdown
+          capture={activeCapture}
+          playerPerspective={playerColor === 'b' ? 'b' : 'w'}
+          onComplete={onCaptureComplete}
+        />
       )}
     </div>
   );
