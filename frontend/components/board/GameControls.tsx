@@ -24,14 +24,13 @@ export const GameControls = ({
 
   return (
     <div
-      className="flex items-center justify-center gap-2 p-2 bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full"
-      style={{ boxShadow: 'var(--card-shadow)' }}
+      className="flex items-center justify-center gap-1.5 sm:gap-2 p-1 sm:p-2 min-[900px]:p-0 bg-[var(--surface)] border border-[var(--border)] min-[900px]:border-0 min-[900px]:bg-transparent shadow-xs min-[900px]:shadow-none rounded-xl sm:rounded-2xl min-[900px]:rounded-none w-full flex-1"
     >
       {!isGameOver ? (
         confirmingResign ? (
-          <div className="flex items-center justify-center gap-2 w-full">
-            <span className="text-xs font-bold text-[var(--text-muted)] mr-1">
-              Resign match?
+          <div className="flex items-center justify-center gap-1.5 sm:gap-2 w-full">
+            <span className="text-[11px] sm:text-xs font-bold text-[var(--text-muted)] truncate">
+              Resign?
             </span>
             <button
               type="button"
@@ -39,18 +38,18 @@ export const GameControls = ({
                 setConfirmingResign(false);
                 onResign();
               }}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
-              Yes, Resign
+              Yes
             </button>
             <button
               type="button"
               onClick={() => setConfirmingResign(false)}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--border)] text-[var(--text)] border border-[var(--border)] transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--border)] text-[var(--text)] border border-[var(--border)] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
-              Cancel
+              No
             </button>
           </div>
         ) : (
@@ -58,19 +57,21 @@ export const GameControls = ({
             <button
               type="button"
               onClick={() => setConfirmingResign(true)}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-rose-500/15 text-[var(--text)] hover:text-rose-500 border border-[var(--border)] hover:border-rose-500/50 transition-all cursor-pointer"
+              className="flex-1 flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1.5 min-[900px]:py-2 text-[11px] sm:text-xs font-bold rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:bg-rose-500/15 text-[var(--text)] hover:text-rose-500 border border-[var(--border)] hover:border-rose-500/50 transition-all cursor-pointer whitespace-nowrap"
             >
-              <Flag className="w-3.5 h-3.5 text-rose-500" />
-              Resign
+              <Flag className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <span>Resign</span>
             </button>
 
             <button
               type="button"
               onClick={onOfferDraw}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--lime-dim)] text-[var(--text)] hover:text-[var(--lime-text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all cursor-pointer"
+              className="flex-1 flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1.5 min-[900px]:py-2 text-[11px] sm:text-xs font-bold rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--lime-dim)] text-[var(--text)] hover:text-[var(--lime-text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all cursor-pointer whitespace-nowrap"
             >
-              <Handshake className="w-3.5 h-3.5 text-[var(--lime-text)]" />
-              Offer Draw
+              <Handshake className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
+              <span>
+                <span className="hidden sm:inline">Offer </span>Draw
+              </span>
             </button>
           </>
         )
@@ -78,10 +79,10 @@ export const GameControls = ({
         <button
           type="button"
           onClick={onRematch}
-          className="flex items-center gap-2 px-5 py-2 text-xs font-black uppercase tracking-wider rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-sm transition-transform hover:scale-[1.02] active:scale-95 cursor-pointer"
+          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg sm:rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-sm transition-transform hover:scale-[1.02] active:scale-95 cursor-pointer"
         >
           <RotateCcw className="w-4 h-4 stroke-[2.5]" />
-          Request Rematch
+          Rematch
         </button>
       )}
     </div>

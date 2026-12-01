@@ -14,6 +14,7 @@ import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
 import { PlayerCard } from '@/components/board/PlayerCard';
 import { CapturedPiecesTray } from '@/components/board/CapturedPiecesTray';
 import { GameControls } from '@/components/board/GameControls';
+import { MoveHistoryPanel } from '@/components/board/MoveHistoryPanel';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
 import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
@@ -43,6 +44,7 @@ interface RoomPayload {
   spectatorCount?: number;
   status: string;
   fen: string;
+  moves?: Array<{ san: string }>;
   timers?: RoomTimers;
   capturedPieces?: {
     w: CapturedPieceItem[];
@@ -84,6 +86,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   // 3D Capture Showdown
   const [activeCapture, setActiveCapture] = useState<CaptureEvent | null>(null);
+
+  // Move History
+  const [moveHistory, setMoveHistory] = useState<string[]>([]);
 
   // Quick Emoji Reactions
   const [floatingEmote, setFloatingEmote] = useState<LatestEmoteBanner | null>(null);
@@ -197,6 +202,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setBlackTime(room.timers?.blackTime ?? 600);
       setActivePlayerColor(room.timers?.activePlayer || 'w');
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
+      setMoveHistory((room.moves || []).map((m) => m.san));
       syncFen(room.fen);
     };
 
@@ -222,6 +228,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setGameStatus('IN_PROGRESS');
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
+      setMoveHistory((room.moves || []).map((m) => m.san));
       setRoomError(null);
       syncFen(room.fen);
       soundsRef.current.playMove();
@@ -244,6 +251,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     }) => {
       lastConfirmedFenRef.current = newFen;
       syncFen(newFen);
+      if (move?.san) {
+        setMoveHistory((prev) => [...prev, move.san!]);
+      }
       if (timers) {
         setWhiteTime(timers.whiteTime);
         setBlackTime(timers.blackTime);
@@ -400,10 +410,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const topTime = isUserWhite ? blackTime : whiteTime;
   const bottomTime = isUserWhite ? whiteTime : blackTime;
 
-  const sideBlockWidth = 'w-full max-w-[480px] lg:max-w-none mx-auto';
+  const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
+  const dockInnerWidth = 'chess-hud-match-width mx-auto';
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
+    <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
       {/* 3D Studio Capture Showdown Overlay */}
       <CaptureShowdown capture={activeCapture} onComplete={() => setActiveCapture(null)} />
 
@@ -418,20 +429,20 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       )}
 
       {/* Header Bar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md">
-        <div className="max-w-[1160px] w-full mx-auto px-2.5 sm:px-5 py-2 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md shrink-0">
+        <div className="max-w-[1280px] w-full mx-auto px-2 sm:px-5 py-1 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => router.push('/')}
-              className="p-1.5 sm:p-2 rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] transition-colors cursor-pointer shrink-0"
+              className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] transition-colors cursor-pointer shrink-0"
               title="Back to Home"
               aria-label="Back to Home"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <OurChessMark className="w-6 h-6 sm:w-8 sm:h-8 shrink-0" />
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
               <span className="font-extrabold text-xs sm:text-sm tracking-tight truncate">
                 #{roomId}
               </span>
@@ -448,10 +459,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <div
               title={`${spectatorCount} Spectators`}
-              className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] bg-[var(--surface-hover)] px-2 sm:px-2.5 py-1.5 rounded-xl border border-[var(--border)] font-semibold"
+              className="flex items-center gap-1 text-[11px] sm:text-xs text-[var(--text-muted)] bg-[var(--surface-hover)] px-2 sm:px-2.5 py-1.5 rounded-lg sm:rounded-xl border border-[var(--border)] font-semibold"
             >
               <Users className="w-3.5 h-3.5 text-[var(--lime-text)]" />
               <span className="tabular-nums">{spectatorCount}</span>
@@ -461,8 +472,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             <button
               type="button"
               onClick={handleCopyLink}
-              className="flex items-center gap-1.5 text-xs font-bold px-2 sm:px-3 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00] hover:text-zinc-950 text-[var(--text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all shadow-sm cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-bold px-2 sm:px-3 py-1.5 rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00] hover:text-zinc-950 text-[var(--text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all shadow-sm cursor-pointer"
               title="Copy room invite link"
+              aria-label="Copy room invite link"
             >
               {copiedLink ? (
                 <Check className="w-3.5 h-3.5 text-[var(--lime-text)]" />
@@ -478,10 +490,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         </div>
       </header>
 
-      {/* Main Game Stage: Mobile single-column stack -> Laptop 2-col hero board + right HUD rail */}
-      <main className="flex-1 w-full max-w-[1160px] mx-auto px-2.5 sm:px-5 py-2 sm:py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px] xl:grid-cols-[minmax(0,1fr)_380px] gap-2 lg:gap-6 items-center">
+      {/* Main Game Stage: Mobile/Tablet zero-scroll arena + Dock | 900px+ Height-Matched Studio Arena */}
+      <main className="flex-1 min-h-0 w-full max-w-[1260px] mx-auto flex flex-col min-[900px]:grid min-[900px]:grid-cols-[auto_325px] lg:grid-cols-[auto_365px] xl:grid-cols-[auto_395px] min-[900px]:justify-center min-[900px]:items-center min-[900px]:gap-5 lg:gap-7 min-[900px]:px-5 min-[900px]:py-2">
         {/* Hero Chessboard */}
-        <div className="order-2 lg:order-1 lg:col-start-1 flex items-center justify-center w-full">
+        <div className="order-2 my-1 sm:my-1.5 min-[900px]:my-0 min-[900px]:order-1 min-[900px]:col-start-1 flex items-center justify-center shrink-0">
           <ChessBoardContainer
             fen={fen}
             playerColor={role}
@@ -495,32 +507,38 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           />
         </div>
 
-        {/* HUD Rail: contents on mobile so board stays between cards; flex column on laptop */}
-        <div className="contents lg:flex lg:flex-col lg:gap-2.5 lg:order-2 lg:col-start-2 lg:w-full">
-          {/* Status / Error Banner */}
-          {(roomError || gameStatus === 'WAITING') && (
-            <div className={`order-1 lg:order-1 ${sideBlockWidth}`}>
-              {roomError ? (
-                <div className="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold text-center">
-                  {roomError}
-                </div>
-              ) : (
-                <div className="px-3 py-1.5 rounded-xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/40 text-[var(--lime-text)] text-xs font-bold text-center">
-                  Waiting for opponent — share invite link to start
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Opponent PlayerCard + Captured Pieces */}
-          <div className={`order-1 lg:order-2 ${sideBlockWidth}`}>
+        {/* Mobile/Tablet: dissolves via contents | 900px+: One Unified Studio Card matching board height */}
+        <div className="contents chess-studio-sidebar min-[900px]:flex min-[900px]:flex-col min-[900px]:order-2 min-[900px]:col-start-2 min-[900px]:bg-[var(--surface)] min-[900px]:border min-[900px]:border-[var(--border)] min-[900px]:rounded-2xl min-[900px]:overflow-hidden min-[900px]:shadow-md">
+          {/* Opponent Slot */}
+          <div
+            className={`order-1 mt-auto min-[900px]:mt-0 min-[900px]:order-1 min-[900px]:border-b min-[900px]:border-[var(--border)] flex flex-col gap-1 shrink-0 ${cardAlignWidth}`}
+          >
+            {roomError && (
+              <div className="px-3 py-1.5 min-[900px]:mx-3 min-[900px]:mt-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold flex items-center justify-between gap-2">
+                <span className="truncate">{roomError}</span>
+                {roomError.toLowerCase().includes('not found') && (
+                  <button
+                    type="button"
+                    onClick={() => router.push('/')}
+                    className="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-extrabold shrink-0 cursor-pointer hover:bg-rose-500"
+                  >
+                    New Match
+                  </button>
+                )}
+              </div>
+            )}
             <PlayerCard
               username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
               isTurn={activePlayerColor === topColor}
               color={topColor}
               timeInSeconds={topTime}
+              isWaiting={gameStatus === 'WAITING' && !topPlayer}
+              copiedLink={copiedLink}
+              onShareLink={handleCopyLink}
+              captured={capturedPieces[topColor]}
+              opponentCaptured={capturedPieces[bottomColor]}
             />
-            <div className="px-1 pt-1">
+            <div className="hidden min-[900px]:block min-[900px]:px-2.5 min-[900px]:empty:hidden">
               <CapturedPiecesTray
                 captured={capturedPieces[topColor]}
                 color={topColor}
@@ -529,40 +547,60 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             </div>
           </div>
 
-          {/* Realtime WebRTC Voice + Quick Emoji Reactions */}
-          <div className={`order-5 lg:order-3 ${sideBlockWidth} flex flex-col gap-2`}>
-            <VoiceChatBar
-              isMuted={isMuted}
-              isPeerConnected={isPeerConnected}
-              hasMicPermission={hasMicPermission}
-              remoteAudioActive={remoteAudioActive}
-              remoteAudioRef={remoteAudioRef}
-              onStartVoice={startVoice}
-              onToggleMute={toggleMute}
-              isSpectator={role === 'spectator'}
-            />
-            <EmotePicker onSelectEmote={handleSendEmote} lastEmote={lastEmote} />
-          </div>
-
-          {/* Game Action Controls */}
-          <div className={`order-4 lg:order-4 ${sideBlockWidth}`}>
-            <GameControls
-              onResign={handleResign}
-              onOfferDraw={handleOfferDraw}
-              onRematch={handleRematch}
-              isGameOver={
-                gameStatus === 'CHECKMATE' ||
-                gameStatus === 'DRAW' ||
-                gameStatus === 'TIMEOUT' ||
-                gameStatus === 'RESIGNED'
-              }
-              isSpectator={role === 'spectator'}
+          {/* Live 2-Column Algebraic Move History (Laptop & Desktop) */}
+          <div className="hidden min-[900px]:flex min-[900px]:flex-col min-[900px]:flex-1 min-[900px]:min-h-0 min-[900px]:order-2">
+            <MoveHistoryPanel
+              moves={moveHistory}
+              gameStatus={gameStatus}
+              activePlayerColor={activePlayerColor}
+              userRole={role}
             />
           </div>
 
-          {/* Your PlayerCard + Captured Pieces */}
-          <div className={`order-3 lg:order-5 ${sideBlockWidth}`}>
-            <div className="px-1 pb-1">
+          {/* Voice + Quick Emoji Reactions + Resign/Draw Deck */}
+          <div className="order-4 min-[900px]:order-3 w-full bg-[var(--surface)]/95 min-[900px]:bg-[var(--bg)]/45 backdrop-blur-md min-[900px]:backdrop-blur-none border-t border-[var(--border)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-2 min-[900px]:p-3 shrink-0">
+            <div className={`flex flex-col gap-1 sm:gap-2 min-[900px]:gap-2.5 ${dockInnerWidth}`}>
+              <div className="flex flex-row items-stretch gap-1.5 sm:gap-2 min-[900px]:contents">
+                <div className="flex-1 min-[900px]:order-3 flex">
+                  <GameControls
+                    onResign={handleResign}
+                    onOfferDraw={handleOfferDraw}
+                    onRematch={handleRematch}
+                    isGameOver={
+                      gameStatus === 'CHECKMATE' ||
+                      gameStatus === 'DRAW' ||
+                      gameStatus === 'TIMEOUT' ||
+                      gameStatus === 'RESIGNED'
+                    }
+                    isSpectator={role === 'spectator'}
+                  />
+                </div>
+
+                <div className="shrink-0 sm:flex-1 min-[900px]:flex-none min-[900px]:order-1 flex">
+                  <VoiceChatBar
+                    isMuted={isMuted}
+                    isPeerConnected={isPeerConnected}
+                    hasMicPermission={hasMicPermission}
+                    remoteAudioActive={remoteAudioActive}
+                    remoteAudioRef={remoteAudioRef}
+                    onStartVoice={startVoice}
+                    onToggleMute={toggleMute}
+                    isSpectator={role === 'spectator'}
+                  />
+                </div>
+              </div>
+
+              <div className="min-[900px]:order-2">
+                <EmotePicker onSelectEmote={handleSendEmote} lastEmote={lastEmote} />
+              </div>
+            </div>
+          </div>
+
+          {/* Your Slot */}
+          <div
+            className={`order-3 mb-auto min-[900px]:mb-0 min-[900px]:order-4 min-[900px]:border-t min-[900px]:border-[var(--border)] shrink-0 ${cardAlignWidth}`}
+          >
+            <div className="hidden min-[900px]:block min-[900px]:px-2.5 min-[900px]:empty:hidden">
               <CapturedPiecesTray
                 captured={capturedPieces[bottomColor]}
                 color={bottomColor}
@@ -575,6 +613,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               color={bottomColor}
               timeInSeconds={bottomTime}
               isMuted={isMuted}
+              captured={capturedPieces[bottomColor]}
+              opponentCaptured={capturedPieces[topColor]}
             />
           </div>
         </div>

@@ -23,7 +23,7 @@ export const GameTimer = ({ timeInSeconds, isActive, playerName }: GameTimerProp
   return (
     <div
       aria-label={`Clock for ${playerName}: ${formattedTime}`}
-      className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xl border transition-all duration-200 font-mono text-sm sm:text-base font-extrabold select-none shrink-0 ${
+      className={`flex items-center gap-1 sm:gap-2 px-2 py-1 sm:px-3.5 sm:py-1.5 rounded-lg sm:rounded-xl border transition-all duration-200 font-mono text-sm sm:text-base font-extrabold select-none shrink-0 ${
         isActive
           ? isCriticalTime
             ? 'bg-rose-600 border-rose-500 text-white shadow-sm animate-pulse'

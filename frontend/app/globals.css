@@ -109,3 +109,56 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
+
+/* Deterministic Chessboard, Zero-Scroll Room Shell & Studio Panel Sizing */
+@media (min-height: 540px) {
+  .chess-room-shell {
+    height: 100dvh;
+    overflow: hidden;
+  }
+}
+
+.chess-arena-board {
+  width: min(100%, max(260px, calc(100dvh - 252px)));
+}
+
+@media (min-width: 640px) {
+  .chess-arena-board {
+    width: min(100%, calc(100dvh - 296px), 700px);
+  }
+}
+
+@media (min-width: 900px) {
+  :root {
+    --studio-board-size: min(calc(100vw - 380px), calc(100dvh - 78px), 760px);
+  }
+  .chess-arena-board {
+    width: var(--studio-board-size);
+    height: var(--studio-board-size);
+  }
+  .chess-studio-sidebar {
+    height: var(--studio-board-size);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --studio-board-size: min(calc(100vw - 445px), calc(100dvh - 78px), 760px);
+  }
+}
+
+.chess-hud-match-width {
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .chess-hud-match-width {
+    max-width: min(100%, calc(100dvh - 296px), 700px);
+  }
+}
+
+@media (min-width: 900px) {
+  .chess-hud-match-width {
+    max-width: 100%;
+  }
+}

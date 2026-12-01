@@ -61,8 +61,7 @@ export const ChessBoardContainer = ({
 
   return (
     <div
-      className="relative rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] w-full max-w-[min(100%,480px)] lg:max-w-[min(100%,calc(100dvh-96px),660px)] aspect-square mx-auto p-1 sm:p-1.5 transition-colors duration-200"
-      style={{ boxShadow: 'var(--card-shadow)' }}
+      className="chess-arena-board relative rounded-none sm:rounded-2xl overflow-hidden border-y sm:border border-[var(--border)] bg-[var(--surface)] shadow-md aspect-square mx-auto p-0.5 sm:p-1.5 transition-colors duration-200 touch-none select-none"
     >
       <Chessboard
         options={{
@@ -85,7 +84,7 @@ export const ChessBoardContainer = ({
           },
           squareStyles: customSquareStyles,
           boardStyle: {
-            borderRadius: '12px',
+            borderRadius: '6px',
             overflow: 'hidden',
           },
           darkSquareStyle: { backgroundColor: darkSquareColor },
