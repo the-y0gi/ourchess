@@ -10,6 +10,7 @@ interface PlayerCardProps {
   username: string;
   eloRating?: number;
   isTurn: boolean;
+  isTimerPaused?: boolean;
   color: 'w' | 'b';
   timeInSeconds: number;
   isMuted?: boolean;
@@ -26,6 +27,7 @@ export const PlayerCard = ({
   username,
   eloRating = 1200,
   isTurn,
+  isTimerPaused = false,
   color,
   timeInSeconds,
   isMuted = true,
@@ -121,7 +123,12 @@ export const PlayerCard = ({
           <span>{copiedLink ? 'Copied!' : 'Invite'}</span>
         </button>
       ) : (
-        <GameTimer timeInSeconds={timeInSeconds} isActive={isTurn} playerName={username} />
+        <GameTimer
+          timeInSeconds={timeInSeconds}
+          isActive={isTurn}
+          isPaused={isTimerPaused}
+          playerName={username}
+        />
       )}
     </div>
   );

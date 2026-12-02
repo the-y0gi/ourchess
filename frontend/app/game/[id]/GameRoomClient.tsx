@@ -3,11 +3,12 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { Share2, Users, ArrowLeft, Trophy, Check } from 'lucide-react';
+import { ArrowLeft, Trophy } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
 import { useChessGame } from '@/hooks/useChessGame';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
+import { useCapture3DPreference } from '@/hooks/useCapture3DPreference';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { getClientPlayerIdentity } from '@/lib/utils/playerIdentity';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
@@ -19,7 +20,7 @@ import { MoveHistoryPanel } from '@/components/board/MoveHistoryPanel';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
 import type { CaptureEvent } from '@/components/3d/CaptureShowdown';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { Capture3DToggle } from '@/components/ui/Capture3DToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessMark } from '@/components/ui/OurChessLogo';
 
@@ -37,12 +38,13 @@ interface RoomTimers {
   whiteTime: number;
   blackTime: number;
   activePlayer: 'w' | 'b';
+  isPaused?: boolean;
+  moveCount?: number;
 }
 
 interface RoomPayload {
   white: RoomPlayer | null;
   black: RoomPlayer | null;
-  spectatorCount?: number;
   status: string;
   fen: string;
   moves?: Array<{ san: string }>;
@@ -65,12 +67,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   const { socket } = useSocket();
   const sounds = useSoundEffects();
+  const { is3DCaptureEnabled } = useCapture3DPreference();
 
   // Room & Player State
   const [role, setRole] = useState<'w' | 'b' | 'spectator'>('w');
   const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
   const [blackPlayer, setBlackPlayer] = useState<RoomPlayer | null>(null);
-  const [spectatorCount, setSpectatorCount] = useState(0);
   const [gameStatus, setGameStatus] = useState<string>('WAITING');
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -78,6 +80,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [whiteTime, setWhiteTime] = useState(600);
   const [blackTime, setBlackTime] = useState(600);
   const [activePlayerColor, setActivePlayerColor] = useState<'w' | 'b'>('w');
+  const [isTimerPaused, setIsTimerPaused] = useState(false);
 
   // Captured Pieces
   const [capturedPieces, setCapturedPieces] = useState<{
@@ -109,9 +112,27 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const roleRef = useRef<'w' | 'b' | 'spectator'>(role);
   const gameStatusRef = useRef<string>(gameStatus);
   const soundsRef = useRef(sounds);
+  const capture3DEnabledRef = useRef(is3DCaptureEnabled);
+  const activePlayerColorRef = useRef<'w' | 'b'>(activePlayerColor);
+  const captureMoveCountRef = useRef<number | null>(null);
+  const resumeEmittedMoveRef = useRef<number | null>(null);
   const reactionSeqRef = useRef(0);
   const whitePlayerRef = useRef<RoomPlayer | null>(whitePlayer);
   const lastConfirmedFenRef = useRef<string>('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+
+  const emitTimerResumeIfActive = useCallback(() => {
+    if (!socket) return;
+    if (roleRef.current === 'spectator' || roleRef.current !== activePlayerColorRef.current) return;
+
+    const moveCount = captureMoveCountRef.current;
+    if (moveCount !== null && resumeEmittedMoveRef.current === moveCount) return;
+    if (moveCount !== null) resumeEmittedMoveRef.current = moveCount;
+
+    setIsTimerPaused(false);
+    socket.emit(SOCKET_EVENTS.TIMER_RESUME, { roomId, moveCount });
+  }, [socket, roomId]);
+
+  const emitTimerResumeRef = useRef(emitTimerResumeIfActive);
 
   useEffect(() => {
     whitePlayerRef.current = whitePlayer;
@@ -128,6 +149,18 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     soundsRef.current = sounds;
   }, [sounds]);
+
+  useEffect(() => {
+    capture3DEnabledRef.current = is3DCaptureEnabled;
+  }, [is3DCaptureEnabled]);
+
+  useEffect(() => {
+    activePlayerColorRef.current = activePlayerColor;
+  }, [activePlayerColor]);
+
+  useEffect(() => {
+    emitTimerResumeRef.current = emitTimerResumeIfActive;
+  }, [emitTimerResumeIfActive]);
 
   // Local Chess Game State Hook
   const handleMoveAttempt = useCallback(
@@ -202,18 +235,25 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       roleRef.current = assignedRole;
       gameStatusRef.current = room.status;
       lastConfirmedFenRef.current = room.fen;
+      activePlayerColorRef.current = room.timers?.activePlayer || 'w';
+      captureMoveCountRef.current = room.timers?.moveCount ?? room.moves?.length ?? null;
+      resumeEmittedMoveRef.current = null;
 
       setRole(assignedRole);
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
-      setSpectatorCount(room.spectatorCount || 0);
       setGameStatus(room.status);
       setWhiteTime(room.timers?.whiteTime ?? 600);
       setBlackTime(room.timers?.blackTime ?? 600);
-      setActivePlayerColor(room.timers?.activePlayer || 'w');
+      setActivePlayerColor(activePlayerColorRef.current);
+      setIsTimerPaused(Boolean(room.timers?.isPaused));
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
       setMoveHistory((room.moves || []).map((m) => m.san));
       syncFen(room.fen);
+
+      if (room.timers?.isPaused && !capture3DEnabledRef.current) {
+        emitTimerResumeRef.current();
+      }
     };
 
     const handleUserJoined = ({
@@ -227,7 +267,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     }) => {
       if (joinedRole === 'w') setWhitePlayer(room.white || user);
       if (joinedRole === 'b') setBlackPlayer(room.black || user);
-      if (typeof room.spectatorCount === 'number') setSpectatorCount(room.spectatorCount);
       gameStatusRef.current = room.status;
       setGameStatus(room.status);
     };
@@ -235,10 +274,23 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     const handleGameStart = ({ room }: { room: RoomPayload }) => {
       gameStatusRef.current = 'IN_PROGRESS';
       lastConfirmedFenRef.current = room.fen;
+      activePlayerColorRef.current = room.timers?.activePlayer || 'w';
+      captureMoveCountRef.current = null;
+      resumeEmittedMoveRef.current = null;
+
       setGameStatus('IN_PROGRESS');
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
+      if (room.timers) {
+        setWhiteTime(room.timers.whiteTime);
+        setBlackTime(room.timers.blackTime);
+      }
+      setActivePlayerColor(activePlayerColorRef.current);
+      setIsTimerPaused(false);
+      setActiveCapture(null);
+      setCapturedPieces(room.capturedPieces || { w: [], b: [] });
       setMoveHistory((room.moves || []).map((m) => m.san));
+      setGameOverResult(null);
       setRoomError(null);
       syncFen(room.fen);
       soundsRef.current.playMove();
@@ -265,40 +317,58 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         setMoveHistory((prev) => [...prev, move.san!]);
       }
       if (timers) {
+        activePlayerColorRef.current = timers.activePlayer;
+        captureMoveCountRef.current = timers.moveCount ?? null;
+        resumeEmittedMoveRef.current = null;
+
         setWhiteTime(timers.whiteTime);
         setBlackTime(timers.blackTime);
         setActivePlayerColor(timers.activePlayer);
+        setIsTimerPaused(Boolean(timers.isPaused));
       }
       if (newCaptured) {
         setCapturedPieces(newCaptured);
       }
 
       if (captureInfo) {
-        soundsRef.current.playShatter();
-      } else if (checkNow) {
-        soundsRef.current.playCheck();
+        if (capture3DEnabledRef.current) {
+          soundsRef.current.playShatter();
+          setActiveCapture({
+            ...captureInfo,
+            attackerPiece: captureInfo.attackerPiece || move?.piece || 'q',
+            san: captureInfo.san || move?.san,
+            fenAfter: newFen,
+          });
+        } else {
+          soundsRef.current.playCapture();
+          setActiveCapture(null);
+          if (timers?.isPaused) {
+            emitTimerResumeRef.current();
+          }
+        }
       } else {
-        soundsRef.current.playMove();
-      }
-
-      if (captureInfo) {
-        setActiveCapture({
-          ...captureInfo,
-          attackerPiece: captureInfo.attackerPiece || move?.piece || 'q',
-          san: captureInfo.san || move?.san,
-          fenAfter: newFen,
-        });
-      } else {
+        if (checkNow) {
+          soundsRef.current.playCheck();
+        } else {
+          soundsRef.current.playMove();
+        }
         setActiveCapture(null);
       }
     };
 
-    const handleTimerTick = ({ whiteTime: wt, blackTime: bt, activePlayer }: RoomTimers) => {
+    const handleTimerTick = ({
+      whiteTime: wt,
+      blackTime: bt,
+      activePlayer,
+      isPaused = false,
+    }: RoomTimers) => {
+      activePlayerColorRef.current = activePlayer;
       setWhiteTime(wt);
       setBlackTime(bt);
       setActivePlayerColor(activePlayer);
+      setIsTimerPaused(Boolean(isPaused));
 
-      if (roleRef.current === activePlayer && (activePlayer === 'w' ? wt : bt) <= 10) {
+      if (!isPaused && roleRef.current === activePlayer && (activePlayer === 'w' ? wt : bt) <= 10) {
         soundsRef.current.playTick();
       }
     };
@@ -306,6 +376,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     const handleGameOver = (result: GameOverResult) => {
       gameStatusRef.current = result.status;
       setActiveCapture(null);
+      setIsTimerPaused(false);
       setGameStatus(result.status);
       setGameOverResult(result);
       soundsRef.current.playCheckmate();
@@ -321,10 +392,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
     const handleDrawOffer = () => {
       setIncomingDrawOffer(true);
-    };
-
-    const handleSpectatorCount = ({ count }: { count: number }) => {
-      setSpectatorCount(count);
     };
 
     const handleChatEmote = ({
@@ -383,7 +450,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket.on(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
     socket.on(SOCKET_EVENTS.GAME_OVER, handleGameOver);
     socket.on(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
-    socket.on(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
     socket.on(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
     socket.on(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
 
@@ -398,7 +464,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
       socket.off(SOCKET_EVENTS.GAME_OVER, handleGameOver);
       socket.off(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
-      socket.off(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
       socket.off(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
       socket.off(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
     };
@@ -452,7 +517,19 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   const handleCaptureComplete = useCallback(() => {
     setActiveCapture(null);
-  }, []);
+    emitTimerResumeIfActive();
+  }, [emitTimerResumeIfActive]);
+
+  const handleToggle3DCapture = useCallback(
+    (nextEnabled: boolean) => {
+      capture3DEnabledRef.current = nextEnabled;
+      if (!nextEnabled && activeCapture) {
+        setActiveCapture(null);
+        emitTimerResumeIfActive();
+      }
+    },
+    [activeCapture, emitTimerResumeIfActive]
+  );
 
   const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
   const dockInnerWidth = 'chess-hud-match-width mx-auto';
@@ -490,33 +567,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            <div
-              title={`${spectatorCount} Spectators`}
-              className="flex items-center gap-1 text-[11px] sm:text-xs text-[var(--text-muted)] bg-[var(--surface-hover)] px-2 sm:px-2.5 py-1.5 rounded-lg sm:rounded-xl border border-[var(--border)] font-semibold"
-            >
-              <Users className="w-3.5 h-3.5 text-[var(--lime-text)]" />
-              <span className="tabular-nums">{spectatorCount}</span>
-              <span className="hidden md:inline">Spectators</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="flex items-center gap-1.5 text-xs font-bold px-2 sm:px-3 py-1.5 rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00] hover:text-zinc-950 text-[var(--text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all shadow-sm cursor-pointer"
-              title="Copy room invite link"
-              aria-label="Copy room invite link"
-            >
-              {copiedLink ? (
-                <Check className="w-3.5 h-3.5 text-[var(--lime-text)]" />
-              ) : (
-                <Share2 className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">{copiedLink ? 'Copied!' : 'Share Link'}</span>
-            </button>
-
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Capture3DToggle onToggle={handleToggle3DCapture} />
             <SoundToggle />
-            <ThemeToggle />
           </div>
         </div>
       </header>
@@ -536,6 +589,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             onPieceDrop={onPieceDrop}
             onSquareClick={onSquareClick}
             activeCapture={activeCapture}
+            enable3DCapture={is3DCaptureEnabled}
             onCaptureComplete={handleCaptureComplete}
           />
         </div>
@@ -563,6 +617,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             <PlayerCard
               username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
               isTurn={activePlayerColor === topColor}
+              isTimerPaused={isTimerPaused && activePlayerColor === topColor}
               color={topColor}
               timeInSeconds={topTime}
               isWaiting={gameStatus === 'WAITING' && !topPlayer}
@@ -644,6 +699,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             <PlayerCard
               username={bottomPlayer?.username || 'You'}
               isTurn={activePlayerColor === bottomColor}
+              isTimerPaused={isTimerPaused && activePlayerColor === bottomColor}
               color={bottomColor}
               timeInSeconds={bottomTime}
               isMuted={isMuted}

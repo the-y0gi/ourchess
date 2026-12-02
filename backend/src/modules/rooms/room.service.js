@@ -40,6 +40,9 @@ export const RoomService = {
         activePlayer: 'w',
         lastMoveTime: null,
         timerInterval: null,
+        pausedUntil: null,
+        pauseTimeout: null,
+        pauseMoveCount: null,
       },
       cleanupTimeout: null,
       drawOfferFrom: null,
@@ -196,6 +199,7 @@ export const RoomService = {
           latest.spectators.length === 0;
         if (stillEmpty) {
           if (latest.timers.timerInterval) clearInterval(latest.timers.timerInterval);
+          if (latest.timers.pauseTimeout) clearTimeout(latest.timers.pauseTimeout);
           rooms.delete(roomId);
         }
       }, ROOM_EMPTY_GRACE_MS);
@@ -209,6 +213,9 @@ export const RoomService = {
     if (room?.cleanupTimeout) clearTimeout(room.cleanupTimeout);
     if (room?.timers.timerInterval) {
       clearInterval(room.timers.timerInterval);
+    }
+    if (room?.timers.pauseTimeout) {
+      clearTimeout(room.timers.pauseTimeout);
     }
     rooms.delete(roomId);
   },

@@ -107,6 +107,8 @@ export const formatRoomData = (room) => {
       whiteTime: room.timers.whiteTime,
       blackTime: room.timers.blackTime,
       activePlayer: room.timers.activePlayer,
+      isPaused: TimerService.isPaused(room),
+      moveCount: room.moves.length,
     },
     capturedPieces: room.capturedPieces,
     moves: room.moves,

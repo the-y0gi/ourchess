@@ -18,6 +18,7 @@ interface ChessBoardContainerProps {
   onPieceDrop: (sourceSquare: Square, targetSquare: Square, piece: string) => boolean;
   onSquareClick: (square: Square) => void;
   activeCapture?: CaptureEvent | null;
+  enable3DCapture?: boolean;
   onCaptureComplete?: () => void;
 }
 
@@ -32,10 +33,12 @@ export const ChessBoardContainer = ({
   onPieceDrop,
   onSquareClick,
   activeCapture = null,
+  enable3DCapture = true,
   onCaptureComplete,
 }: ChessBoardContainerProps) => {
   const { theme } = useTheme();
   const boardOrientation = playerColor === 'b' ? 'black' : 'white';
+  const visibleCapture = enable3DCapture ? activeCapture : null;
 
   // Acid-Lime Square & Legal Move Highlights
   const customSquareStyles = useMemo(() => {
@@ -76,17 +79,17 @@ export const ChessBoardContainer = ({
           pieces: customSpiralPieces,
           dragActivationDistance: 6,
           canDragPiece: ({ piece }) =>
-            !activeCapture &&
+            !visibleCapture &&
             isGameActive &&
             playerColor !== 'spectator' &&
             turn === playerColor &&
             piece.pieceType.startsWith(playerColor),
           onPieceDrop: ({ piece, sourceSquare, targetSquare }) => {
-            if (!targetSquare || activeCapture) return false;
+            if (!targetSquare || visibleCapture) return false;
             return onPieceDrop(sourceSquare as Square, targetSquare as Square, piece.pieceType);
           },
           onSquareClick: ({ square }) => {
-            if (activeCapture) return;
+            if (visibleCapture) return;
             onSquareClick(square as Square);
           },
           squareStyles: customSquareStyles,
@@ -97,12 +100,12 @@ export const ChessBoardContainer = ({
           darkSquareStyle: { backgroundColor: darkSquareColor },
           lightSquareStyle: { backgroundColor: lightSquareColor },
           animationDurationInMs: 200,
-          allowDragging: !activeCapture && playerColor !== 'spectator' && isGameActive,
+          allowDragging: !visibleCapture && playerColor !== 'spectator' && isGameActive,
         }}
       />
 
       {/* Check Pill */}
-      {isCheck && !activeCapture && (
+      {isCheck && !visibleCapture && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1 bg-rose-600/95 text-white text-[11px] font-black uppercase tracking-widest rounded-full shadow-lg border border-rose-400 animate-pulse pointer-events-none">
           Check!
         </div>
@@ -111,7 +114,7 @@ export const ChessBoardContainer = ({
       {/* Pre-warmed Seamless In-Board 3D Slow-Motion Shatter Arena */}
       {onCaptureComplete && (
         <CaptureShowdown
-          capture={activeCapture}
+          capture={visibleCapture}
           playerPerspective={playerColor === 'b' ? 'b' : 'w'}
           onComplete={onCaptureComplete}
         />

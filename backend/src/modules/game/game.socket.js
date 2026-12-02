@@ -1,5 +1,6 @@
 import { GameService } from './game.service.js';
-import { TimerService } from '../timer/timer.service.js';
+import { RoomService } from '../rooms/room.service.js';
+import { CAPTURE_ANIMATION_PAUSE_MS, TimerService } from '../timer/timer.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { formatRoomData } from '../rooms/room.socket.js';
 
@@ -13,9 +14,10 @@ export const registerGameHandlers = (io, socket) => {
     }
 
     const { room, move, captureInfo, gameOverInfo, fen, turn, isCheck } = result;
+    const pauseMs = captureInfo && !gameOverInfo ? CAPTURE_ANIMATION_PAUSE_MS : 0;
 
-    // Switch timer turn on valid move
-    TimerService.switchTurn(io, room);
+    // Switch timer turn on valid move (pausing briefly during live 3D capture animation)
+    TimerService.switchTurn(io, room, pauseMs);
 
     // Broadcast valid move to everyone in room (both players + spectators)
     io.to(roomId).emit(SOCKET_EVENTS.GAME_MOVE_MADE, {
@@ -29,6 +31,8 @@ export const registerGameHandlers = (io, socket) => {
         whiteTime: room.timers.whiteTime,
         blackTime: room.timers.blackTime,
         activePlayer: room.timers.activePlayer,
+        isPaused: TimerService.isPaused(room),
+        moveCount: room.moves.length,
       },
     });
 
@@ -37,6 +41,13 @@ export const registerGameHandlers = (io, socket) => {
       TimerService.stopTimer(room);
       io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, gameOverInfo);
     }
+  });
+
+  // Active turn player can resume the capture pause early (e.g., 3D toggle OFF or Skip clicked)
+  socket.on(SOCKET_EVENTS.TIMER_RESUME, ({ roomId, moveCount }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room) return;
+    TimerService.resumeFromAnimation(io, room, socket.id, moveCount);
   });
 
   // Resign
