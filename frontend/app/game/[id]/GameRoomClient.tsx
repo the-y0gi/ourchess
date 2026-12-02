@@ -618,6 +618,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
               isTurn={activePlayerColor === topColor}
               isTimerPaused={isTimerPaused && activePlayerColor === topColor}
+              isInCheck={isCheck && turn === topColor && gameStatus === 'IN_PROGRESS'}
               color={topColor}
               timeInSeconds={topTime}
               isWaiting={gameStatus === 'WAITING' && !topPlayer}
@@ -700,6 +701,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               username={bottomPlayer?.username || 'You'}
               isTurn={activePlayerColor === bottomColor}
               isTimerPaused={isTimerPaused && activePlayerColor === bottomColor}
+              isInCheck={isCheck && turn === bottomColor && gameStatus === 'IN_PROGRESS'}
               color={bottomColor}
               timeInSeconds={bottomTime}
               isMuted={isMuted}

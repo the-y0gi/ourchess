@@ -74,28 +74,60 @@ export const CapturedPiecesTray = ({
     return null;
   }
 
+  const capturedPieceColor: 'w' | 'b' =
+    sortedCaptured[0]?.color === 'b'
+      ? 'b'
+      : sortedCaptured[0]?.color === 'w'
+      ? 'w'
+      : color === 'w'
+      ? 'b'
+      : 'w';
+
+  // Match PlayerCard avatar contrast: White captured pieces on dark slate, Black pieces on light pearl
+  const traySurfaceClass =
+    capturedPieceColor === 'w'
+      ? 'bg-[#23262f] border-zinc-700/80'
+      : 'bg-[#e4e8f0] border-zinc-300/90';
+
   return (
     <div
       aria-label={`Captured pieces for ${color === 'w' ? 'White' : 'Black'}`}
       className={
         inline
-          ? 'flex items-center gap-0 select-none overflow-hidden min-w-0'
-          : 'flex items-center gap-0.5 px-1 py-0.5 select-none flex-wrap'
+          ? 'flex items-center gap-1 select-none min-w-0 max-w-full'
+          : 'flex items-center gap-1.5 px-1 py-0.5 select-none flex-wrap'
       }
     >
-      {sortedCaptured.map((p, idx) => (
-        <span
-          key={`${p.type}-${p.color}-${idx}`}
-          className="inline-flex items-center justify-center shrink-0 transition-transform hover:scale-125"
+      {sortedCaptured.length > 0 && (
+        <div
+          className={`inline-flex items-center rounded-md border shadow-xs min-w-0 overflow-hidden ${traySurfaceClass} ${
+            inline ? 'px-1 py-[1px]' : 'px-1.5 py-0.5'
+          }`}
         >
-          {renderMiniPiece(p.type, (p.color === 'b' ? 'b' : 'w') as 'w' | 'b', inline ? 14 : 17)}
-        </span>
-      ))}
+          {sortedCaptured.map((p, idx) => {
+            const isSameTypeAsPrev = idx > 0 && sortedCaptured[idx - 1].type === p.type;
+            return (
+              <span
+                key={`${p.type}-${p.color}-${idx}`}
+                className={`inline-flex items-center justify-center shrink-0 transition-transform hover:scale-110 ${
+                  isSameTypeAsPrev ? '-ml-1.5' : idx > 0 ? 'ml-0.5' : ''
+                }`}
+              >
+                {renderMiniPiece(
+                  p.type,
+                  (p.color === 'b' ? 'b' : 'w') as 'w' | 'b',
+                  inline ? 15 : 19
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {advantage && (
         <span
           className={`font-extrabold rounded bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 tabular-nums shrink-0 ${
-            inline ? 'text-[9px] px-1 py-0 ml-1 leading-tight' : 'text-[10px] px-1.5 py-0.5 ml-1'
+            inline ? 'text-[9px] px-1 py-0 leading-tight' : 'text-[10px] px-1.5 py-0.5'
           }`}
         >
           {advantage}

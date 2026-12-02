@@ -11,6 +11,7 @@ interface PlayerCardProps {
   eloRating?: number;
   isTurn: boolean;
   isTimerPaused?: boolean;
+  isInCheck?: boolean;
   color: 'w' | 'b';
   timeInSeconds: number;
   isMuted?: boolean;
@@ -28,6 +29,7 @@ export const PlayerCard = ({
   eloRating = 1200,
   isTurn,
   isTimerPaused = false,
+  isInCheck = false,
   color,
   timeInSeconds,
   isMuted = true,
@@ -79,7 +81,7 @@ export const PlayerCard = ({
             <ReactionBubble reaction={reaction} />
           </div>
 
-          <div className="flex items-center gap-2 mt-0.5 min-w-0">
+          <div className="flex items-center gap-2 mt-0.5 min-h-5 min-w-0">
             {isWaiting ? (
               <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--lime-text)] truncate shrink-0">
                 Share link to start
@@ -110,7 +112,7 @@ export const PlayerCard = ({
         </div>
       </div>
 
-      {/* Invite Share Button when waiting, otherwise Match Clock */}
+      {/* Invite Share Button when waiting, otherwise Check Indicator + Match Clock */}
       {isWaiting && onShareLink ? (
         <button
           type="button"
@@ -121,12 +123,19 @@ export const PlayerCard = ({
           <span>{copiedLink ? 'Copied!' : 'Invite'}</span>
         </button>
       ) : (
-        <GameTimer
-          timeInSeconds={timeInSeconds}
-          isActive={isTurn}
-          isPaused={isTimerPaused}
-          playerName={username}
-        />
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isInCheck && (
+            <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider shadow-xs">
+              Check
+            </span>
+          )}
+          <GameTimer
+            timeInSeconds={timeInSeconds}
+            isActive={isTurn}
+            isPaused={isTimerPaused}
+            playerName={username}
+          />
+        </div>
       )}
     </div>
   );

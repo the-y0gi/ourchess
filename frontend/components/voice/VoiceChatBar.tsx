@@ -41,7 +41,6 @@ export const VoiceChatBar = ({
           }`}
         />
         <span className="text-xs font-bold tracking-tight text-[var(--text)] truncate">
-          <span className="hidden min-[900px]:inline">WebRTC </span>
           {isPeerConnected ? 'Voice: Live' : 'Voice: Standby'}
         </span>
         {remoteAudioActive && (
