@@ -26,6 +26,8 @@
   --card-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.13);
   --lime-btn-border: rgba(9, 9, 11, 0.22);
   --showcase-frame: #18181b;
+  --loader-sq-light: #e3e7f0;
+  --loader-sq-dark: #7c879b;
 }
 
 .dark {
@@ -54,6 +56,8 @@
   --card-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
   --lime-btn-border: #d4ff00;
   --showcase-frame: #27272a;
+  --loader-sq-light: #838da3;
+  --loader-sq-dark: #3a4152;
 }
 
 @theme inline {
@@ -108,4 +112,167 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+
+/* Deterministic Chessboard, Zero-Scroll Room Shell & Studio Panel Sizing */
+@media (min-height: 540px) {
+  .chess-room-shell {
+    height: 100dvh;
+    overflow: hidden;
+  }
+}
+
+.chess-arena-board {
+  width: min(100%, max(260px, calc(100dvh - 252px)));
+}
+
+@media (min-width: 640px) {
+  .chess-arena-board {
+    width: min(100%, calc(100dvh - 296px), 700px);
+  }
+}
+
+@media (min-width: 900px) {
+  :root {
+    --studio-board-size: min(calc(100vw - 380px), calc(100dvh - 78px), 760px);
+  }
+  .chess-arena-board {
+    width: var(--studio-board-size);
+    height: var(--studio-board-size);
+  }
+  .chess-studio-sidebar {
+    height: var(--studio-board-size);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --studio-board-size: min(calc(100vw - 445px), calc(100dvh - 78px), 760px);
+  }
+}
+
+.chess-hud-match-width {
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .chess-hud-match-width {
+    max-width: min(100%, calc(100dvh - 296px), 700px);
+  }
+}
+
+@media (min-width: 900px) {
+  .chess-hud-match-width {
+    max-width: 100%;
+  }
+}
+
+/* Match Room Loader — Closed 8-Move Knight's Tour on 3x3 Studio Board */
+@keyframes knight-tour-hop {
+  0%, 3% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  6.5% {
+    transform: translate3d(100%, 50%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  10%, 15.5% {
+    transform: translate3d(200%, 100%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  19% {
+    transform: translate3d(100%, 150%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  22.5%, 28% {
+    transform: translate3d(0%, 200%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  31.5% {
+    transform: translate3d(50%, 100%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  35%, 40.5% {
+    transform: translate3d(100%, 0%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  44% {
+    transform: translate3d(150%, 100%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  47.5%, 53% {
+    transform: translate3d(200%, 200%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  56.5% {
+    transform: translate3d(100%, 150%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  60%, 65.5% {
+    transform: translate3d(0%, 100%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  69% {
+    transform: translate3d(100%, 50%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  72.5%, 78% {
+    transform: translate3d(200%, 0%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  81.5% {
+    transform: translate3d(150%, 100%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  85%, 90.5% {
+    transform: translate3d(100%, 200%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+  94% {
+    transform: translate3d(50%, 100%, 0) scale(1.18) translateY(-4px);
+    filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.38));
+  }
+  97.5%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+  }
+}
+
+@keyframes knight-square-glow {
+  0%, 9.9% {
+    transform: translate3d(0%, 0%, 0);
+  }
+  10%, 22.4% {
+    transform: translate3d(200%, 100%, 0);
+  }
+  22.5%, 34.9% {
+    transform: translate3d(0%, 200%, 0);
+  }
+  35%, 47.4% {
+    transform: translate3d(100%, 0%, 0);
+  }
+  47.5%, 59.9% {
+    transform: translate3d(200%, 200%, 0);
+  }
+  60%, 72.4% {
+    transform: translate3d(0%, 100%, 0);
+  }
+  72.5%, 84.9% {
+    transform: translate3d(200%, 0%, 0);
+  }
+  85%, 97.4% {
+    transform: translate3d(100%, 200%, 0);
+  }
+  97.5%, 100% {
+    transform: translate3d(0%, 0%, 0);
+  }
+}
+
+.animate-knight-tour {
+  animation: knight-tour-hop 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-knight-square {
+  animation: knight-square-glow 3.6s steps(1, end) infinite;
 }

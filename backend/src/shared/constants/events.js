@@ -23,6 +23,7 @@ export const SOCKET_EVENTS = {
 
   // Clocks / Timers
   TIMER_TICK: 'timer:tick',
+  TIMER_RESUME: 'timer:resume',
   TIMER_TIMEOUT: 'timer:timeout',
 
   // WebRTC Voice Communication

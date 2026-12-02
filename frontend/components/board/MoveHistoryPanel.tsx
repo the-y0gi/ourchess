@@ -1,0 +1,140 @@
+'use client';
+
+import { useEffect, useMemo, useRef } from 'react';
+import { Swords } from 'lucide-react';
+
+interface MoveHistoryPanelProps {
+  moves: string[];
+  gameStatus: string;
+  activePlayerColor: 'w' | 'b';
+  userRole: 'w' | 'b' | 'spectator';
+}
+
+interface PairedMoveRow {
+  moveNumber: number;
+  white?: string;
+  black?: string;
+  whiteIdx: number;
+  blackIdx?: number;
+}
+
+export const MoveHistoryPanel = ({
+  moves,
+  gameStatus,
+  activePlayerColor,
+  userRole,
+}: MoveHistoryPanelProps) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const pairedMoves = useMemo<PairedMoveRow[]>(() => {
+    const rows: PairedMoveRow[] = [];
+    for (let i = 0; i < moves.length; i += 2) {
+      rows.push({
+        moveNumber: i / 2 + 1,
+        white: moves[i],
+        black: moves[i + 1],
+        whiteIdx: i,
+        blackIdx: moves[i + 1] !== undefined ? i + 1 : undefined,
+      });
+    }
+    return rows;
+  }, [moves]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [moves.length]);
+
+  const statusText =
+    gameStatus === 'WAITING'
+      ? 'Waiting for opponent'
+      : gameStatus !== 'IN_PROGRESS'
+      ? gameStatus
+      : userRole === 'spectator'
+      ? `${activePlayerColor === 'w' ? 'White' : 'Black'} to move`
+      : activePlayerColor === userRole
+      ? 'Your Turn'
+      : "Opponent's Turn";
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0">
+      {/* Studio Panel Subheader: Move Log + Turn Status */}
+      <div className="px-3.5 py-2 border-b border-[var(--border)] bg-[var(--bg)]/45 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+          <Swords className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+          <span>Moves</span>
+          {moves.length > 0 && (
+            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-hover)] text-[var(--text)]">
+              {moves.length}
+            </span>
+          )}
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text)]">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              gameStatus === 'IN_PROGRESS'
+                ? 'bg-[var(--dot-live)] animate-pulse'
+                : 'bg-[var(--text-muted)] opacity-50'
+            }`}
+          />
+          {statusText}
+        </span>
+      </div>
+
+      {/* Scrollable Algebraic Move Notation Sheet */}
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2">
+        {pairedMoves.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center px-4 py-6">
+            <p className="text-xs font-bold text-[var(--text)]">
+              {gameStatus === 'WAITING'
+                ? 'Invite an opponent to start'
+                : 'Ready on the opening board'}
+            </p>
+            <p className="text-[11px] text-[var(--text-muted)] mt-1">
+              {gameStatus === 'WAITING'
+                ? 'Share the room invite link above — clocks begin once both players join.'
+                : 'White moves first. Captures trigger live 3D slow-motion shatter!' }
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-0.5 font-mono text-xs">
+            {pairedMoves.map((row) => {
+              const isLatestWhite = row.whiteIdx === moves.length - 1;
+              const isLatestBlack = row.blackIdx === moves.length - 1;
+              return (
+                <div
+                  key={row.moveNumber}
+                  className="grid grid-cols-[36px_1fr_1fr] items-center rounded-lg px-2 py-1 odd:bg-[var(--bg)]/40"
+                >
+                  <span className="text-[var(--text-muted)] font-semibold select-none">
+                    {row.moveNumber}.
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold w-fit ${
+                      isLatestWhite
+                        ? 'bg-[var(--lime-dim)] text-[var(--lime-text)]'
+                        : 'text-[var(--text)]'
+                    }`}
+                  >
+                    {row.white}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold w-fit ${
+                      isLatestBlack
+                        ? 'bg-[var(--lime-dim)] text-[var(--lime-text)]'
+                        : 'text-[var(--text)]'
+                    }`}
+                  >
+                    {row.black || ''}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

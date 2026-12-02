@@ -1,49 +1,68 @@
 'use client';
 
-import { Mic, MicOff } from 'lucide-react';
+import { Check, Mic, MicOff, Share2 } from 'lucide-react';
 import { GameTimer } from './GameTimer';
 import { SpiralKing } from './SpiralChessPieces';
+import { CapturedPiecesTray } from './CapturedPiecesTray';
+import { PlayerReactionState, ReactionBubble } from './ReactionBubble';
 
 interface PlayerCardProps {
   username: string;
   eloRating?: number;
   isTurn: boolean;
+  isTimerPaused?: boolean;
+  isInCheck?: boolean;
   color: 'w' | 'b';
   timeInSeconds: number;
+  hasVoice?: boolean;
   isMuted?: boolean;
   isSpeaking?: boolean;
+  isWaiting?: boolean;
+  copiedLink?: boolean;
+  onShareLink?: () => void;
+  captured?: Array<{ type: string; color: string }>;
+  opponentCaptured?: Array<{ type: string; color: string }>;
+  reaction?: PlayerReactionState | null;
 }
 
 export const PlayerCard = ({
   username,
   eloRating = 1200,
   isTurn,
+  isTimerPaused = false,
+  isInCheck = false,
   color,
   timeInSeconds,
+  hasVoice = false,
   isMuted = true,
   isSpeaking = false,
+  isWaiting = false,
+  copiedLink = false,
+  onShareLink,
+  captured = [],
+  opponentCaptured = [],
+  reaction = null,
 }: PlayerCardProps) => {
   return (
     <div
-      className={`flex items-center justify-between gap-2 w-full px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl border transition-all duration-200 ${
+      className={`flex items-center justify-between gap-2 w-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 min-[900px]:px-3.5 min-[900px]:py-3 rounded-xl sm:rounded-2xl min-[900px]:rounded-none border min-[900px]:border-0 shadow-xs min-[900px]:shadow-none transition-colors duration-200 ${
         isTurn
-          ? 'bg-[var(--surface)] border-[var(--lime-btn-border)] ring-1 ring-[#d4ff00]/50'
-          : 'bg-[var(--surface)] border-[var(--border)]'
+          ? 'bg-[var(--surface)] border-[var(--lime-btn-border)] ring-1 ring-[#d4ff00]/50 min-[900px]:ring-0 min-[900px]:bg-[var(--lime-dim)]/45'
+          : 'bg-[var(--surface)] border-[var(--border)] min-[900px]:bg-transparent'
       }`}
-      style={{ boxShadow: 'var(--card-shadow)' }}
     >
       {/* Player Identity with Sculpted Spiral King Avatar */}
-      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <div
-          className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+          className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl border flex items-center justify-center shrink-0 ${
             color === 'w'
               ? 'bg-[#23262f] border-zinc-700'
               : 'bg-[#e4e8f0] border-zinc-300'
           }`}
         >
-          <SpiralKing color={color} svgStyle={{ width: 26, height: 26 }} />
+          <SpiralKing color={color} svgStyle={{ width: 22, height: 22 }} />
           <span
-            className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-md border border-[var(--surface)] flex items-center justify-center text-[9px] font-black leading-none ${
+            className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded sm:rounded-md border border-[var(--surface)] flex items-center justify-center text-[8px] sm:text-[9px] font-black leading-none ${
               color === 'w' ? 'bg-white text-zinc-900' : 'bg-zinc-900 text-white'
             }`}
           >
@@ -51,33 +70,75 @@ export const PlayerCard = ({
           </span>
         </div>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 h-5 sm:h-6 min-w-0">
             <span className="font-bold text-xs sm:text-sm tracking-tight text-[var(--text)] truncate">
               {username}
             </span>
-            <span className="text-[10px] sm:text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-[var(--surface-hover)] text-[var(--text-muted)] border border-[var(--border)] shrink-0">
-              {eloRating}
-            </span>
+            {!isWaiting && (
+              <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-[var(--surface-hover)] text-[var(--text-muted)] border border-[var(--border)] shrink-0">
+                {eloRating}
+              </span>
+            )}
+            <ReactionBubble reaction={reaction} />
           </div>
 
-          <div className="flex items-center gap-1 mt-0.5">
-            {isMuted ? (
-              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[var(--text-muted)]">
-                <MicOff className="w-3 h-3" /> Muted
+          <div className="flex items-center gap-2 mt-0.5 min-h-5 min-w-0">
+            {isWaiting ? (
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--lime-text)] truncate shrink-0">
+                Share link to start
+              </span>
+            ) : !hasVoice || isMuted ? (
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[var(--text-muted)] shrink-0">
+                <MicOff className="w-3 h-3" /> {hasVoice ? 'Muted' : 'Voice Off'}
               </span>
             ) : (
-              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)]">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)] shrink-0">
                 <Mic className={`w-3 h-3 ${isSpeaking ? 'animate-bounce' : ''}`} />
                 {isSpeaking ? 'Speaking...' : 'Voice Live'}
               </span>
+            )}
+
+            {/* Inline captured pieces on mobile/tablet so zero extra vertical height is added */}
+            {!isWaiting && (
+              <div className="min-[900px]:hidden min-w-0 overflow-hidden">
+                <CapturedPiecesTray
+                  captured={captured}
+                  color={color}
+                  opponentCaptured={opponentCaptured}
+                  inline
+                />
+              </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Match Clock */}
-      <GameTimer timeInSeconds={timeInSeconds} isActive={isTurn} playerName={username} />
+      {/* Invite Share Button when waiting, otherwise Check Indicator + Match Clock */}
+      {isWaiting && onShareLink ? (
+        <button
+          type="button"
+          onClick={onShareLink}
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] text-[11px] sm:text-xs font-extrabold transition-transform active:scale-95 shrink-0 cursor-pointer"
+        >
+          {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+          <span>{copiedLink ? 'Copied!' : 'Invite'}</span>
+        </button>
+      ) : (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isInCheck && (
+            <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider shadow-xs">
+              Check
+            </span>
+          )}
+          <GameTimer
+            timeInSeconds={timeInSeconds}
+            isActive={isTurn}
+            isPaused={isTimerPaused}
+            playerName={username}
+          />
+        </div>
+      )}
     </div>
   );
 };

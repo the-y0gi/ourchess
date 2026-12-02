@@ -156,7 +156,7 @@ const PieceBase = ({
   );
 };
 
-// 1. KING — Tallest Sculpted Tower, Open Spiral Window + Royal Crown
+// 1. KING — Broad Imperial Spiral Tower, Rounded Two-Lobe Crown & Bold Sculpted Cross
 export const SpiralKing = ({ color, svgStyle }: PieceProps) => {
   const { palette, isWhite } = usePiecePalette(color);
 
@@ -164,19 +164,19 @@ export const SpiralKing = ({ color, svgStyle }: PieceProps) => {
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
       <PieceDefs palette={palette} isWhite={isWhite} />
 
-      <PieceBase palette={palette} width={22} />
+      <PieceBase palette={palette} width={22.5} />
 
       {/* Inner 3D Thickness Wall hugging ONLY the upper-left inner edge (keeps air gap open!) */}
       <path
-        d="M 55.5 32.5 C 44.5 45.5, 40.5 60.5, 43.5 76 C 45.5 64, 49.5 49, 57 35 Z"
+        d="M 55.5 33 C 44.5 46, 40.5 60.5, 43.5 76 C 45.5 64, 49.5 49, 57 35.5 Z"
         fill={`url(#${palette.gradInnerWallId})`}
       />
 
-      {/* Main Sculpted Spiral Body with TRUE Transparent Open Window */}
+      {/* Broad Regal Spiral Body with TRUE Transparent Open Window */}
       <path
         fillRule="evenodd"
-        d="M 39.5 27.5 L 60.5 27.5 C 56 44, 62 65, 69 81.5 L 31 81.5 C 38 65, 44 44, 39.5 27.5 Z
-           M 56 32.5 C 60 45.5, 55.5 62, 43.5 76.5 C 39.5 62.5, 44 45.5, 56 32.5 Z"
+        d="M 38.5 28.5 L 61.5 28.5 C 57.5 45, 62.5 65, 69.5 81.5 L 30.5 81.5 C 37.5 65, 42.5 45, 38.5 28.5 Z
+           M 56 33 C 60 46, 55.5 62, 43.5 76.5 C 39.5 62.5, 44 46, 56 33 Z"
         fill={`url(#${palette.gradFrontId})`}
         stroke={palette.rimStroke}
         strokeWidth="0.9"
@@ -185,82 +185,90 @@ export const SpiralKing = ({ color, svgStyle }: PieceProps) => {
 
       {/* Crisp Specular Bevel along Spiral Carving */}
       <path
-        d="M 56 32.5 C 60 45.5, 55.5 62, 43.5 76.5"
+        d="M 56 33 C 60 46, 55.5 62, 43.5 76.5"
         fill="none"
         stroke={palette.innerRim}
         strokeWidth="1"
         opacity="0.65"
       />
 
-      {/* Stepped Double Neck Collar */}
+      {/* Heavy Stepped Double Neck Collar */}
       <ellipse
         cx="50"
-        cy="27.2"
-        rx="11.2"
-        ry="2.2"
+        cy="28.2"
+        rx="12"
+        ry="2.3"
         fill={`url(#${palette.gradFrontId})`}
         stroke={palette.rimStroke}
-        strokeWidth="0.8"
+        strokeWidth="0.85"
       />
       <ellipse
         cx="50"
-        cy="24.5"
-        rx="9.5"
+        cy="25.4"
+        rx="10.2"
         ry="1.8"
         fill={`url(#${palette.gradCrownId})`}
         stroke={palette.rimStroke}
-        strokeWidth="0.8"
+        strokeWidth="0.85"
       />
 
-      {/* Flared Royal Crown Cup */}
+      {/* Imperial Domed Two-Lobe Royal Crown */}
       <path
-        d="M 41.5 24 L 38 14 Q 44 17 50 13 Q 56 17 62 14 L 58.5 24 Z"
+        d="M 39.5 25 L 37.2 18.2 C 37.8 14, 43.8 13, 48 16 L 50 14.2 L 52 16 C 56.2 13, 62.2 14, 62.8 18.2 L 60.5 25 Z"
         fill={`url(#${palette.gradCrownId})`}
         stroke={palette.rimStroke}
-        strokeWidth="0.9"
+        strokeWidth="0.95"
         strokeLinejoin="round"
       />
+      <path
+        d="M 39 22.2 Q 50 24 61 22.2"
+        fill="none"
+        stroke={palette.innerRim}
+        strokeWidth="0.85"
+        opacity="0.6"
+      />
 
-      {/* Spire / Cross Finial */}
-      <circle
-        cx="50"
-        cy="10.8"
-        r="2.5"
+      {/* Bold Architectural Royal Cross Finial */}
+      <path
+        d="M 48 3.6 L 52 3.6 L 51.6 7.4 L 55.8 7.1 L 55.8 10.6 L 51.6 10.3 L 52 14.6 L 48 14.6 L 48.4 10.3 L 44.2 10.6 L 44.2 7.1 L 48.4 7.4 Z"
         fill={`url(#${palette.gradCrownId})`}
         stroke={palette.rimStroke}
-        strokeWidth="0.8"
-      />
-      <path
-        d="M 50 5 L 50 9.5 M 47.5 7 L 52.5 7"
-        stroke={palette.innerRim}
-        strokeWidth="1.6"
-        strokeLinecap="round"
+        strokeWidth="0.95"
+        strokeLinejoin="round"
       />
     </svg>
   );
 };
 
-// 2. QUEEN — Slender Architectural Spiral & Delicate Coronet
+// 2. QUEEN — Graceful Hourglass Spiral & Sculpted Curved 5-Point Staunton Coronet
 export const SpiralQueen = ({ color, svgStyle }: PieceProps) => {
   const { palette, isWhite } = usePiecePalette(color);
+
+  const queenPearls = [
+    { cx: 35.4, cy: 17.5, r: 1.75 },
+    { cx: 42.6, cy: 13.9, r: 1.9 },
+    { cx: 50.0, cy: 11.9, r: 2.2 },
+    { cx: 57.4, cy: 13.9, r: 1.9 },
+    { cx: 64.6, cy: 17.5, r: 1.75 },
+  ];
 
   return (
     <svg viewBox="0 0 100 100" style={svgStyle} className="select-none">
       <PieceDefs palette={palette} isWhite={isWhite} />
 
-      <PieceBase palette={palette} width={20.5} />
+      <PieceBase palette={palette} width={20} />
 
       {/* 3D Inner Cut Thickness hugging left edge of cutout */}
       <path
-        d="M 54.5 34.5 C 44.5 47, 41 61, 43.5 76 C 45.5 64, 49 50, 56 37 Z"
+        d="M 54 37.5 C 44.2 48.5, 41.2 61.5, 44 76 C 46 64.5, 49.2 51.5, 55.2 39.8 Z"
         fill={`url(#${palette.gradInnerWallId})`}
       />
 
-      {/* Main Body with Open Spiral Cutout */}
+      {/* Graceful Hourglass Body with Open Spiral Cutout */}
       <path
         fillRule="evenodd"
-        d="M 40.5 29.5 L 59.5 29.5 C 55.5 45, 61 65, 67.5 81.5 L 32.5 81.5 C 39 65, 44.5 45, 40.5 29.5 Z
-           M 55 34.5 C 58.5 47, 54.5 62, 43.5 76 C 40 62.5, 44 47, 55 34.5 Z"
+        d="M 43 32.5 L 57 32.5 C 55.5 46, 61 64.5, 67.5 81.5 L 32.5 81.5 C 39 64.5, 44.5 46, 43 32.5 Z
+           M 54 37.5 C 57.5 49, 54 62.5, 44 76 C 40.8 63, 44 48.5, 54 37.5 Z"
         fill={`url(#${palette.gradFrontId})`}
         stroke={palette.rimStroke}
         strokeWidth="0.9"
@@ -269,42 +277,91 @@ export const SpiralQueen = ({ color, svgStyle }: PieceProps) => {
 
       {/* Cutout Bevel Highlight */}
       <path
-        d="M 55 34.5 C 58.5 47, 54.5 62, 43.5 76"
+        d="M 54 37.5 C 57.5 49, 54 62.5, 44 76"
         fill="none"
         stroke={palette.innerRim}
         strokeWidth="1"
         opacity="0.65"
       />
 
-      {/* Neck Collar */}
+      {/* Recessed Royal Inner Dome Depth behind Tiara Spires */}
+      <path
+        d="M 40.5 26 C 41.5 18.8, 45.6 15.8, 50 15.8 C 54.4 15.8, 58.5 18.8, 59.5 26 Z"
+        fill={`url(#${palette.gradInnerWallId})`}
+        stroke={palette.rimStroke}
+        strokeWidth="0.7"
+      />
+
+      {/* Delicate Double Chalice Neck Collar */}
       <ellipse
         cx="50"
-        cy="29.2"
-        rx="10"
-        ry="2.1"
+        cy="32.2"
+        rx="8.6"
+        ry="1.9"
         fill={`url(#${palette.gradFrontId})`}
         stroke={palette.rimStroke}
         strokeWidth="0.8"
       />
+      <ellipse
+        cx="50"
+        cy="29.8"
+        rx="9.5"
+        ry="1.7"
+        fill={`url(#${palette.gradCrownId})`}
+        stroke={palette.rimStroke}
+        strokeWidth="0.8"
+      />
 
-      {/* Coronet Crown */}
+      {/* Sculpted Curved 5-Point Staunton Coronet */}
       <path
-        d="M 42 28 L 39 17 L 44.5 20.8 L 50 15 L 55.5 20.8 L 61 17 L 58 28 Z"
+        d="M 40.8 28.8
+           Q 37.8 24, 35.8 18.5
+           Q 39 21.8, 40.6 23.2
+           Q 41.6 19.2, 42.8 15
+           Q 45.2 19.2, 47 22.2
+           Q 48.6 18, 50 13.4
+           Q 51.4 18, 53 22.2
+           Q 54.8 19.2, 57.2 15
+           Q 58.4 19.2, 59.4 23.2
+           Q 61 21.8, 64.2 18.5
+           Q 62.2 24, 59.2 28.8 Z"
         fill={`url(#${palette.gradCrownId})`}
         stroke={palette.rimStroke}
         strokeWidth="0.9"
         strokeLinejoin="round"
       />
 
-      {/* Crown Pearl Tip */}
+      {/* Crown Band Rim & Center Crest */}
+      <path
+        d="M 41.8 27 Q 50 28.5 58.2 27"
+        fill="none"
+        stroke={palette.innerRim}
+        strokeWidth="0.85"
+        opacity="0.65"
+      />
       <circle
         cx="50"
-        cy="12"
-        r="2.4"
-        fill={`url(#${palette.gradCrownId})`}
+        cy="24.9"
+        r="1.15"
+        fill={palette.innerRim}
         stroke={palette.rimStroke}
-        strokeWidth="0.8"
+        strokeWidth="0.45"
+        opacity="0.85"
       />
+
+      {/* 5 Delicate Pearl Finials */}
+      {queenPearls.map((pearl, idx) => (
+        <circle
+          key={idx}
+          cx={pearl.cx}
+          cy={pearl.cy}
+          r={pearl.r}
+          fill={`url(#${palette.gradCrownId})`}
+          stroke={palette.rimStroke}
+          strokeWidth="0.8"
+        />
+      ))}
+      <circle cx="49.4" cy="11.2" r="0.65" fill={palette.specular} opacity="0.6" />
     </svg>
   );
 };

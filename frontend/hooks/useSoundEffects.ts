@@ -353,6 +353,24 @@ export const useSoundEffects = () => {
     scheduleTone(ctx, { type: 'sine', fStart: 820, fEnd: 740, dur: 0.04, gainPeak: 0.16 });
   }, [getPlayableCtx]);
 
+  // Subtle Two-Note Reaction Pop
+  const playReaction = useCallback(
+    (fromUserGesture = false) => {
+      const ctx = getPlayableCtx(fromUserGesture);
+      if (!ctx) return;
+      scheduleTone(ctx, { type: 'sine', fStart: 520, fEnd: 780, dur: 0.08, gainPeak: 0.16 });
+      scheduleTone(ctx, {
+        type: 'sine',
+        fStart: 780,
+        fEnd: 960,
+        dur: 0.1,
+        gainPeak: 0.14,
+        delay: 0.055,
+      });
+    },
+    [getPlayableCtx]
+  );
+
   const unlockAudio = useCallback(() => {
     unlockSharedAudio();
   }, []);
@@ -383,6 +401,7 @@ export const useSoundEffects = () => {
       playCheck,
       playCheckmate,
       playTick,
+      playReaction,
     }),
     [
       isMuted,
@@ -395,6 +414,7 @@ export const useSoundEffects = () => {
       playCheck,
       playCheckmate,
       playTick,
+      playReaction,
     ]
   );
 };

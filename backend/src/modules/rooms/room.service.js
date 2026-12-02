@@ -16,11 +16,18 @@ const playerSocketMap = new Map();
 const ROOM_EMPTY_GRACE_MS = 20000;
 
 const sanitizeUsername = (name, fallback) => {
-  const trimmed = typeof name === 'string' ? name.trim() : '';
+  const trimmed = typeof name === 'string' ? name.trim().slice(0, 24) : '';
   return trimmed && trimmed !== 'Player' ? trimmed : fallback;
 };
 
 export const RoomService = {
+  getParticipantRole: (room, socketId) => {
+    if (!room || !socketId) return null;
+    if (room.white?.socketId === socketId) return 'w';
+    if (room.black?.socketId === socketId) return 'b';
+    if (room.spectators?.some((s) => s.socketId === socketId)) return 'spectator';
+    return null;
+  },
   createRoom: ({ timeControlKey = 'RAPID_10', creator, customRoomId = null }) => {
     const roomId = customRoomId || uuidv4().substring(0, 8);
     const timeControl = TIME_CONTROLS[timeControlKey] || TIME_CONTROLS.RAPID_10;
@@ -40,6 +47,9 @@ export const RoomService = {
         activePlayer: 'w',
         lastMoveTime: null,
         timerInterval: null,
+        pausedUntil: null,
+        pauseTimeout: null,
+        pauseMoveCount: null,
       },
       cleanupTimeout: null,
       drawOfferFrom: null,
@@ -196,6 +206,7 @@ export const RoomService = {
           latest.spectators.length === 0;
         if (stillEmpty) {
           if (latest.timers.timerInterval) clearInterval(latest.timers.timerInterval);
+          if (latest.timers.pauseTimeout) clearTimeout(latest.timers.pauseTimeout);
           rooms.delete(roomId);
         }
       }, ROOM_EMPTY_GRACE_MS);
@@ -209,6 +220,9 @@ export const RoomService = {
     if (room?.cleanupTimeout) clearTimeout(room.cleanupTimeout);
     if (room?.timers.timerInterval) {
       clearInterval(room.timers.timerInterval);
+    }
+    if (room?.timers.pauseTimeout) {
+      clearTimeout(room.timers.pauseTimeout);
     }
     rooms.delete(roomId);
   },

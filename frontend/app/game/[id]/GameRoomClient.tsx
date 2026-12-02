@@ -3,27 +3,32 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { Share2, Users, ArrowLeft, Trophy, Check } from 'lucide-react';
+import { ArrowLeft, Trophy } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
 import { useChessGame } from '@/hooks/useChessGame';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
+import { useCapture3DPreference } from '@/hooks/useCapture3DPreference';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { getClientPlayerIdentity } from '@/lib/utils/playerIdentity';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
 import { PlayerCard } from '@/components/board/PlayerCard';
+import { PlayerReactionState } from '@/components/board/ReactionBubble';
 import { CapturedPiecesTray } from '@/components/board/CapturedPiecesTray';
 import { GameControls } from '@/components/board/GameControls';
+import { MoveHistoryPanel } from '@/components/board/MoveHistoryPanel';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
-import { ChatBox, ChatMessage } from '@/components/chat/ChatBox';
-import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
+import type { CaptureEvent } from '@/components/3d/CaptureShowdown';
+import { Capture3DToggle } from '@/components/ui/Capture3DToggle';
+import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessMark } from '@/components/ui/OurChessLogo';
 
 interface RoomPlayer {
   username?: string;
   isGuest?: boolean;
+  connected?: boolean;
 }
 
 interface CapturedPieceItem {
@@ -35,14 +40,16 @@ interface RoomTimers {
   whiteTime: number;
   blackTime: number;
   activePlayer: 'w' | 'b';
+  isPaused?: boolean;
+  moveCount?: number;
 }
 
 interface RoomPayload {
   white: RoomPlayer | null;
   black: RoomPlayer | null;
-  spectatorCount?: number;
   status: string;
   fen: string;
+  moves?: Array<{ san: string }>;
   timers?: RoomTimers;
   capturedPieces?: {
     w: CapturedPieceItem[];
@@ -62,12 +69,13 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   const { socket } = useSocket();
   const sounds = useSoundEffects();
+  const { is3DCaptureEnabled } = useCapture3DPreference();
 
   // Room & Player State
+  const [hasJoinedRoom, setHasJoinedRoom] = useState(false);
   const [role, setRole] = useState<'w' | 'b' | 'spectator'>('w');
   const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
   const [blackPlayer, setBlackPlayer] = useState<RoomPlayer | null>(null);
-  const [spectatorCount, setSpectatorCount] = useState(0);
   const [gameStatus, setGameStatus] = useState<string>('WAITING');
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -75,6 +83,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [whiteTime, setWhiteTime] = useState(600);
   const [blackTime, setBlackTime] = useState(600);
   const [activePlayerColor, setActivePlayerColor] = useState<'w' | 'b'>('w');
+  const [isTimerPaused, setIsTimerPaused] = useState(false);
 
   // Captured Pieces
   const [capturedPieces, setCapturedPieces] = useState<{
@@ -85,9 +94,22 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   // 3D Capture Showdown
   const [activeCapture, setActiveCapture] = useState<CaptureEvent | null>(null);
 
-  // Chat & Emotes
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [floatingEmote, setFloatingEmote] = useState<{ emoji: string; id: number } | null>(null);
+  // Move History
+  const [moveHistory, setMoveHistory] = useState<string[]>([]);
+
+  // Quick Emoji Reactions (displayed right beside each player's name)
+  const [playerReactions, setPlayerReactions] = useState<{
+    w: PlayerReactionState | null;
+    b: PlayerReactionState | null;
+  }>({ w: null, b: null });
+  const [lastEmote, setLastEmote] = useState<LatestEmoteBanner | null>(null);
+  const [peerVoiceState, setPeerVoiceState] = useState<{
+    w: { hasVoice: boolean; isMuted: boolean };
+    b: { hasVoice: boolean; isMuted: boolean };
+  }>({
+    w: { hasVoice: false, isMuted: true },
+    b: { hasVoice: false, isMuted: true },
+  });
 
   // Game Over & Room Status Notice
   const [gameOverResult, setGameOverResult] = useState<GameOverResult | null>(null);
@@ -100,7 +122,31 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const roleRef = useRef<'w' | 'b' | 'spectator'>(role);
   const gameStatusRef = useRef<string>(gameStatus);
   const soundsRef = useRef(sounds);
+  const capture3DEnabledRef = useRef(is3DCaptureEnabled);
+  const activePlayerColorRef = useRef<'w' | 'b'>(activePlayerColor);
+  const captureMoveCountRef = useRef<number | null>(null);
+  const resumeEmittedMoveRef = useRef<number | null>(null);
+  const reactionSeqRef = useRef(0);
+  const whitePlayerRef = useRef<RoomPlayer | null>(whitePlayer);
   const lastConfirmedFenRef = useRef<string>('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+
+  const emitTimerResumeIfActive = useCallback(() => {
+    if (!socket) return;
+    if (roleRef.current === 'spectator' || roleRef.current !== activePlayerColorRef.current) return;
+
+    const moveCount = captureMoveCountRef.current;
+    if (moveCount !== null && resumeEmittedMoveRef.current === moveCount) return;
+    if (moveCount !== null) resumeEmittedMoveRef.current = moveCount;
+
+    setIsTimerPaused(false);
+    socket.emit(SOCKET_EVENTS.TIMER_RESUME, { roomId, moveCount });
+  }, [socket, roomId]);
+
+  const emitTimerResumeRef = useRef(emitTimerResumeIfActive);
+
+  useEffect(() => {
+    whitePlayerRef.current = whitePlayer;
+  }, [whitePlayer]);
 
   useEffect(() => {
     roleRef.current = role;
@@ -113,6 +159,18 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     soundsRef.current = sounds;
   }, [sounds]);
+
+  useEffect(() => {
+    capture3DEnabledRef.current = is3DCaptureEnabled;
+  }, [is3DCaptureEnabled]);
+
+  useEffect(() => {
+    activePlayerColorRef.current = activePlayerColor;
+  }, [activePlayerColor]);
+
+  useEffect(() => {
+    emitTimerResumeRef.current = emitTimerResumeIfActive;
+  }, [emitTimerResumeIfActive]);
 
   // Local Chess Game State Hook
   const handleMoveAttempt = useCallback(
@@ -149,19 +207,28 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     onMoveAttempt: handleMoveAttempt,
   });
 
-  // WebRTC Voice Chat Hook
+  const isOpponentConnected =
+    role === 'w'
+      ? Boolean(blackPlayer && blackPlayer.connected !== false)
+      : role === 'b'
+      ? Boolean(whitePlayer && whitePlayer.connected !== false)
+      : false;
+
+  // WebRTC Voice Chat Hook (isolated strictly to White/Black players once joined)
   const {
     isMuted,
     isPeerConnected,
     hasMicPermission,
     remoteAudioActive,
+    voiceError,
     remoteAudioRef,
     startVoice,
     toggleMute,
   } = useWebRTC({
     socket,
     roomId,
-    isGameActive: gameStatus === 'IN_PROGRESS',
+    playerColor: hasJoinedRoom ? role : 'spectator',
+    isOpponentConnected,
   });
 
   // Socket Event Listeners (runs once per socket/roomId — never re-emits ROOM_JOIN on timer ticks)
@@ -187,17 +254,26 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       roleRef.current = assignedRole;
       gameStatusRef.current = room.status;
       lastConfirmedFenRef.current = room.fen;
+      activePlayerColorRef.current = room.timers?.activePlayer || 'w';
+      captureMoveCountRef.current = room.timers?.moveCount ?? room.moves?.length ?? null;
+      resumeEmittedMoveRef.current = null;
 
       setRole(assignedRole);
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
-      setSpectatorCount(room.spectatorCount || 0);
       setGameStatus(room.status);
       setWhiteTime(room.timers?.whiteTime ?? 600);
       setBlackTime(room.timers?.blackTime ?? 600);
-      setActivePlayerColor(room.timers?.activePlayer || 'w');
+      setActivePlayerColor(activePlayerColorRef.current);
+      setIsTimerPaused(Boolean(room.timers?.isPaused));
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
+      setMoveHistory((room.moves || []).map((m) => m.san));
       syncFen(room.fen);
+      setHasJoinedRoom(true);
+
+      if (room.timers?.isPaused && !capture3DEnabledRef.current) {
+        emitTimerResumeRef.current();
+      }
     };
 
     const handleUserJoined = ({
@@ -209,19 +285,59 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       user: RoomPlayer;
       room: RoomPayload;
     }) => {
-      if (joinedRole === 'w') setWhitePlayer(room.white || user);
-      if (joinedRole === 'b') setBlackPlayer(room.black || user);
-      if (typeof room.spectatorCount === 'number') setSpectatorCount(room.spectatorCount);
+      if (joinedRole === 'w') setWhitePlayer({ ...(room.white || user), connected: true });
+      if (joinedRole === 'b') setBlackPlayer({ ...(room.black || user), connected: true });
       gameStatusRef.current = room.status;
       setGameStatus(room.status);
+    };
+
+    const handleUserLeft = ({ leftRole }: { leftRole?: 'w' | 'b' | 'spectator' }) => {
+      if (leftRole === 'w') {
+        setWhitePlayer((prev) => (prev ? { ...prev, connected: false } : prev));
+        setPeerVoiceState((prev) => ({ ...prev, w: { hasVoice: false, isMuted: true } }));
+      } else if (leftRole === 'b') {
+        setBlackPlayer((prev) => (prev ? { ...prev, connected: false } : prev));
+        setPeerVoiceState((prev) => ({ ...prev, b: { hasVoice: false, isMuted: true } }));
+      }
+    };
+
+    const handleVoiceStatus = ({
+      color,
+      hasVoice,
+      isMuted: remoteMuted,
+    }: {
+      color?: 'w' | 'b';
+      hasVoice?: boolean;
+      isMuted?: boolean;
+    }) => {
+      if (color === 'w' || color === 'b') {
+        setPeerVoiceState((prev) => ({
+          ...prev,
+          [color]: { hasVoice: Boolean(hasVoice), isMuted: Boolean(remoteMuted) },
+        }));
+      }
     };
 
     const handleGameStart = ({ room }: { room: RoomPayload }) => {
       gameStatusRef.current = 'IN_PROGRESS';
       lastConfirmedFenRef.current = room.fen;
+      activePlayerColorRef.current = room.timers?.activePlayer || 'w';
+      captureMoveCountRef.current = null;
+      resumeEmittedMoveRef.current = null;
+
       setGameStatus('IN_PROGRESS');
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
+      if (room.timers) {
+        setWhiteTime(room.timers.whiteTime);
+        setBlackTime(room.timers.blackTime);
+      }
+      setActivePlayerColor(activePlayerColorRef.current);
+      setIsTimerPaused(false);
+      setActiveCapture(null);
+      setCapturedPieces(room.capturedPieces || { w: [], b: [] });
+      setMoveHistory((room.moves || []).map((m) => m.san));
+      setGameOverResult(null);
       setRoomError(null);
       syncFen(room.fen);
       soundsRef.current.playMove();
@@ -244,45 +360,70 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     }) => {
       lastConfirmedFenRef.current = newFen;
       syncFen(newFen);
+      if (move?.san) {
+        setMoveHistory((prev) => [...prev, move.san!]);
+      }
       if (timers) {
+        activePlayerColorRef.current = timers.activePlayer;
+        captureMoveCountRef.current = timers.moveCount ?? null;
+        resumeEmittedMoveRef.current = null;
+
         setWhiteTime(timers.whiteTime);
         setBlackTime(timers.blackTime);
         setActivePlayerColor(timers.activePlayer);
+        setIsTimerPaused(Boolean(timers.isPaused));
       }
       if (newCaptured) {
         setCapturedPieces(newCaptured);
       }
 
       if (captureInfo) {
-        soundsRef.current.playShatter();
-      } else if (checkNow) {
-        soundsRef.current.playCheck();
+        if (capture3DEnabledRef.current) {
+          soundsRef.current.playShatter();
+          setActiveCapture({
+            ...captureInfo,
+            attackerPiece: captureInfo.attackerPiece || move?.piece || 'q',
+            san: captureInfo.san || move?.san,
+            fenAfter: newFen,
+          });
+        } else {
+          soundsRef.current.playCapture();
+          setActiveCapture(null);
+          if (timers?.isPaused) {
+            emitTimerResumeRef.current();
+          }
+        }
       } else {
-        soundsRef.current.playMove();
-      }
-
-      if (captureInfo) {
-        setActiveCapture({
-          ...captureInfo,
-          attackerPiece: captureInfo.attackerPiece || move?.piece || 'q',
-          san: captureInfo.san || move?.san,
-          fenAfter: newFen,
-        });
+        if (checkNow) {
+          soundsRef.current.playCheck();
+        } else {
+          soundsRef.current.playMove();
+        }
+        setActiveCapture(null);
       }
     };
 
-    const handleTimerTick = ({ whiteTime: wt, blackTime: bt, activePlayer }: RoomTimers) => {
+    const handleTimerTick = ({
+      whiteTime: wt,
+      blackTime: bt,
+      activePlayer,
+      isPaused = false,
+    }: RoomTimers) => {
+      activePlayerColorRef.current = activePlayer;
       setWhiteTime(wt);
       setBlackTime(bt);
       setActivePlayerColor(activePlayer);
+      setIsTimerPaused(Boolean(isPaused));
 
-      if (roleRef.current === activePlayer && (activePlayer === 'w' ? wt : bt) <= 10) {
+      if (!isPaused && roleRef.current === activePlayer && (activePlayer === 'w' ? wt : bt) <= 10) {
         soundsRef.current.playTick();
       }
     };
 
     const handleGameOver = (result: GameOverResult) => {
       gameStatusRef.current = result.status;
+      setActiveCapture(null);
+      setIsTimerPaused(false);
       setGameStatus(result.status);
       setGameOverResult(result);
       soundsRef.current.playCheckmate();
@@ -300,45 +441,70 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setIncomingDrawOffer(true);
     };
 
-    const handleSpectatorCount = ({ count }: { count: number }) => {
-      setSpectatorCount(count);
-    };
-
-    const handleChatMessage = (msg: ChatMessage) => {
-      setMessages((prev) => [...prev, msg]);
-    };
-
-    const handleChatEmote = ({ emoteId }: { emoteId: string }) => {
-      const emojiMap: Record<string, string> = {
-        crying_king: '😭',
-        fire: '🔥',
-        gg: '🤝',
-        mind_blown: '🤯',
-        dead: '💀',
-        king: '👑',
+    const handleChatEmote = ({
+      emoteId,
+      sender,
+      senderColor,
+    }: {
+      emoteId: string;
+      sender?: string;
+      senderColor?: 'w' | 'b' | 'spectator';
+    }) => {
+      const emote = getEmoteById(emoteId);
+      const seq = ++reactionSeqRef.current;
+      const reaction: PlayerReactionState = {
+        id: seq,
+        emoteId: emote.id,
+        emoji: emote.emoji,
+        sender: sender || 'Player',
       };
-      setFloatingEmote({ emoji: emojiMap[emoteId] || '🔥', id: Date.now() });
-      setTimeout(() => setFloatingEmote(null), 2500);
+      setLastEmote({ id: seq, emoji: emote.emoji, sender: reaction.sender });
+
+      const targetColor: 'w' | 'b' | null =
+        senderColor === 'w' || senderColor === 'b'
+          ? senderColor
+          : sender && whitePlayerRef.current?.username === sender
+          ? 'w'
+          : sender
+          ? 'b'
+          : null;
+
+      if (targetColor) {
+        setPlayerReactions((prev) => ({ ...prev, [targetColor]: reaction }));
+        // Notify opponent with crisp soft bubble-pop sound (when sound unlocked/unmuted)
+        soundsRef.current.playReaction(targetColor === roleRef.current);
+        setTimeout(() => {
+          setPlayerReactions((prev) =>
+            prev[targetColor]?.id === seq ? { ...prev, [targetColor]: null } : prev
+          );
+        }, 3800);
+      }
     };
 
     const handleRoomError = ({ message }: { message?: string }) => {
       syncFen(lastConfirmedFenRef.current);
       if (message) {
+        const isNotFound = message.toLowerCase().includes('not found');
+        if (isNotFound) {
+          setHasJoinedRoom(true);
+        }
         setRoomError(message);
-        setTimeout(() => setRoomError(null), 4000);
+        if (!isNotFound) {
+          setTimeout(() => setRoomError(null), 4000);
+        }
       }
     };
 
     socket.on('connect', emitJoinRoom);
     socket.on(SOCKET_EVENTS.ROOM_JOINED, handleRoomJoined);
     socket.on(SOCKET_EVENTS.ROOM_USER_JOINED, handleUserJoined);
+    socket.on(SOCKET_EVENTS.ROOM_USER_LEFT, handleUserLeft);
     socket.on(SOCKET_EVENTS.GAME_START, handleGameStart);
     socket.on(SOCKET_EVENTS.GAME_MOVE_MADE, handleMoveMade);
     socket.on(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
     socket.on(SOCKET_EVENTS.GAME_OVER, handleGameOver);
     socket.on(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
-    socket.on(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
-    socket.on(SOCKET_EVENTS.CHAT_MESSAGE, handleChatMessage);
+    socket.on(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
     socket.on(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
     socket.on(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
 
@@ -348,13 +514,13 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off('connect', emitJoinRoom);
       socket.off(SOCKET_EVENTS.ROOM_JOINED, handleRoomJoined);
       socket.off(SOCKET_EVENTS.ROOM_USER_JOINED, handleUserJoined);
+      socket.off(SOCKET_EVENTS.ROOM_USER_LEFT, handleUserLeft);
       socket.off(SOCKET_EVENTS.GAME_START, handleGameStart);
       socket.off(SOCKET_EVENTS.GAME_MOVE_MADE, handleMoveMade);
       socket.off(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
       socket.off(SOCKET_EVENTS.GAME_OVER, handleGameOver);
       socket.off(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
-      socket.off(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
-      socket.off(SOCKET_EVENTS.CHAT_MESSAGE, handleChatMessage);
+      socket.off(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
       socket.off(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
       socket.off(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
     };
@@ -383,14 +549,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket?.emit(SOCKET_EVENTS.REMATCH_OFFER, { roomId });
   };
 
-  const handleSendMessage = (text: string) => {
-    const sender = role === 'w' ? whitePlayer?.username : role === 'b' ? blackPlayer?.username : 'Spectator';
-    socket?.emit(SOCKET_EVENTS.CHAT_MESSAGE, { roomId, text, sender });
-  };
-
   const handleSendEmote = (emoteId: string) => {
+    soundsRef.current.unlockAudio();
     const sender = role === 'w' ? whitePlayer?.username : role === 'b' ? blackPlayer?.username : 'Spectator';
-    socket?.emit(SOCKET_EVENTS.CHAT_EMOTE, { roomId, emoteId, sender });
+    socket?.emit(SOCKET_EVENTS.CHAT_EMOTE, { roomId, emoteId, sender, senderColor: role });
   };
 
   const handleCopyLink = () => {
@@ -410,36 +572,46 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const topTime = isUserWhite ? blackTime : whiteTime;
   const bottomTime = isUserWhite ? whiteTime : blackTime;
 
-  const boardColumnWidth =
-    'w-full max-w-[min(100%,440px)] lg:max-w-[min(100%,calc(100dvh-332px),520px)]';
+  const handleCaptureComplete = useCallback(() => {
+    setActiveCapture(null);
+    emitTimerResumeIfActive();
+  }, [emitTimerResumeIfActive]);
+
+  const handleToggle3DCapture = useCallback(
+    (nextEnabled: boolean) => {
+      capture3DEnabledRef.current = nextEnabled;
+      if (!nextEnabled && activeCapture) {
+        setActiveCapture(null);
+        emitTimerResumeIfActive();
+      }
+    },
+    [activeCapture, emitTimerResumeIfActive]
+  );
+
+  const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
+  const dockInnerWidth = 'chess-hud-match-width mx-auto';
+
+  if (!hasJoinedRoom) {
+    return <MatchRoomLoader />;
+  }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
-      {/* 3D Studio Capture Showdown Overlay */}
-      <CaptureShowdown capture={activeCapture} onComplete={() => setActiveCapture(null)} />
-
-      {/* Floating Animated Emote */}
-      {floatingEmote && (
-        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none text-6xl sm:text-7xl animate-bounce">
-          {floatingEmote.emoji}
-        </div>
-      )}
-
+    <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
       {/* Header Bar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md">
-        <div className="max-w-7xl w-full mx-auto px-3 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md shrink-0">
+        <div className="max-w-[1280px] w-full mx-auto px-2 sm:px-5 py-1 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => router.push('/')}
-              className="p-1.5 sm:p-2 rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] transition-colors cursor-pointer shrink-0"
+              className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] transition-colors cursor-pointer shrink-0"
               title="Back to Home"
               aria-label="Back to Home"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <OurChessMark className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <OurChessMark className="w-6 h-6 sm:w-8 sm:h-8 shrink-0" />
+            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
               <span className="font-extrabold text-xs sm:text-sm tracking-tight truncate">
                 #{roomId}
               </span>
@@ -457,68 +629,16 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div
-              title={`${spectatorCount} Spectators`}
-              className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] bg-[var(--surface-hover)] px-2 sm:px-2.5 py-1.5 rounded-xl border border-[var(--border)] font-semibold"
-            >
-              <Users className="w-3.5 h-3.5 text-[var(--lime-text)]" />
-              <span className="tabular-nums">{spectatorCount}</span>
-              <span className="hidden md:inline">Spectators</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="flex items-center gap-1.5 text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[#d4ff00] hover:text-zinc-950 text-[var(--text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all shadow-sm cursor-pointer"
-              title="Copy room invite link"
-            >
-              {copiedLink ? (
-                <Check className="w-3.5 h-3.5 text-[var(--lime-text)]" />
-              ) : (
-                <Share2 className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">{copiedLink ? 'Copied!' : 'Share Link'}</span>
-            </button>
-
+            <Capture3DToggle onToggle={handleToggle3DCapture} />
             <SoundToggle />
-            <ThemeToggle />
           </div>
         </div>
       </header>
 
-      {/* Main Game Stage */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 py-2.5 sm:px-5 sm:py-3 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-        {/* Left Board Column (Cols 1-7) */}
-        <div className="lg:col-span-7 flex flex-col items-center gap-1.5 w-full">
-          {roomError && (
-            <div className={`${boardColumnWidth} px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold text-center`}>
-              {roomError}
-            </div>
-          )}
-          {!roomError && gameStatus === 'WAITING' && (
-            <div className={`${boardColumnWidth} px-3 py-1.5 rounded-xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/40 text-[var(--lime-text)] text-xs font-bold text-center`}>
-              Waiting for opponent — share invite link to start the match
-            </div>
-          )}
-
-          {/* Top Opponent Card + Captured Pieces */}
-          <div className={boardColumnWidth}>
-            <PlayerCard
-              username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
-              isTurn={activePlayerColor === topColor}
-              color={topColor}
-              timeInSeconds={topTime}
-            />
-            <div className="px-1 pt-1">
-              <CapturedPiecesTray
-                captured={capturedPieces[topColor]}
-                color={topColor}
-                opponentCaptured={capturedPieces[bottomColor]}
-              />
-            </div>
-          </div>
-
-          {/* 2D Chessboard Container */}
+      {/* Main Game Stage: Mobile/Tablet zero-scroll arena + Dock | 900px+ Height-Matched Studio Arena */}
+      <main className="flex-1 min-h-0 w-full max-w-[1260px] mx-auto flex flex-col min-[900px]:grid min-[900px]:grid-cols-[auto_325px] lg:grid-cols-[auto_365px] xl:grid-cols-[auto_395px] min-[900px]:justify-center min-[900px]:items-center min-[900px]:gap-5 lg:gap-7 min-[900px]:px-5 min-[900px]:py-2">
+        {/* Hero Chessboard */}
+        <div className="order-2 my-1 sm:my-1.5 min-[900px]:my-0 min-[900px]:order-1 min-[900px]:col-start-1 flex items-center justify-center shrink-0">
           <ChessBoardContainer
             fen={fen}
             playerColor={role}
@@ -529,11 +649,112 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             selectedSquare={selectedSquare}
             onPieceDrop={onPieceDrop}
             onSquareClick={onSquareClick}
+            activeCapture={activeCapture}
+            enable3DCapture={is3DCaptureEnabled}
+            onCaptureComplete={handleCaptureComplete}
           />
+        </div>
 
-          {/* Bottom User Card + Captured Pieces */}
-          <div className={boardColumnWidth}>
-            <div className="px-1 pb-1">
+        {/* Mobile/Tablet: dissolves via contents | 900px+: One Unified Studio Card matching board height */}
+        <div className="contents chess-studio-sidebar min-[900px]:flex min-[900px]:flex-col min-[900px]:order-2 min-[900px]:col-start-2 min-[900px]:bg-[var(--surface)] min-[900px]:border min-[900px]:border-[var(--border)] min-[900px]:rounded-2xl min-[900px]:overflow-hidden min-[900px]:shadow-md">
+          {/* Opponent Slot */}
+          <div
+            className={`order-1 mt-auto min-[900px]:mt-0 min-[900px]:order-1 min-[900px]:border-b min-[900px]:border-[var(--border)] flex flex-col gap-1 shrink-0 ${cardAlignWidth}`}
+          >
+            {roomError && (
+              <div className="px-3 py-1.5 min-[900px]:mx-3 min-[900px]:mt-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-xs font-bold flex items-center justify-between gap-2">
+                <span className="truncate">{roomError}</span>
+                {roomError.toLowerCase().includes('not found') && (
+                  <button
+                    type="button"
+                    onClick={() => router.push('/')}
+                    className="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-extrabold shrink-0 cursor-pointer hover:bg-rose-500"
+                  >
+                    New Match
+                  </button>
+                )}
+              </div>
+            )}
+            <PlayerCard
+              username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
+              isTurn={activePlayerColor === topColor}
+              isTimerPaused={isTimerPaused && activePlayerColor === topColor}
+              isInCheck={isCheck && turn === topColor && gameStatus === 'IN_PROGRESS'}
+              color={topColor}
+              timeInSeconds={topTime}
+              hasVoice={peerVoiceState[topColor].hasVoice}
+              isMuted={peerVoiceState[topColor].isMuted}
+              isWaiting={gameStatus === 'WAITING' && !topPlayer}
+              copiedLink={copiedLink}
+              onShareLink={handleCopyLink}
+              captured={capturedPieces[topColor]}
+              opponentCaptured={capturedPieces[bottomColor]}
+              reaction={playerReactions[topColor]}
+            />
+            <div className="hidden min-[900px]:block min-[900px]:px-2.5 min-[900px]:empty:hidden">
+              <CapturedPiecesTray
+                captured={capturedPieces[topColor]}
+                color={topColor}
+                opponentCaptured={capturedPieces[bottomColor]}
+              />
+            </div>
+          </div>
+
+          {/* Live 2-Column Algebraic Move History (Laptop & Desktop) */}
+          <div className="hidden min-[900px]:flex min-[900px]:flex-col min-[900px]:flex-1 min-[900px]:min-h-0 min-[900px]:order-2">
+            <MoveHistoryPanel
+              moves={moveHistory}
+              gameStatus={gameStatus}
+              activePlayerColor={activePlayerColor}
+              userRole={role}
+            />
+          </div>
+
+          {/* Voice + Quick Emoji Reactions + Resign/Draw Deck */}
+          <div className="order-4 min-[900px]:order-3 w-full bg-[var(--surface)]/95 min-[900px]:bg-[var(--bg)]/45 backdrop-blur-md min-[900px]:backdrop-blur-none border-t border-[var(--border)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-2 min-[900px]:p-3 shrink-0">
+            <div className={`flex flex-col gap-1 sm:gap-2 min-[900px]:gap-2.5 ${dockInnerWidth}`}>
+              <div className="flex flex-row items-stretch gap-1.5 sm:gap-2 min-[900px]:contents">
+                <div className="flex-1 min-[900px]:order-3 flex">
+                  <GameControls
+                    onResign={handleResign}
+                    onOfferDraw={handleOfferDraw}
+                    onRematch={handleRematch}
+                    isGameOver={
+                      gameStatus === 'CHECKMATE' ||
+                      gameStatus === 'DRAW' ||
+                      gameStatus === 'TIMEOUT' ||
+                      gameStatus === 'RESIGNED'
+                    }
+                    isSpectator={role === 'spectator'}
+                  />
+                </div>
+
+                <div className="shrink-0 sm:flex-1 min-[900px]:flex-none min-[900px]:order-1 flex">
+                  <VoiceChatBar
+                    isMuted={isMuted}
+                    isPeerConnected={isPeerConnected}
+                    hasMicPermission={hasMicPermission}
+                    remoteAudioActive={remoteAudioActive}
+                    voiceError={voiceError}
+                    remoteAudioRef={remoteAudioRef}
+                    onStartVoice={startVoice}
+                    onToggleMute={toggleMute}
+                    isSpectator={role === 'spectator'}
+                  />
+                </div>
+              </div>
+
+              <div className="min-[900px]:order-2">
+                <EmotePicker onSelectEmote={handleSendEmote} lastEmote={lastEmote} />
+              </div>
+            </div>
+          </div>
+
+          {/* Your Slot */}
+          <div
+            className={`order-3 mb-auto min-[900px]:mb-0 min-[900px]:order-4 min-[900px]:border-t min-[900px]:border-[var(--border)] shrink-0 ${cardAlignWidth}`}
+          >
+            <div className="hidden min-[900px]:block min-[900px]:px-2.5 min-[900px]:empty:hidden">
               <CapturedPiecesTray
                 captured={capturedPieces[bottomColor]}
                 color={bottomColor}
@@ -543,47 +764,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             <PlayerCard
               username={bottomPlayer?.username || 'You'}
               isTurn={activePlayerColor === bottomColor}
+              isTimerPaused={isTimerPaused && activePlayerColor === bottomColor}
+              isInCheck={isCheck && turn === bottomColor && gameStatus === 'IN_PROGRESS'}
               color={bottomColor}
               timeInSeconds={bottomTime}
-              isMuted={isMuted}
-            />
-          </div>
-
-          {/* Game Action Controls */}
-          <div className={boardColumnWidth}>
-            <GameControls
-              onResign={handleResign}
-              onOfferDraw={handleOfferDraw}
-              onRematch={handleRematch}
-              isGameOver={
-                gameStatus === 'CHECKMATE' ||
-                gameStatus === 'DRAW' ||
-                gameStatus === 'TIMEOUT' ||
-                gameStatus === 'RESIGNED'
-              }
-              isSpectator={role === 'spectator'}
-            />
-          </div>
-        </div>
-
-        {/* Right Sidebar Column (Cols 8-12): Voice + Chat */}
-        <div className="lg:col-span-5 flex flex-col gap-3 w-full h-[360px] sm:h-[420px] lg:h-[calc(100dvh-88px)] lg:max-h-[700px] lg:sticky lg:top-[64px]">
-          <VoiceChatBar
-            isMuted={isMuted}
-            isPeerConnected={isPeerConnected}
-            hasMicPermission={hasMicPermission}
-            remoteAudioActive={remoteAudioActive}
-            remoteAudioRef={remoteAudioRef}
-            onStartVoice={startVoice}
-            onToggleMute={toggleMute}
-            isSpectator={role === 'spectator'}
-          />
-
-          <div className="flex-1 min-h-0">
-            <ChatBox
-              messages={messages}
-              onSendMessage={handleSendMessage}
-              onSendEmote={handleSendEmote}
+              hasVoice={role === 'spectator' ? peerVoiceState[bottomColor].hasVoice : hasMicPermission}
+              isMuted={role === 'spectator' ? peerVoiceState[bottomColor].isMuted : isMuted}
+              captured={capturedPieces[bottomColor]}
+              opponentCaptured={capturedPieces[topColor]}
+              reaction={playerReactions[bottomColor]}
             />
           </div>
         </div>

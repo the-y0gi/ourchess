@@ -10,8 +10,9 @@ export const getSocket = (): Socket => {
       autoConnect: false,
       withCredentials: true,
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 5,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
     });
   }
   return socketInstance;
