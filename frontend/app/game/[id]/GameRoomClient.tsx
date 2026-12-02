@@ -21,6 +21,7 @@ import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
 import type { CaptureEvent } from '@/components/3d/CaptureShowdown';
 import { Capture3DToggle } from '@/components/ui/Capture3DToggle';
+import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessMark } from '@/components/ui/OurChessLogo';
 
@@ -70,6 +71,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const { is3DCaptureEnabled } = useCapture3DPreference();
 
   // Room & Player State
+  const [hasJoinedRoom, setHasJoinedRoom] = useState(false);
   const [role, setRole] = useState<'w' | 'b' | 'spectator'>('w');
   const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
   const [blackPlayer, setBlackPlayer] = useState<RoomPlayer | null>(null);
@@ -250,6 +252,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
       setMoveHistory((room.moves || []).map((m) => m.san));
       syncFen(room.fen);
+      setHasJoinedRoom(true);
 
       if (room.timers?.isPaused && !capture3DEnabledRef.current) {
         emitTimerResumeRef.current();
@@ -437,8 +440,14 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     const handleRoomError = ({ message }: { message?: string }) => {
       syncFen(lastConfirmedFenRef.current);
       if (message) {
+        const isNotFound = message.toLowerCase().includes('not found');
+        if (isNotFound) {
+          setHasJoinedRoom(true);
+        }
         setRoomError(message);
-        setTimeout(() => setRoomError(null), 4000);
+        if (!isNotFound) {
+          setTimeout(() => setRoomError(null), 4000);
+        }
       }
     };
 
@@ -533,6 +542,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
   const dockInnerWidth = 'chess-hud-match-width mx-auto';
+
+  if (!hasJoinedRoom) {
+    return <MatchRoomLoader />;
+  }
 
   return (
     <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
