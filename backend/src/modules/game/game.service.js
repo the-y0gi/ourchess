@@ -2,7 +2,23 @@ import { RoomService } from '../rooms/room.service.js';
 import { GAME_STATUS } from '../../shared/constants/game.js';
 
 export const GameService = {
+  getPlayerColor: (room, socketId) => {
+    if (!room || !socketId) return null;
+    if (room.white?.socketId === socketId) return 'w';
+    if (room.black?.socketId === socketId) return 'b';
+    return null;
+  },
+
+  getOpponentSocketId: (room, playerColor) => {
+    if (!room) return null;
+    const opponent = playerColor === 'w' ? room.black : room.white;
+    return opponent?.connected && opponent?.socketId ? opponent.socketId : null;
+  },
+
   makeMove: ({ roomId, from, to, promotion = 'q', socketId }) => {
+    if (typeof roomId !== 'string' || typeof from !== 'string' || typeof to !== 'string') {
+      return { error: 'Invalid move payload' };
+    }
     const room = RoomService.getRoom(roomId);
     if (!room) return { error: 'Room not found' };
 
@@ -103,8 +119,9 @@ export const GameService = {
   resign: ({ roomId, socketId }) => {
     const room = RoomService.getRoom(roomId);
     if (!room) return { error: 'Room not found' };
+    if (room.status !== GAME_STATUS.IN_PROGRESS) return { error: 'Game is not active' };
 
-    const resignedColor = room.white?.socketId === socketId ? 'w' : room.black?.socketId === socketId ? 'b' : null;
+    const resignedColor = GameService.getPlayerColor(room, socketId);
     if (!resignedColor) return { error: 'You are not playing in this game' };
 
     room.status = GAME_STATUS.RESIGNED;
@@ -127,18 +144,31 @@ export const GameService = {
   offerDraw: ({ roomId, socketId }) => {
     const room = RoomService.getRoom(roomId);
     if (!room) return { error: 'Room not found' };
+    if (room.status !== GAME_STATUS.IN_PROGRESS) return { error: 'Game is not active' };
 
-    const fromColor = room.white?.socketId === socketId ? 'w' : room.black?.socketId === socketId ? 'b' : null;
+    const fromColor = GameService.getPlayerColor(room, socketId);
     if (!fromColor) return { error: 'Player not found' };
 
     room.drawOfferFrom = fromColor;
-    return { success: true, room, fromColor };
+    return {
+      success: true,
+      room,
+      fromColor,
+      targetSocketId: GameService.getOpponentSocketId(room, fromColor),
+    };
   },
 
   acceptDraw: ({ roomId, socketId }) => {
     const room = RoomService.getRoom(roomId);
     if (!room) return { error: 'Room not found' };
+    if (room.status !== GAME_STATUS.IN_PROGRESS) return { error: 'Game is not active' };
     if (!room.drawOfferFrom) return { error: 'No draw offer to accept' };
+
+    const accepterColor = GameService.getPlayerColor(room, socketId);
+    if (!accepterColor) return { error: 'Player not found' };
+    if (accepterColor === room.drawOfferFrom) {
+      return { error: 'Cannot accept your own draw offer' };
+    }
 
     room.status = GAME_STATUS.DRAW;
     room.drawOfferFrom = null;
@@ -154,9 +184,52 @@ export const GameService = {
     };
   },
 
-  resetForRematch: ({ roomId }) => {
+  declineDraw: ({ roomId, socketId }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room || !room.drawOfferFrom) return { error: 'No draw offer to decline' };
+
+    const declinerColor = GameService.getPlayerColor(room, socketId);
+    if (!declinerColor || declinerColor === room.drawOfferFrom) {
+      return { error: 'Not authorized to decline this draw offer' };
+    }
+
+    room.drawOfferFrom = null;
+    return {
+      success: true,
+      targetSocketId: GameService.getOpponentSocketId(room, declinerColor),
+    };
+  },
+
+  offerRematch: ({ roomId, socketId }) => {
+    const room = RoomService.getRoom(roomId);
+    if (!room) return { error: 'Room not found' };
+    if (room.status === GAME_STATUS.IN_PROGRESS || room.status === GAME_STATUS.WAITING) {
+      return { error: 'Match has not finished yet' };
+    }
+
+    const fromColor = GameService.getPlayerColor(room, socketId);
+    if (!fromColor) return { error: 'Only seated players can offer a rematch' };
+
+    room.rematchOfferFrom = fromColor;
+    return {
+      success: true,
+      fromColor,
+      targetSocketId: GameService.getOpponentSocketId(room, fromColor),
+    };
+  },
+
+  resetForRematch: ({ roomId, socketId }) => {
     const room = RoomService.getRoom(roomId);
     if (!room) return null;
+    if (room.status === GAME_STATUS.IN_PROGRESS || room.status === GAME_STATUS.WAITING) {
+      return null;
+    }
+
+    const accepterColor = GameService.getPlayerColor(room, socketId);
+    if (!accepterColor) return null;
+    if (room.rematchOfferFrom && accepterColor === room.rematchOfferFrom) {
+      return null;
+    }
 
     // Swap colors for rematch
     const temp = room.white;

@@ -16,11 +16,18 @@ const playerSocketMap = new Map();
 const ROOM_EMPTY_GRACE_MS = 20000;
 
 const sanitizeUsername = (name, fallback) => {
-  const trimmed = typeof name === 'string' ? name.trim() : '';
+  const trimmed = typeof name === 'string' ? name.trim().slice(0, 24) : '';
   return trimmed && trimmed !== 'Player' ? trimmed : fallback;
 };
 
 export const RoomService = {
+  getParticipantRole: (room, socketId) => {
+    if (!room || !socketId) return null;
+    if (room.white?.socketId === socketId) return 'w';
+    if (room.black?.socketId === socketId) return 'b';
+    if (room.spectators?.some((s) => s.socketId === socketId)) return 'spectator';
+    return null;
+  },
   createRoom: ({ timeControlKey = 'RAPID_10', creator, customRoomId = null }) => {
     const roomId = customRoomId || uuidv4().substring(0, 8);
     const timeControl = TIME_CONTROLS[timeControlKey] || TIME_CONTROLS.RAPID_10;

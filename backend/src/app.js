@@ -1,21 +1,30 @@
 import express from 'express';
 import cors from 'cors';
-import { ENV } from './shared/config/env.js';
+import { ENV, getAllowedOrigins } from './shared/config/env.js';
 import { requestLogger } from './shared/middlewares/logger.js';
 import { errorHandler } from './shared/middlewares/errorHandler.js';
 import userRoutes from './modules/users/user.routes.js';
 import roomRoutes from './modules/rooms/room.routes.js';
 
 const app = express();
+app.disable('x-powered-by');
+
+// Security Headers
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 // Global Middlewares
 app.use(
   cors({
-    origin: [ENV.CLIENT_URL, 'http://localhost:3000'],
+    origin: getAllowedOrigins(),
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
 app.use(requestLogger);
 
 // Health Route

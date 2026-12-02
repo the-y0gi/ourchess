@@ -10,6 +10,6 @@ export const sendError = (res, message = 'Internal Server Error', error = null, 
   return res.status(statusCode).json({
     success: false,
     message,
-    error: error ? error.message || error : undefined,
+    error: process.env.NODE_ENV === 'development' && error ? error.message || error : undefined,
   });
 };

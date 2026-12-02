@@ -1,5 +1,5 @@
 import { Server } from 'socket.io';
-import { ENV } from '../config/env.js';
+import { getAllowedOrigins } from '../config/env.js';
 import { registerRoomHandlers } from '../../modules/rooms/room.socket.js';
 import { registerGameHandlers } from '../../modules/game/game.socket.js';
 import { registerWebRTCHandlers } from '../../modules/webrtc/webrtc.socket.js';
@@ -10,10 +10,11 @@ import { registerChatHandlers } from '../../modules/chat/chat.socket.js';
 export const initializeSocketServer = (httpServer) => {
   const io = new Server(httpServer, {
     cors: {
-      origin: [ENV.CLIENT_URL, 'http://localhost:3000'],
+      origin: getAllowedOrigins(),
       methods: ['GET', 'POST'],
       credentials: true,
     },
+    maxHttpBufferSize: 1e5, // 100 KB cap per socket packet
     pingInterval: 25000,
     pingTimeout: 20000,
   });
