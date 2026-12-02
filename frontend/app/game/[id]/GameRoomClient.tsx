@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Trophy } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
 import { useChessGame } from '@/hooks/useChessGame';
 import { useWebRTC } from '@/hooks/useWebRTC';
@@ -19,7 +19,7 @@ import { GameControls } from '@/components/board/GameControls';
 import { MoveHistoryPanel } from '@/components/board/MoveHistoryPanel';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
-import type { CaptureEvent } from '@/components/3d/CaptureShowdown';
+import type { CaptureEvent, CheckmateShowcaseEvent } from '@/components/3d/CaptureShowdown';
 import { Capture3DToggle } from '@/components/ui/Capture3DToggle';
 import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
 import { SoundToggle } from '@/components/ui/SoundToggle';
@@ -29,6 +29,7 @@ interface RoomPlayer {
   username?: string;
   isGuest?: boolean;
   connected?: boolean;
+  socketId?: string;
 }
 
 interface CapturedPieceItem {
@@ -91,8 +92,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     b: CapturedPieceItem[];
   }>({ w: [], b: [] });
 
-  // 3D Capture Showdown
+  // 3D Capture & Checkmate Showdowns
   const [activeCapture, setActiveCapture] = useState<CaptureEvent | null>(null);
+  const [activeCheckmate, setActiveCheckmate] = useState<CheckmateShowcaseEvent | null>(null);
 
   // Move History
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
@@ -113,6 +115,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   // Game Over & Room Status Notice
   const [gameOverResult, setGameOverResult] = useState<GameOverResult | null>(null);
+  const [showGameOverCard, setShowGameOverCard] = useState(false);
+  const [isInspectingBoard, setIsInspectingBoard] = useState(false);
+  const [rematchState, setRematchState] = useState<'idle' | 'sent' | 'received'>('idle');
   const [roomError, setRoomError] = useState<string | null>(null);
 
   // Draw Offer notification
@@ -127,6 +132,13 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const captureMoveCountRef = useRef<number | null>(null);
   const resumeEmittedMoveRef = useRef<number | null>(null);
   const reactionSeqRef = useRef(0);
+  const gameOverRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastMoveRef = useRef<{
+    from?: string;
+    to?: string;
+    attackerPiece?: string;
+    captureInfo?: CaptureEvent | null;
+  } | null>(null);
   const whitePlayerRef = useRef<RoomPlayer | null>(whitePlayer);
   const lastConfirmedFenRef = useRef<string>('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
 
@@ -319,6 +331,19 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     };
 
     const handleGameStart = ({ room }: { room: RoomPayload }) => {
+      if (gameOverRevealTimerRef.current) {
+        clearTimeout(gameOverRevealTimerRef.current);
+        gameOverRevealTimerRef.current = null;
+      }
+
+      if (socket.id && room.white?.socketId === socket.id) {
+        roleRef.current = 'w';
+        setRole('w');
+      } else if (socket.id && room.black?.socketId === socket.id) {
+        roleRef.current = 'b';
+        setRole('b');
+      }
+
       gameStatusRef.current = 'IN_PROGRESS';
       lastConfirmedFenRef.current = room.fen;
       activePlayerColorRef.current = room.timers?.activePlayer || 'w';
@@ -335,9 +360,14 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setActivePlayerColor(activePlayerColorRef.current);
       setIsTimerPaused(false);
       setActiveCapture(null);
+      setActiveCheckmate(null);
+      lastMoveRef.current = null;
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
       setMoveHistory((room.moves || []).map((m) => m.san));
       setGameOverResult(null);
+      setShowGameOverCard(false);
+      setIsInspectingBoard(false);
+      setRematchState('idle');
       setRoomError(null);
       syncFen(room.fen);
       soundsRef.current.playMove();
@@ -351,7 +381,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       capturedPieces: newCaptured,
       timers,
     }: {
-      move?: { piece?: string; san?: string };
+      move?: { from?: string; to?: string; piece?: string; promotion?: string; san?: string };
       fen: string;
       isCheck?: boolean;
       captureInfo?: CaptureEvent | null;
@@ -359,6 +389,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       timers?: RoomTimers;
     }) => {
       lastConfirmedFenRef.current = newFen;
+      lastMoveRef.current = {
+        from: move?.from,
+        to: move?.to,
+        attackerPiece: move?.promotion || move?.piece,
+        captureInfo: captureInfo ?? null,
+      };
       syncFen(newFen);
       if (move?.san) {
         setMoveHistory((prev) => [...prev, move.san!]);
@@ -426,7 +462,33 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setIsTimerPaused(false);
       setGameStatus(result.status);
       setGameOverResult(result);
+      setIsInspectingBoard(false);
+      setRematchState('idle');
       soundsRef.current.playCheckmate();
+
+      if (gameOverRevealTimerRef.current) {
+        clearTimeout(gameOverRevealTimerRef.current);
+        gameOverRevealTimerRef.current = null;
+      }
+
+      if (result.status === 'CHECKMATE' && capture3DEnabledRef.current) {
+        setShowGameOverCard(false);
+        setActiveCheckmate({
+          from: lastMoveRef.current?.from,
+          to: lastMoveRef.current?.to,
+          attackerPiece: lastMoveRef.current?.attackerPiece,
+          fenAfter: lastConfirmedFenRef.current,
+          capture: lastMoveRef.current?.captureInfo ?? null,
+        });
+      } else {
+        setActiveCheckmate(null);
+        const revealDelayMs = result.status === 'CHECKMATE' ? 900 : 250;
+        setShowGameOverCard(false);
+        gameOverRevealTimerRef.current = setTimeout(() => {
+          setShowGameOverCard(true);
+          gameOverRevealTimerRef.current = null;
+        }, revealDelayMs);
+      }
 
       if (result.winner === roleRef.current) {
         confetti({
@@ -439,6 +501,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
     const handleDrawOffer = () => {
       setIncomingDrawOffer(true);
+    };
+
+    const handleRematchOffer = () => {
+      setRematchState('received');
+      setIsInspectingBoard(false);
+      setShowGameOverCard(true);
     };
 
     const handleChatEmote = ({
@@ -504,6 +572,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket.on(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
     socket.on(SOCKET_EVENTS.GAME_OVER, handleGameOver);
     socket.on(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
+    socket.on(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
     socket.on(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
     socket.on(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
     socket.on(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
@@ -511,6 +580,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     emitJoinRoom();
 
     return () => {
+      if (gameOverRevealTimerRef.current) {
+        clearTimeout(gameOverRevealTimerRef.current);
+        gameOverRevealTimerRef.current = null;
+      }
       socket.off('connect', emitJoinRoom);
       socket.off(SOCKET_EVENTS.ROOM_JOINED, handleRoomJoined);
       socket.off(SOCKET_EVENTS.ROOM_USER_JOINED, handleUserJoined);
@@ -520,6 +593,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
       socket.off(SOCKET_EVENTS.GAME_OVER, handleGameOver);
       socket.off(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
+      socket.off(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
       socket.off(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
       socket.off(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
       socket.off(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
@@ -546,7 +620,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   };
 
   const handleRematch = () => {
+    setRematchState('sent');
     socket?.emit(SOCKET_EVENTS.REMATCH_OFFER, { roomId });
+  };
+
+  const handleAcceptRematch = () => {
+    socket?.emit(SOCKET_EVENTS.REMATCH_ACCEPT, { roomId });
   };
 
   const handleSendEmote = (emoteId: string) => {
@@ -577,15 +656,30 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     emitTimerResumeIfActive();
   }, [emitTimerResumeIfActive]);
 
+  const handleCheckmateComplete = useCallback(() => {
+    setActiveCheckmate(null);
+    if (gameStatusRef.current === 'CHECKMATE') {
+      setShowGameOverCard(true);
+    }
+  }, []);
+
   const handleToggle3DCapture = useCallback(
     (nextEnabled: boolean) => {
       capture3DEnabledRef.current = nextEnabled;
-      if (!nextEnabled && activeCapture) {
-        setActiveCapture(null);
-        emitTimerResumeIfActive();
+      if (!nextEnabled) {
+        if (activeCapture) {
+          setActiveCapture(null);
+          emitTimerResumeIfActive();
+        }
+        if (activeCheckmate) {
+          setActiveCheckmate(null);
+          if (gameStatusRef.current === 'CHECKMATE') {
+            setShowGameOverCard(true);
+          }
+        }
       }
     },
-    [activeCapture, emitTimerResumeIfActive]
+    [activeCapture, activeCheckmate, emitTimerResumeIfActive]
   );
 
   const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
@@ -650,8 +744,18 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             onPieceDrop={onPieceDrop}
             onSquareClick={onSquareClick}
             activeCapture={activeCapture}
+            activeCheckmate={activeCheckmate}
             enable3DCapture={is3DCaptureEnabled}
             onCaptureComplete={handleCaptureComplete}
+            onCheckmateComplete={handleCheckmateComplete}
+            gameOverResult={gameOverResult}
+            showGameOverCard={showGameOverCard}
+            isInspectingBoard={isInspectingBoard}
+            onToggleInspectBoard={setIsInspectingBoard}
+            rematchState={rematchState}
+            onRequestRematch={handleRematch}
+            onAcceptRematch={handleAcceptRematch}
+            onBackHome={() => router.push('/')}
           />
         </div>
 
@@ -718,7 +822,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                   <GameControls
                     onResign={handleResign}
                     onOfferDraw={handleOfferDraw}
-                    onRematch={handleRematch}
+                    onRematch={rematchState === 'received' ? handleAcceptRematch : handleRematch}
+                    rematchState={rematchState}
                     isGameOver={
                       gameStatus === 'CHECKMATE' ||
                       gameStatus === 'DRAW' ||
@@ -809,40 +914,6 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         </div>
       )}
 
-      {/* Game Over Modal */}
-      {gameOverResult && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div
-            className="bg-[var(--surface)] border border-[var(--border)] p-7 sm:p-8 rounded-3xl max-w-md w-full text-center"
-            style={{ boxShadow: 'var(--card-shadow)' }}
-          >
-            <div className="w-16 h-16 rounded-2xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/40 flex items-center justify-center text-[var(--lime-text)] mx-auto mb-4">
-              <Trophy className="w-8 h-8" />
-            </div>
-            <h2 className="text-2xl font-black text-[var(--text)] mb-1">Game Over</h2>
-            <p className="text-sm font-bold text-[var(--lime-text)] mb-4">
-              {gameOverResult.reason}
-            </p>
-
-            <div className="flex flex-col gap-2.5 mt-6">
-              <button
-                type="button"
-                onClick={handleRematch}
-                className="w-full py-3 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] font-extrabold text-sm shadow-sm cursor-pointer transition-colors"
-              >
-                Request Rematch
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push('/')}
-                className="w-full py-2.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--border)] text-[var(--text)] font-semibold text-xs border border-[var(--border)] cursor-pointer transition-colors"
-              >
-                Back to Home
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
