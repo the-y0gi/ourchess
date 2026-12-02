@@ -428,6 +428,355 @@ export const createShatterSystem = (
   return { reset, trigger, step, hide };
 };
 
+const PIECE_HEIGHT_WEIGHT: Record<string, number> = {
+  k: 1.5,
+  q: 1.4,
+  b: 1.2,
+  r: 1.1,
+  n: 1.1,
+  p: 0.75,
+};
+
+/**
+ * Picks an unobstructed 3/4 flank direction around a focal square so taller
+ * neighboring pieces don't block the camera during captures or checkmates.
+ */
+export const chooseUnobstructedCameraDir = (
+  focusPos: THREE.Vector3,
+  attackDir: THREE.Vector3,
+  playerPerspective: 'w' | 'b',
+  staticPieces: Array<{ pos: THREE.Vector3; type: string }>
+): THREE.Vector3 => {
+  const sideSign = playerPerspective === 'b' ? -1 : 1;
+  const normalizedDir = attackDir.clone();
+  normalizedDir.y = 0;
+  if (normalizedDir.lengthSq() < 0.001) {
+    normalizedDir.set(0, 0, -sideSign);
+  } else {
+    normalizedDir.normalize();
+  }
+
+  const perpA = new THREE.Vector3(-normalizedDir.z, 0, normalizedDir.x);
+  const perpB = perpA.clone().negate();
+  const candidateDirs = [
+    new THREE.Vector3(-0.82, 0, sideSign * 0.95).normalize(),
+    new THREE.Vector3(0.82, 0, sideSign * 0.95).normalize(),
+    perpA.clone().multiplyScalar(1.35).addScaledVector(normalizedDir, -0.6).normalize(),
+    perpB.clone().multiplyScalar(1.35).addScaledVector(normalizedDir, -0.6).normalize(),
+  ];
+
+  let bestDir = candidateDirs[0];
+  let bestScore = Infinity;
+
+  candidateDirs.forEach((cand) => {
+    let score = cand.z * sideSign > 0 ? -0.45 : 0.25;
+    staticPieces.forEach((piece) => {
+      const relX = piece.pos.x - focusPos.x;
+      const relZ = piece.pos.z - focusPos.z;
+      const forwardProj = relX * cand.x + relZ * cand.z;
+      if (forwardProj > 0.14 && forwardProj < 2.35) {
+        const lateralDist = Math.abs(relX * cand.z - relZ * cand.x);
+        if (lateralDist < 0.68) {
+          const weight = PIECE_HEIGHT_WEIGHT[piece.type] || 1;
+          score += (0.68 - lateralDist) * weight * 4.0;
+        }
+      }
+    });
+    if (score < bestScore) {
+      bestScore = score;
+      bestDir = cand;
+    }
+  });
+
+  return bestDir;
+};
+
+/**
+ * Picks an unobstructed horizontal direction around the defeated King so it topples
+ * opposite to the check strike (away from attackers) without clipping neighboring pieces.
+ */
+export const chooseOpenToppleDirection = (
+  kingPos: THREE.Vector3,
+  attackDir: THREE.Vector3,
+  obstacles: Array<{ pos: THREE.Vector3 }>
+): THREE.Vector3 => {
+  const away = attackDir.clone();
+  away.y = 0;
+  if (away.lengthSq() < 0.001) away.set(0, 0, -1);
+  else away.normalize();
+
+  const frameHalf = 4 * SQUARE_SIZE + 0.22;
+  let bestDir = away.clone();
+  let bestScore = Infinity;
+
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const cand = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+    // Strong natural instinct: knock the King backward/opposite to the check force
+    const alignment = cand.dot(away);
+    let score = -2.4 * alignment;
+
+    // Sample points along the 1.25-unit King body length so it never clips nearby pieces
+    const samples = [0.38, 0.74, 1.12];
+    samples.forEach((d) => {
+      const sx = kingPos.x + cand.x * d;
+      const sz = kingPos.z + cand.z * d;
+      if (Math.abs(sx) > frameHalf || Math.abs(sz) > frameHalf) {
+        score += 0.18; // gentle preference to stay near board frame when interior is clear
+      }
+      obstacles.forEach((obs) => {
+        const dx = obs.pos.x - sx;
+        const dz = obs.pos.z - sz;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.48) {
+          score += (0.48 - dist) * 28;
+        }
+      });
+    });
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestDir = cand;
+    }
+  }
+
+  return bestDir;
+};
+
+/**
+ * Computes a dramatic 3D hero camera angle & distance so every piece involved
+ * in the checkmate (defeated King + topple tip + checking & supporting pieces) stays framed.
+ */
+export const computeCheckmateFraming = (
+  focalPositions: THREE.Vector3[],
+  preferredDir: THREE.Vector3
+) => {
+  const box = new THREE.Box3();
+  focalPositions.forEach((p) => {
+    box.expandByPoint(new THREE.Vector3(p.x - 0.42, 0, p.z - 0.42));
+    box.expandByPoint(new THREE.Vector3(p.x + 0.42, 0, p.z + 0.42));
+  });
+
+  const center = box.getCenter(new THREE.Vector3());
+  center.y = 0.26;
+  const size = box.getSize(new THREE.Vector3());
+  const span = Math.max(size.x, size.z, 1.65);
+
+  // Lower three-quarter elevation makes the 3D King topple & arcing energy beams pop cleanly
+  const dist = THREE.MathUtils.clamp((span * 0.62) / 0.374, 3.35, 6.25);
+  const camPos = new THREE.Vector3(
+    center.x + preferredDir.x * dist * 0.76,
+    dist * 0.66,
+    center.z + preferredDir.z * dist * 0.76
+  );
+
+  return { center, camPos, dist };
+};
+
+/**
+ * Progressive glowing 3D energy conduit connecting an attacking/supporting piece
+ * to the trapped King or defended piece, drawing smoothly from origin to target.
+ */
+export const createCheckmateBeam = (
+  stageGroup: THREE.Group,
+  fromPos: THREE.Vector3,
+  toPos: THREE.Vector3,
+  isPrimary: boolean
+) => {
+  const beamGroup = new THREE.Group();
+  stageGroup.add(beamGroup);
+
+  const dist = fromPos.distanceTo(toPos);
+  const startY = fromPos.y + 0.48;
+  const endY = toPos.y + (isPrimary ? 0.62 : 0.4);
+  const mid = new THREE.Vector3().lerpVectors(fromPos, toPos, 0.5);
+  mid.y = Math.max(startY, endY) + Math.min(0.56, Math.max(0.18, dist * (isPrimary ? 0.22 : 0.28)));
+
+  const curve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(fromPos.x, startY, fromPos.z),
+    mid,
+    new THREE.Vector3(toPos.x, endY, toPos.z)
+  );
+
+  const colorHex = isPrimary ? 0xf43f5e : 0xd4ff00;
+  const coreRadius = isPrimary ? 0.028 : 0.02;
+
+  const coreGeo = new THREE.TubeGeometry(curve, 36, coreRadius, 12, false);
+  const totalCoreIndices = coreGeo.index ? coreGeo.index.count : 0;
+  if (totalCoreIndices > 0) coreGeo.setDrawRange(0, 0);
+
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0,
+  });
+  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+  beamGroup.add(coreMesh);
+
+  const haloGeo = new THREE.TubeGeometry(curve, 36, coreRadius * 2.25, 12, false);
+  const totalHaloIndices = haloGeo.index ? haloGeo.index.count : 0;
+  if (totalHaloIndices > 0) haloGeo.setDrawRange(0, 0);
+
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+  beamGroup.add(haloMesh);
+
+  const orbGeo = new THREE.SphereGeometry(isPrimary ? 0.062 : 0.044, 16, 16);
+  const orbMat = new THREE.MeshBasicMaterial({
+    color: isPrimary ? 0xffffff : 0xf7fee7,
+    transparent: true,
+    opacity: 0,
+  });
+  const pulseOrb = new THREE.Mesh(orbGeo, orbMat);
+  pulseOrb.visible = false;
+  beamGroup.add(pulseOrb);
+
+  const curvePt = new THREE.Vector3();
+
+  const update = (drawProgress: number, visibility: number, travelPhase: number) => {
+    const draw = THREE.MathUtils.clamp(drawProgress, 0, 1);
+    const v = THREE.MathUtils.clamp(visibility, 0, 1);
+
+    if (totalCoreIndices > 0) {
+      const count = Math.floor((draw * totalCoreIndices) / 3) * 3;
+      coreGeo.setDrawRange(0, count);
+    }
+    if (totalHaloIndices > 0) {
+      const count = Math.floor((draw * totalHaloIndices) / 3) * 3;
+      haloGeo.setDrawRange(0, count);
+    }
+
+    coreMat.opacity = v * (isPrimary ? 0.96 : 0.9);
+    haloMat.opacity = v * (isPrimary ? 0.3 : 0.24);
+
+    if (draw > 0.03 && v > 0.05) {
+      pulseOrb.visible = true;
+      orbMat.opacity = v;
+      // Tip spearheads beam draw-in, then pulses smoothly along the locked trajectory
+      const t = draw < 0.99 ? draw : travelPhase % 1;
+      curve.getPoint(t, curvePt);
+      pulseOrb.position.copy(curvePt);
+      const pulseScale = draw < 0.99 ? 1.25 : 0.85 + Math.sin(travelPhase * Math.PI * 2) * 0.25;
+      pulseOrb.scale.setScalar(pulseScale);
+    } else {
+      pulseOrb.visible = false;
+    }
+  };
+
+  return { beamGroup, update };
+};
+
+export const createDangerFrameMarker = (colorHex = 0xf43f5e) => {
+  const group = new THREE.Group();
+  const half = (SQUARE_SIZE - 0.07) * 0.5;
+  const borderWidth = 0.038;
+  const outer = new THREE.Shape();
+  outer.moveTo(-half, -half);
+  outer.lineTo(half, -half);
+  outer.lineTo(half, half);
+  outer.lineTo(-half, half);
+  outer.closePath();
+
+  const inner = new THREE.Path();
+  const ih = half - borderWidth;
+  inner.moveTo(-ih, -ih);
+  inner.lineTo(ih, -ih);
+  inner.lineTo(ih, ih);
+  inner.lineTo(-ih, ih);
+  inner.closePath();
+  outer.holes.push(inner);
+
+  const frameGeo = new THREE.ShapeGeometry(outer);
+  const frameMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+  });
+  const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+  frameMesh.rotation.x = -Math.PI / 2;
+  group.add(frameMesh);
+
+  // Crisp inner diagonal "X" bars signaling locked/blocked escape square
+  const barLen = (SQUARE_SIZE - 0.24) * Math.SQRT2;
+  const barGeo = new THREE.PlaneGeometry(barLen, 0.022);
+  const crossMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+  });
+  const diagA = new THREE.Mesh(barGeo, crossMat);
+  diagA.rotation.x = -Math.PI / 2;
+  diagA.rotation.z = Math.PI / 4;
+  group.add(diagA);
+
+  const diagB = new THREE.Mesh(barGeo, crossMat);
+  diagB.rotation.x = -Math.PI / 2;
+  diagB.rotation.z = -Math.PI / 4;
+  group.add(diagB);
+
+  group.position.y = 0.055;
+
+  const setOpacity = (opacity: number) => {
+    frameMat.opacity = opacity;
+    crossMat.opacity = opacity * 0.62;
+  };
+
+  return { mesh: group, setOpacity };
+};
+
+/**
+ * Expanding floor shockwave ripple ring for impact bursts (Check strike & King ground slam).
+ */
+export const createShockwaveRing = (colorHex: number, maxScale = 2.4) => {
+  const geo = new THREE.RingGeometry(0.16, 0.22, 44);
+  const mat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.058;
+  mesh.visible = false;
+
+  const update = (progress: number) => {
+    if (progress <= 0 || progress >= 1) {
+      mesh.visible = false;
+      mat.opacity = 0;
+      return;
+    }
+    mesh.visible = true;
+    const eased = 1 - Math.pow(1 - progress, 2.2);
+    mesh.scale.setScalar(0.55 + eased * maxScale);
+    mat.opacity = (1 - progress) * 0.85;
+  };
+
+  return { mesh, update };
+};
+
+export const createGlowRing = (colorHex: number, innerR = 0.21, outerR = 0.27) => {
+  const geo = new THREE.RingGeometry(innerR, outerR, 40);
+  const mat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.056;
+  return { mesh, mat };
+};
+
 export const disposeSceneResources = (scene: THREE.Scene, renderer: THREE.WebGLRenderer) => {
   renderer.dispose();
   scene.traverse((obj) => {

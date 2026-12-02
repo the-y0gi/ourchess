@@ -7,6 +7,7 @@ interface GameControlsProps {
   onResign: () => void;
   onOfferDraw: () => void;
   onRematch?: () => void;
+  rematchState?: 'idle' | 'sent' | 'received';
   isGameOver: boolean;
   isSpectator?: boolean;
 }
@@ -15,6 +16,7 @@ export const GameControls = ({
   onResign,
   onOfferDraw,
   onRematch,
+  rematchState = 'idle',
   isGameOver,
   isSpectator = false,
 }: GameControlsProps) => {
@@ -79,10 +81,19 @@ export const GameControls = ({
         <button
           type="button"
           onClick={onRematch}
-          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg sm:rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-sm transition-transform hover:scale-[1.02] active:scale-95 cursor-pointer"
+          disabled={rematchState === 'sent'}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 text-xs font-black uppercase tracking-wider rounded-lg sm:rounded-xl border shadow-sm transition-transform whitespace-nowrap ${
+            rematchState === 'sent'
+              ? 'bg-[var(--surface-hover)] text-[var(--text-muted)] border-[var(--border)] cursor-default'
+              : 'bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border-[var(--lime-btn-border)] hover:scale-[1.02] active:scale-95 cursor-pointer'
+          }`}
         >
           <RotateCcw className="w-4 h-4 stroke-[2.5]" />
-          Rematch
+          {rematchState === 'received'
+            ? 'Accept Rematch'
+            : rematchState === 'sent'
+            ? 'Rematch Sent...'
+            : 'Rematch'}
         </button>
       )}
     </div>
