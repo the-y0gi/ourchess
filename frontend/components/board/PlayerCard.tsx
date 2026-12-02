@@ -41,10 +41,8 @@ export const PlayerCard = ({
 }: PlayerCardProps) => {
   return (
     <div
-      className={`flex items-center justify-between gap-2 w-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 min-[900px]:px-3.5 min-[900px]:py-3 rounded-xl sm:rounded-2xl min-[900px]:rounded-none border min-[900px]:border-0 shadow-xs min-[900px]:shadow-none transition-all duration-200 ${
-        reaction
-          ? 'bg-[var(--lime-dim)] border-[#d4ff00] ring-2 ring-[#d4ff00]/75 min-[900px]:ring-0 min-[900px]:bg-[var(--lime-dim)]/80 min-[900px]:shadow-[inset_3px_0_0_#d4ff00]'
-          : isTurn
+      className={`flex items-center justify-between gap-2 w-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 min-[900px]:px-3.5 min-[900px]:py-3 rounded-xl sm:rounded-2xl min-[900px]:rounded-none border min-[900px]:border-0 shadow-xs min-[900px]:shadow-none transition-colors duration-200 ${
+        isTurn
           ? 'bg-[var(--surface)] border-[var(--lime-btn-border)] ring-1 ring-[#d4ff00]/50 min-[900px]:ring-0 min-[900px]:bg-[var(--lime-dim)]/45'
           : 'bg-[var(--surface)] border-[var(--border)] min-[900px]:bg-transparent'
       }`}
@@ -69,7 +67,7 @@ export const PlayerCard = ({
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-1.5 h-5 sm:h-6 min-w-0">
             <span className="font-bold text-xs sm:text-sm tracking-tight text-[var(--text)] truncate">
               {username}
             </span>

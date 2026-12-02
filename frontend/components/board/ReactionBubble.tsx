@@ -36,7 +36,7 @@ export const ReactionBubble = ({ reaction }: ReactionBubbleProps) => {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.35, y: -6, transition: { duration: 0.14 } }}
           transition={{ type: 'spring', stiffness: 480, damping: 20 }}
-          className="relative inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-[#d4ff00]/25 border border-[var(--lime-btn-border)] shadow-sm shrink-0 select-none"
+          className="relative inline-flex items-center justify-center h-5 sm:h-6 px-2 rounded-full bg-[#d4ff00]/25 border border-[var(--lime-btn-border)] shadow-xs shrink-0 select-none"
         >
           {/* Expanding pulse glow ring on arrival */}
           <motion.span
@@ -56,7 +56,7 @@ export const ReactionBubble = ({ reaction }: ReactionBubbleProps) => {
               repeat: 2,
               ease: 'easeInOut',
             }}
-            className="relative z-10 text-base sm:text-lg leading-none"
+            className="relative z-10 text-sm sm:text-base leading-none"
           >
             {reaction.emoji}
           </motion.span>

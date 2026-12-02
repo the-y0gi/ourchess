@@ -5,7 +5,33 @@ import { Chessboard } from 'react-chessboard';
 import { Square } from 'chess.js';
 import { customSpiralPieces } from './SpiralChessPieces';
 import { useTheme } from '@/context/ThemeContext';
-import { CaptureShowdown, CaptureEvent } from '@/components/3d/CaptureShowdown';
+import type { CaptureEvent } from '@/components/3d/CaptureShowdown';
+import { CaptureShowdown } from '@/components/3d/CaptureShowdown';
+
+const getOccupiedSquares = (fen: string): Set<string> => {
+  const occupied = new Set<string>();
+  const placement = fen.split(' ')[0];
+  if (!placement) return occupied;
+
+  const files = 'abcdefgh';
+  placement.split('/').forEach((rankStr, rankIdx) => {
+    const rank = 8 - rankIdx;
+    let fileIdx = 0;
+    for (const ch of rankStr) {
+      const emptyCount = Number(ch);
+      if (Number.isInteger(emptyCount) && emptyCount > 0) {
+        fileIdx += emptyCount;
+      } else {
+        if (fileIdx < 8) {
+          occupied.add(`${files[fileIdx]}${rank}`);
+        }
+        fileIdx += 1;
+      }
+    }
+  });
+
+  return occupied;
+};
 
 interface ChessBoardContainerProps {
   fen: string;
@@ -37,35 +63,44 @@ export const ChessBoardContainer = ({
   onCaptureComplete,
 }: ChessBoardContainerProps) => {
   const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const boardOrientation = playerColor === 'b' ? 'black' : 'white';
   const visibleCapture = enable3DCapture ? activeCapture : null;
 
-  // Acid-Lime Square & Legal Move Highlights
+  // Balanced slate/pearl contrast tuned so both White & Black spiral pieces stay crisp in both themes
+  const darkSquareColor = isDark ? '#3a4152' : '#7c879b';
+  const lightSquareColor = isDark ? '#838da3' : '#e3e7f0';
+
+  // Subtle Legal Move Dots, Capture Rings & Clean Selection Highlight
   const customSquareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
+    const occupiedSquares = getOccupiedSquares(fen);
+    const dotColor = isDark ? 'rgba(212, 255, 0, 0.28)' : 'rgba(15, 23, 42, 0.17)';
+    const ringColor = isDark ? 'rgba(212, 255, 0, 0.36)' : 'rgba(15, 23, 42, 0.22)';
 
     if (selectedSquare) {
       styles[selectedSquare] = {
-        backgroundColor: 'rgba(212, 255, 0, 0.36)',
-        boxShadow: 'inset 0 0 12px rgba(212, 255, 0, 0.55)',
+        backgroundColor: 'rgba(212, 255, 0, 0.22)',
+        boxShadow: isDark
+          ? 'inset 0 0 0 2px rgba(212, 255, 0, 0.42)'
+          : 'inset 0 0 0 2px rgba(154, 196, 0, 0.45)',
       };
     }
 
     possibleMoves.forEach((sq) => {
-      styles[sq] = {
-        background:
-          'radial-gradient(circle, #d4ff00 24%, rgba(212, 255, 0, 0.25) 28%, transparent 55%)',
-        borderRadius: '50%',
-      };
+      if (occupiedSquares.has(sq)) {
+        styles[sq] = {
+          background: `radial-gradient(circle, transparent 54%, ${ringColor} 56%, ${ringColor} 63%, transparent 65%)`,
+        };
+      } else {
+        styles[sq] = {
+          background: `radial-gradient(circle, ${dotColor} 13%, transparent 14.8%)`,
+        };
+      }
     });
 
     return styles;
-  }, [selectedSquare, possibleMoves]);
-
-  // Balanced slate/pearl contrast tuned so both White & Black spiral pieces stay crisp in both themes
-  const isDark = theme === 'dark';
-  const darkSquareColor = isDark ? '#3a4152' : '#7c879b';
-  const lightSquareColor = isDark ? '#838da3' : '#e3e7f0';
+  }, [fen, selectedSquare, possibleMoves, isDark]);
 
   return (
     <div
