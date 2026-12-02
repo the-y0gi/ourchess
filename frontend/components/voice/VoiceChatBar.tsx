@@ -7,6 +7,7 @@ interface VoiceChatBarProps {
   isPeerConnected: boolean;
   hasMicPermission: boolean;
   remoteAudioActive: boolean;
+  voiceError?: string | null;
   remoteAudioRef: React.RefObject<HTMLAudioElement | null>;
   onStartVoice: () => void;
   onToggleMute: () => void;
@@ -18,12 +19,21 @@ export const VoiceChatBar = ({
   isPeerConnected,
   hasMicPermission,
   remoteAudioActive,
+  voiceError = null,
   remoteAudioRef,
   onStartVoice,
   onToggleMute,
   isSpectator = false,
 }: VoiceChatBarProps) => {
   if (isSpectator) return null;
+
+  const statusLabel = voiceError
+    ? voiceError
+    : isPeerConnected && hasMicPermission
+    ? 'Voice: Live'
+    : isPeerConnected || remoteAudioActive
+    ? 'Voice: Listening'
+    : 'Voice: Standby';
 
   return (
     <div
@@ -35,13 +45,20 @@ export const VoiceChatBar = ({
       <div className="hidden sm:flex items-center gap-2 min-w-0">
         <span
           className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-            isPeerConnected
+            voiceError
+              ? 'bg-rose-500'
+              : isPeerConnected || remoteAudioActive
               ? 'bg-[var(--dot-live)] animate-pulse shadow-[0_0_8px_var(--dot-live)]'
               : 'bg-[var(--text-muted)] opacity-40'
           }`}
         />
-        <span className="text-xs font-bold tracking-tight text-[var(--text)] truncate">
-          {isPeerConnected ? 'Voice: Live' : 'Voice: Standby'}
+        <span
+          title={voiceError || undefined}
+          className={`text-xs font-bold tracking-tight truncate ${
+            voiceError ? 'text-rose-500' : 'text-[var(--text)]'
+          }`}
+        >
+          {statusLabel}
         </span>
         {remoteAudioActive && (
           <Volume2
@@ -56,6 +73,7 @@ export const VoiceChatBar = ({
           <button
             type="button"
             onClick={onStartVoice}
+            title={voiceError || 'Enable microphone voice chat'}
             className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg sm:rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] text-[11px] sm:text-xs font-extrabold transition-transform hover:scale-[1.02] active:scale-95 shadow-sm cursor-pointer whitespace-nowrap w-full sm:w-auto"
           >
             <PhoneCall className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />

@@ -14,6 +14,7 @@ interface PlayerCardProps {
   isInCheck?: boolean;
   color: 'w' | 'b';
   timeInSeconds: number;
+  hasVoice?: boolean;
   isMuted?: boolean;
   isSpeaking?: boolean;
   isWaiting?: boolean;
@@ -32,6 +33,7 @@ export const PlayerCard = ({
   isInCheck = false,
   color,
   timeInSeconds,
+  hasVoice = false,
   isMuted = true,
   isSpeaking = false,
   isWaiting = false,
@@ -86,9 +88,9 @@ export const PlayerCard = ({
               <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--lime-text)] truncate shrink-0">
                 Share link to start
               </span>
-            ) : isMuted ? (
+            ) : !hasVoice || isMuted ? (
               <span className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[var(--text-muted)] shrink-0">
-                <MicOff className="w-3 h-3" /> Muted
+                <MicOff className="w-3 h-3" /> {hasVoice ? 'Muted' : 'Voice Off'}
               </span>
             ) : (
               <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)] shrink-0">
