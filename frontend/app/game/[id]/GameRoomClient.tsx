@@ -184,7 +184,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     emitTimerResumeRef.current = emitTimerResumeIfActive;
   }, [emitTimerResumeIfActive]);
 
-  // Local Chess Game State Hook
+  //Local Chess Game State Hook
   const handleMoveAttempt = useCallback(
     ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
       soundsRef.current.unlockAudio();
