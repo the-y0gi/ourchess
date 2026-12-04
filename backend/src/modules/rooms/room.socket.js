@@ -1,7 +1,11 @@
-import { RoomService } from './room.service.js';
+import { RoomService, formatRoomData, publicPlayerView } from './room.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { TimerService } from '../timer/timer.service.js';
+import { BotService } from '../bot/bot.service.js';
+import { executeMoveAndBroadcast } from '../game/game.socket.js';
+
+export { formatRoomData };
 
 export const registerRoomHandlers = (io, socket) => {
   // Create Room
@@ -57,9 +61,9 @@ export const registerRoomHandlers = (io, socket) => {
         if (!alreadyInSeat) {
           const canonicalUser =
             role === 'w'
-              ? room.white
+              ? publicPlayerView(room.white)
               : role === 'b'
-              ? room.black
+              ? publicPlayerView(room.black)
               : { ...(user && typeof user === 'object' ? user : {}), socketId: socket.id };
 
           socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_JOINED, {
@@ -75,6 +79,15 @@ export const registerRoomHandlers = (io, socket) => {
           io.to(roomId).emit(SOCKET_EVENTS.GAME_START, {
             room: formatRoomData(room),
           });
+        }
+
+        // Start Bot's opening move right after the matched client renders the game room
+        if (role === 'w' || role === 'b') {
+          if (room.awaitingJoinTimeout) {
+            clearTimeout(room.awaitingJoinTimeout);
+            room.awaitingJoinTimeout = null;
+          }
+          BotService.handleHumanRoomJoined(io, room, executeMoveAndBroadcast);
         }
 
         if (!alreadyInSeat) {
@@ -102,28 +115,4 @@ export const registerRoomHandlers = (io, socket) => {
 
   socket.on(SOCKET_EVENTS.ROOM_LEAVE, handleLeave);
   socket.on('disconnect', handleLeave);
-};
-
-export const formatRoomData = (room) => {
-  return {
-    id: room.id,
-    status: room.status,
-    timeControl: room.timeControl,
-    fen: room.chess.fen(),
-    pgn: room.chess.pgn(),
-    turn: room.chess.turn(),
-    isCheck: room.chess.isCheck(),
-    white: room.white,
-    black: room.black,
-    spectatorCount: room.spectators.length,
-    timers: {
-      whiteTime: room.timers.whiteTime,
-      blackTime: room.timers.blackTime,
-      activePlayer: room.timers.activePlayer,
-      isPaused: TimerService.isPaused(room),
-      moveCount: room.moves.length,
-    },
-    capturedPieces: room.capturedPieces,
-    moves: room.moves,
-  };
 };

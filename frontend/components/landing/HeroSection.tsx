@@ -12,11 +12,11 @@ import {
   Trophy,
   Hourglass,
   Users,
-  Search,
   X,
   Mic,
 } from 'lucide-react';
 import { LiveHeroShowcase } from './LiveHeroShowcase';
+import { KnightBoardLoader } from '@/components/ui/MatchRoomLoader';
 
 export const TIME_PRESETS = [
   { key: 'BULLET_1', label: '1 min', sub: 'Bullet', Icon: Zap },
@@ -53,8 +53,18 @@ export const HeroSection = ({
   onCancelMatchmaking,
   onJoinRoom,
 }: HeroSectionProps) => {
-  const [activeTab, setActiveTab] = useState<PlayTab>('create');
+  const [activeTab, setActiveTab] = useState<PlayTab>('matchmaking');
   const [roomCode, setRoomCode] = useState('');
+
+  const activePreset =
+    TIME_PRESETS.find((preset) => preset.key === selectedTimeControl) || TIME_PRESETS[3];
+
+  const handleTabSwitch = (nextTab: PlayTab) => {
+    if (nextTab !== 'matchmaking' && isSearchingMatch) {
+      onCancelMatchmaking();
+    }
+    setActiveTab(nextTab);
+  };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,22 +128,10 @@ export const HeroSection = ({
             className="mt-5 sm:mt-6 w-full max-w-xl rounded-2xl sm:rounded-[1.85rem] bg-[var(--surface)]/95 backdrop-blur-xl border-2 border-[var(--border)] p-3 sm:p-5 text-left"
             style={{ boxShadow: 'var(--card-shadow)' }}
           >
-            {/* Mode Switch Tabs */}
+            {/* Mode Switch Tabs: Quick Match first -> Create Room -> Join / Watch */}
             <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 rounded-2xl bg-[var(--bg)] border border-[var(--border)] mb-3.5 sm:mb-4">
               <button
-                onClick={() => setActiveTab('create')}
-                className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-all ${
-                  activeTab === 'create'
-                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <Swords className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                <span>Create Room</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('matchmaking')}
+                onClick={() => handleTabSwitch('matchmaking')}
                 className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-all ${
                   activeTab === 'matchmaking'
                     ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
@@ -145,7 +143,19 @@ export const HeroSection = ({
               </button>
 
               <button
-                onClick={() => setActiveTab('join')}
+                onClick={() => handleTabSwitch('create')}
+                className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-all ${
+                  activeTab === 'create'
+                    ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Swords className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span>Create Room</span>
+              </button>
+
+              <button
+                onClick={() => handleTabSwitch('join')}
                 className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-all ${
                   activeTab === 'join'
                     ? 'bg-[#d4ff00] text-zinc-950 shadow-sm border border-[var(--lime-btn-border)]'
@@ -216,16 +226,29 @@ export const HeroSection = ({
                     <ArrowRight className="w-4 h-4 stroke-[2.5]" />
                   </button>
                 ) : isSearchingMatch ? (
-                  <div className="flex items-center justify-between gap-3 py-3 px-4 rounded-2xl bg-[#d4ff00]/15 border border-[#d4ff00]/50">
-                    <div className="flex items-center gap-2.5">
-                      <Search className="w-4 h-4 text-[var(--lime-text)] animate-spin" />
-                      <span className="text-xs sm:text-sm font-bold text-[var(--text)]">
-                        Finding an opponent for you...
-                      </span>
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-center justify-between gap-3 py-2.5 px-3 sm:px-3.5 rounded-2xl bg-[var(--surface-hover)] border border-[#d4ff00]/55 shadow-lg shadow-[#d4ff00]/10"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <KnightBoardLoader sizeClass="w-11 h-11 sm:w-12 sm:h-12" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#d4ff00] animate-pulse shrink-0" />
+                          <span className="text-xs sm:text-sm font-extrabold text-[var(--text)] truncate">
+                            Finding an opponent...
+                          </span>
+                        </div>
+                        <p className="text-[10px] sm:text-[11px] font-semibold text-[var(--text-muted)] truncate mt-0.5">
+                          {activePreset.label} · {activePreset.sub} · Pairing live player
+                        </p>
+                      </div>
                     </div>
                     <button
+                      type="button"
                       onClick={onCancelMatchmaking}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-500 text-xs font-bold border border-rose-500/40 transition-colors"
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-extrabold border border-rose-500/40 transition-colors cursor-pointer shrink-0"
                     >
                       <X className="w-3.5 h-3.5" /> Cancel
                     </button>

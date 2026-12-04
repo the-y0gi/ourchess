@@ -1,5 +1,6 @@
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { GAME_STATUS } from '../../shared/constants/game.js';
+import { publicPlayerView } from '../rooms/room.service.js';
 
 export const CAPTURE_ANIMATION_PAUSE_MS = 2850;
 
@@ -143,6 +144,14 @@ export const TimerService = {
       clearInterval(room.timers.timerInterval);
       room.timers.timerInterval = null;
     }
+    if (room.botMoveTimeout) {
+      clearTimeout(room.botMoveTimeout);
+      room.botMoveTimeout = null;
+    }
+    if (room.botActionTimeout) {
+      clearTimeout(room.botActionTimeout);
+      room.botActionTimeout = null;
+    }
   },
 
   handleTimeout: (io, room, timedOutColor) => {
@@ -150,7 +159,7 @@ export const TimerService = {
     room.status = GAME_STATUS.TIMEOUT;
 
     const winner = timedOutColor === 'w' ? 'b' : 'w';
-    const winnerUser = winner === 'w' ? room.white : room.black;
+    const winnerUser = publicPlayerView(winner === 'w' ? room.white : room.black);
 
     io.to(room.id).emit(SOCKET_EVENTS.TIMER_TIMEOUT, {
       timedOutColor,
