@@ -503,6 +503,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setIncomingDrawOffer(true);
     };
 
+    const handleDrawDecline = () => {
+      setRoomError('Draw offer declined.');
+      setTimeout(() => setRoomError(null), 3000);
+    };
+
     const handleRematchOffer = () => {
       setRematchState('received');
       setIsInspectingBoard(false);
@@ -572,6 +577,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket.on(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
     socket.on(SOCKET_EVENTS.GAME_OVER, handleGameOver);
     socket.on(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
+    socket.on(SOCKET_EVENTS.DRAW_DECLINE, handleDrawDecline);
     socket.on(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
     socket.on(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
     socket.on(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
@@ -593,6 +599,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off(SOCKET_EVENTS.TIMER_TICK, handleTimerTick);
       socket.off(SOCKET_EVENTS.GAME_OVER, handleGameOver);
       socket.off(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
+      socket.off(SOCKET_EVENTS.DRAW_DECLINE, handleDrawDecline);
       socket.off(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
       socket.off(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
       socket.off(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);

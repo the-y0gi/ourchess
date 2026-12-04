@@ -1,12 +1,97 @@
-import { RoomService } from '../rooms/room.service.js';
+import { RoomService, formatRoomData } from '../rooms/room.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { TIME_CONTROLS } from '../../shared/constants/game.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { TimerService } from '../timer/timer.service.js';
-import { formatRoomData } from '../rooms/room.socket.js';
+import { BotService } from '../bot/bot.service.js';
+import { executeMoveAndBroadcast } from '../game/game.socket.js';
 
-// Queues keyed by timeControlKey: e.g. { RAPID_10: [ { socketId, user } ] }
+export const MATCHMAKING_FALLBACK_MS = 15000;
+
+// Queues keyed by timeControlKey: e.g. { RAPID_10: [ { socketId, user, botTimeout } ] }
 const queues = new Map();
+
+const clearQueueEntry = (entry) => {
+  if (entry?.botTimeout) {
+    clearTimeout(entry.botTimeout);
+    entry.botTimeout = null;
+  }
+};
+
+const removeSocketFromQueues = (socketId) => {
+  for (const [key, q] of queues.entries()) {
+    const remaining = [];
+    for (const entry of q) {
+      if (entry.socketId === socketId) {
+        clearQueueEntry(entry);
+      } else {
+        remaining.push(entry);
+      }
+    }
+    queues.set(key, remaining);
+  }
+};
+
+const startMatchedGame = (io, { timeControlKey, player1, socket1, player2, socket2 }) => {
+  // Randomly assign White / Black colors (50/50)
+  const isPlayer1White = Math.random() < 0.5;
+  const whiteUser = isPlayer1White ? player1 : player2;
+  const whiteSocket = isPlayer1White ? socket1 : socket2;
+  const blackUser = isPlayer1White ? player2 : player1;
+  const blackSocket = isPlayer1White ? socket2 : socket1;
+
+  const room = RoomService.createRoom({
+    timeControlKey,
+    creator: whiteSocket ? { ...whiteUser, socketId: whiteSocket.id } : whiteUser,
+  });
+
+  RoomService.joinRoom(
+    room.id,
+    blackSocket ? { ...blackUser, socketId: blackSocket.id } : blackUser
+  );
+
+  if (whiteSocket) whiteSocket.join(room.id);
+  if (blackSocket) blackSocket.join(room.id);
+
+  // If the AI opponent got White, trigger opening move once client enters /game/[id] (with safety fallback)
+  if (room.white?.isBot) {
+    room.awaitingInitialJoin = true;
+    room.awaitingJoinTimeout = setTimeout(() => {
+      const liveRoom = RoomService.getRoom(room.id);
+      if (!liveRoom) return;
+      liveRoom.awaitingJoinTimeout = null;
+      BotService.handleHumanRoomJoined(io, liveRoom, executeMoveAndBroadcast);
+    }, 3500);
+  }
+
+  TimerService.startTimer(io, room);
+
+  const formattedRoom = formatRoomData(room);
+  if (whiteSocket) {
+    whiteSocket.emit(SOCKET_EVENTS.MATCHMAKING_FOUND, {
+      roomId: room.id,
+      role: 'w',
+      room: formattedRoom,
+    });
+  }
+  if (blackSocket) {
+    blackSocket.emit(SOCKET_EVENTS.MATCHMAKING_FOUND, {
+      roomId: room.id,
+      role: 'b',
+      room: formattedRoom,
+    });
+  }
+
+  io.to(room.id).emit(SOCKET_EVENTS.GAME_START, {
+    room: formattedRoom,
+  });
+
+  console.log(
+    `[Matchmaking] Match created: ${room.id} (${room.white?.username || 'Player 1'} vs ${room.black?.username || 'Player 2'})`
+  );
+
+  return room;
+};
 
 export const registerMatchmakingHandlers = (io, socket) => {
   socket.on(
@@ -18,97 +103,69 @@ export const registerMatchmakingHandlers = (io, socket) => {
           : 'RAPID_10';
       const safeUser = user && typeof user === 'object' ? user : {};
 
+      // Clean any prior queue entries for this socket across all time controls
+      removeSocketFromQueues(socket.id);
+
       if (!queues.has(validKey)) {
         queues.set(validKey, []);
       }
 
       const queue = queues.get(validKey);
 
-      // Remove if already in queue
-      const filtered = queue.filter((p) => p.socketId !== socket.id);
-      queues.set(validKey, filtered);
-
-      // Check if another player is waiting in this queue
-      if (filtered.length > 0) {
-        const opponent = filtered.shift(); // Dequeue opponent
-        const player1Socket = io.sockets.sockets.get(opponent.socketId);
-        const player2Socket = socket;
-
-        if (!player1Socket) {
-          // Opponent disconnected, put current player in queue
-          filtered.push({ socketId: socket.id, user: safeUser });
+      // Try pairing with a connected human waiting in this queue
+      while (queue.length > 0) {
+        const opponent = queue.shift();
+        clearQueueEntry(opponent);
+        const opponentSocket = io.sockets.sockets.get(opponent.socketId);
+        if (opponentSocket && opponentSocket.connected) {
+          startMatchedGame(io, {
+            timeControlKey: validKey,
+            player1: opponent.user,
+            socket1: opponentSocket,
+            player2: safeUser,
+            socket2: socket,
+          });
           return;
         }
-
-        // Randomly assign colors
-        const isPlayer1White = Math.random() < 0.5;
-        const whiteUser = isPlayer1White ? opponent.user : safeUser;
-        const whiteSocket = isPlayer1White ? player1Socket : player2Socket;
-
-        const blackUser = isPlayer1White ? safeUser : opponent.user;
-        const blackSocket = isPlayer1White ? player2Socket : player1Socket;
-
-        // Create new Room
-        const room = RoomService.createRoom({
-          timeControlKey: validKey,
-          creator: { ...whiteUser, socketId: whiteSocket.id },
-        });
-
-        // Join black
-        RoomService.joinRoom(room.id, { ...blackUser, socketId: blackSocket.id });
-
-        // Join sockets to room
-        whiteSocket.join(room.id);
-        blackSocket.join(room.id);
-
-        // Start Timers
-        TimerService.startTimer(io, room);
-
-        // Emit MATCHMAKING_FOUND to both
-        whiteSocket.emit(SOCKET_EVENTS.MATCHMAKING_FOUND, {
-          roomId: room.id,
-          role: 'w',
-          room: formatRoomData(room),
-        });
-
-        blackSocket.emit(SOCKET_EVENTS.MATCHMAKING_FOUND, {
-          roomId: room.id,
-          role: 'b',
-          room: formatRoomData(room),
-        });
-
-        io.to(room.id).emit(SOCKET_EVENTS.GAME_START, {
-          room: formatRoomData(room),
-        });
-
-        console.log(
-          `[Matchmaking] Match created: ${room.id} (${whiteUser?.username || 'Player 1'} vs ${blackUser?.username || 'Player 2'})`
-        );
-      } else {
-        // Put player in waiting queue
-        filtered.push({ socketId: socket.id, user: safeUser });
-        console.log(`[Matchmaking] ${safeUser?.username || 'Player'} queued for ${validKey}`);
       }
+
+      // Queue empty: wait up to 15s for a live player before seamless opponent pairing
+      const entry = { socketId: socket.id, user: safeUser, botTimeout: null };
+      entry.botTimeout = setTimeout(() => {
+        entry.botTimeout = null;
+        const currentQueue = queues.get(validKey) || [];
+        queues.set(
+          validKey,
+          currentQueue.filter((p) => p !== entry)
+        );
+
+        const activeSocket = io.sockets.sockets.get(socket.id);
+        if (!activeSocket || !activeSocket.connected) return;
+        if (RoomService.getRoomBySocketId(socket.id)) return;
+
+        const botOpponent = BotService.createBotPlayer(safeUser?.username);
+        startMatchedGame(io, {
+          timeControlKey: validKey,
+          player1: safeUser,
+          socket1: activeSocket,
+          player2: botOpponent,
+          socket2: null,
+        });
+      }, MATCHMAKING_FALLBACK_MS);
+
+      queue.push(entry);
+      console.log(`[Matchmaking] ${safeUser?.username || 'Player'} queued for ${validKey}`);
     })
   );
 
   socket.on(
     SOCKET_EVENTS.MATCHMAKING_LEAVE,
-    safeSocketHandler(({ timeControlKey }) => {
-      if (typeof timeControlKey === 'string' && queues.has(timeControlKey)) {
-        const q = queues.get(timeControlKey).filter((p) => p.socketId !== socket.id);
-        queues.set(timeControlKey, q);
-      }
+    safeSocketHandler(() => {
+      removeSocketFromQueues(socket.id);
     })
   );
 
   socket.on('disconnect', () => {
-    // Clean up queues on disconnect
-    for (const [key, q] of queues.entries()) {
-      queues.set(
-        key,
-        q.filter((p) => p.socketId !== socket.id)
-      );
-    }
+    removeSocketFromQueues(socket.id);
   });
 };

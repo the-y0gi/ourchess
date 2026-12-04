@@ -20,6 +20,70 @@ const sanitizeUsername = (name, fallback) => {
   return trimmed && trimmed !== 'Player' ? trimmed : fallback;
 };
 
+export const publicPlayerView = (player) => {
+  if (!player) return null;
+  return {
+    id: player.id,
+    username: player.username,
+    socketId: player.socketId,
+    isGuest: Boolean(player.isGuest),
+    connected: Boolean(player.connected),
+  };
+};
+
+const clearRoomInternalTimers = (room) => {
+  if (!room) return;
+  if (room.cleanupTimeout) {
+    clearTimeout(room.cleanupTimeout);
+    room.cleanupTimeout = null;
+  }
+  if (room.timers?.timerInterval) {
+    clearInterval(room.timers.timerInterval);
+    room.timers.timerInterval = null;
+  }
+  if (room.timers?.pauseTimeout) {
+    clearTimeout(room.timers.pauseTimeout);
+    room.timers.pauseTimeout = null;
+  }
+  if (room.botMoveTimeout) {
+    clearTimeout(room.botMoveTimeout);
+    room.botMoveTimeout = null;
+  }
+  if (room.botActionTimeout) {
+    clearTimeout(room.botActionTimeout);
+    room.botActionTimeout = null;
+  }
+  if (room.awaitingJoinTimeout) {
+    clearTimeout(room.awaitingJoinTimeout);
+    room.awaitingJoinTimeout = null;
+  }
+};
+
+export const formatRoomData = (room) => {
+  const isPaused = Boolean(room.timers?.pausedUntil && Date.now() < room.timers.pausedUntil);
+  return {
+    id: room.id,
+    status: room.status,
+    timeControl: room.timeControl,
+    fen: room.chess.fen(),
+    pgn: room.chess.pgn(),
+    turn: room.chess.turn(),
+    isCheck: room.chess.isCheck(),
+    white: publicPlayerView(room.white),
+    black: publicPlayerView(room.black),
+    spectatorCount: room.spectators.length,
+    timers: {
+      whiteTime: room.timers.whiteTime,
+      blackTime: room.timers.blackTime,
+      activePlayer: room.timers.activePlayer,
+      isPaused,
+      moveCount: room.moves.length,
+    },
+    capturedPieces: room.capturedPieces,
+    moves: room.moves,
+  };
+};
+
 export const RoomService = {
   getParticipantRole: (room, socketId) => {
     if (!room || !socketId) return null;
@@ -52,6 +116,9 @@ export const RoomService = {
         pauseMoveCount: null,
       },
       cleanupTimeout: null,
+      botMoveTimeout: null,
+      botActionTimeout: null,
+      awaitingInitialJoin: false,
       drawOfferFrom: null,
       rematchOfferFrom: null,
       capturedPieces: {
@@ -67,9 +134,12 @@ export const RoomService = {
         username: sanitizeUsername(creator.username, 'Player 1'),
         socketId: creator.socketId,
         isGuest: !!creator.isGuest,
+        isBot: Boolean(creator.isBot),
         connected: true,
       };
-      playerSocketMap.set(creator.socketId, roomId);
+      if (creator.socketId && !creator.isBot) {
+        playerSocketMap.set(creator.socketId, roomId);
+      }
     }
 
     rooms.set(roomId, newRoom);
@@ -128,9 +198,12 @@ export const RoomService = {
         username: sanitizeUsername(player.username, 'Player 1'),
         socketId: player.socketId,
         isGuest: !!player.isGuest,
+        isBot: Boolean(player.isBot),
         connected: true,
       };
-      playerSocketMap.set(player.socketId, roomId);
+      if (player.socketId && !player.isBot) {
+        playerSocketMap.set(player.socketId, roomId);
+      }
       return { room, role: 'w', alreadyInSeat: false };
     }
 
@@ -140,9 +213,12 @@ export const RoomService = {
         username: sanitizeUsername(player.username, 'Player 2'),
         socketId: player.socketId,
         isGuest: !!player.isGuest,
+        isBot: Boolean(player.isBot),
         connected: true,
       };
-      playerSocketMap.set(player.socketId, roomId);
+      if (player.socketId && !player.isBot) {
+        playerSocketMap.set(player.socketId, roomId);
+      }
       if (room.status === GAME_STATUS.WAITING) {
         room.status = GAME_STATUS.IN_PROGRESS;
       }
@@ -190,23 +266,22 @@ export const RoomService = {
       leftRole = 'spectator';
     }
 
-    // Grace period lets players reload/reconnect without immediately destroying the room
-    const hasConnectedParticipant =
-      Boolean(room.white?.connected) ||
-      Boolean(room.black?.connected) ||
+    // Grace period lets human players reload/reconnect without immediately destroying the room
+    const hasConnectedHuman =
+      Boolean(room.white?.connected && !room.white?.isBot) ||
+      Boolean(room.black?.connected && !room.black?.isBot) ||
       room.spectators.length > 0;
 
-    if (!hasConnectedParticipant && !room.cleanupTimeout) {
+    if (!hasConnectedHuman && !room.cleanupTimeout) {
       room.cleanupTimeout = setTimeout(() => {
         const latest = rooms.get(roomId);
         if (!latest) return;
         const stillEmpty =
-          !latest.white?.connected &&
-          !latest.black?.connected &&
+          !(latest.white?.connected && !latest.white?.isBot) &&
+          !(latest.black?.connected && !latest.black?.isBot) &&
           latest.spectators.length === 0;
         if (stillEmpty) {
-          if (latest.timers.timerInterval) clearInterval(latest.timers.timerInterval);
-          if (latest.timers.pauseTimeout) clearTimeout(latest.timers.pauseTimeout);
+          clearRoomInternalTimers(latest);
           rooms.delete(roomId);
         }
       }, ROOM_EMPTY_GRACE_MS);
@@ -217,13 +292,7 @@ export const RoomService = {
 
   deleteRoom: (roomId) => {
     const room = rooms.get(roomId);
-    if (room?.cleanupTimeout) clearTimeout(room.cleanupTimeout);
-    if (room?.timers.timerInterval) {
-      clearInterval(room.timers.timerInterval);
-    }
-    if (room?.timers.pauseTimeout) {
-      clearTimeout(room.timers.pauseTimeout);
-    }
+    clearRoomInternalTimers(room);
     rooms.delete(roomId);
   },
 

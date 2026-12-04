@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useSyncExternalStore } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket } from '@/hooks/useSocket';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
@@ -33,6 +33,7 @@ export default function HomePage() {
   const [selectedTimeControl, setSelectedTimeControl] = useState('RAPID_10');
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isSearchingMatch, setIsSearchingMatch] = useState(false);
+  const isSearchingRef = useRef(false);
 
   const username = useSyncExternalStore(
     subscribeUsername,
@@ -45,11 +46,12 @@ export default function HomePage() {
     window.dispatchEvent(new Event(USERNAME_EVENT));
   };
 
-  // Handle Matchmaking Found Listener
+  // Handle Matchmaking Found Listener & clean leave if user unmounts while searching
   useEffect(() => {
     if (!socket) return;
 
     const handleMatchFound = ({ roomId }: { roomId: string }) => {
+      isSearchingRef.current = false;
       setIsSearchingMatch(false);
       router.push(`/game/${roomId}`);
     };
@@ -57,6 +59,10 @@ export default function HomePage() {
     socket.on(SOCKET_EVENTS.MATCHMAKING_FOUND, handleMatchFound);
     return () => {
       socket.off(SOCKET_EVENTS.MATCHMAKING_FOUND, handleMatchFound);
+      if (isSearchingRef.current) {
+        isSearchingRef.current = false;
+        socket.emit(SOCKET_EVENTS.MATCHMAKING_LEAVE, {});
+      }
     };
   }, [socket, router]);
 
@@ -81,6 +87,7 @@ export default function HomePage() {
   // Start Quick Matchmaking
   const handleStartMatchmaking = () => {
     if (!socket || !isConnected) return;
+    isSearchingRef.current = true;
     setIsSearchingMatch(true);
 
     socket.emit(SOCKET_EVENTS.MATCHMAKING_JOIN, {
@@ -92,6 +99,7 @@ export default function HomePage() {
   // Cancel Quick Matchmaking
   const handleCancelMatchmaking = () => {
     if (!socket) return;
+    isSearchingRef.current = false;
     socket.emit(SOCKET_EVENTS.MATCHMAKING_LEAVE, {
       timeControlKey: selectedTimeControl,
     });

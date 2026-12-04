@@ -1,4 +1,4 @@
-import { RoomService } from '../rooms/room.service.js';
+import { RoomService, publicPlayerView } from '../rooms/room.service.js';
 import { GAME_STATUS } from '../../shared/constants/game.js';
 
 export const GameService = {
@@ -9,9 +9,13 @@ export const GameService = {
     return null;
   },
 
-  getOpponentSocketId: (room, playerColor) => {
+  getOpponentSeat: (room, playerColor) => {
     if (!room) return null;
-    const opponent = playerColor === 'w' ? room.black : room.white;
+    return playerColor === 'w' ? room.black : room.white;
+  },
+
+  getOpponentSocketId: (room, playerColor) => {
+    const opponent = GameService.getOpponentSeat(room, playerColor);
     return opponent?.connected && opponent?.socketId ? opponent.socketId : null;
   },
 
@@ -84,7 +88,7 @@ export const GameService = {
         gameOverInfo = {
           status: GAME_STATUS.CHECKMATE,
           winner: playerRole,
-          winnerUser: playerRole === 'w' ? room.white : room.black,
+          winnerUser: publicPlayerView(playerRole === 'w' ? room.white : room.black),
           reason: `Checkmate! ${playerRole === 'w' ? 'White' : 'Black'} wins!`,
         };
       } else if (room.chess.isDraw()) {
@@ -126,7 +130,7 @@ export const GameService = {
 
     room.status = GAME_STATUS.RESIGNED;
     const winner = resignedColor === 'w' ? 'b' : 'w';
-    const winnerUser = winner === 'w' ? room.white : room.black;
+    const winnerUser = publicPlayerView(winner === 'w' ? room.white : room.black);
 
     return {
       success: true,
