@@ -426,7 +426,7 @@ export const SpiralRook = ({ color, svgStyle }: PieceProps) => {
   );
 };
 
-// 4. BISHOP — Tall Mitre with Diagonal Cleft & Open Spiral Waist
+// 4. BISHOP — Sculpted Gothic Staunton Mitre with Carved Cleft, Stepped Collar & Open Spiral Waist
 export const SpiralBishop = ({ color, svgStyle }: PieceProps) => {
   const { palette, isWhite } = usePiecePalette(color);
 
@@ -436,68 +436,109 @@ export const SpiralBishop = ({ color, svgStyle }: PieceProps) => {
 
       <PieceBase palette={palette} width={19} />
 
-      {/* 3D Inner Wall Depth */}
+      {/* 3D Inner Wall Depth hugging left-upper cutout edge */}
       <path
-        d="M 54.5 40.5 C 45 51.5, 41 63.5, 43.5 76.5 C 45.5 65, 49.5 52, 56 42.5 Z"
+        d="M 54.4 40.8 C 45.2 51.6, 41.2 63.8, 43.6 76.5 C 45.6 65, 49.4 52.2, 55.8 42.8 Z"
         fill={`url(#${palette.gradInnerWallId})`}
       />
 
-      {/* Slender Body with Open Spiral Cutout */}
+      {/* Slender Architectural Stem with Open Spiral Cutout */}
       <path
         fillRule="evenodd"
-        d="M 41.5 36 L 58.5 36 C 55.5 50, 60.5 66, 66 81.5 L 34 81.5 C 39.5 66, 44.5 50, 41.5 36 Z
-           M 55 40.5 C 58 51.5, 54 64, 43.5 76.5 C 40 64, 44 51.5, 55 40.5 Z"
+        d="M 43 36.4 L 57 36.4 C 54.8 50.2, 60.2 66.2, 65.6 81.5 L 34.4 81.5 C 39.8 66.2, 45.2 50.2, 43 36.4 Z
+           M 54.6 40.8 C 57.4 51.8, 53.6 64.2, 43.6 76.5 C 40.4 64.2, 44.2 51.6, 54.6 40.8 Z"
         fill={`url(#${palette.gradFrontId})`}
         stroke={palette.rimStroke}
         strokeWidth="0.9"
         strokeLinejoin="round"
       />
 
-      {/* Bevel Highlight */}
+      {/* Spiral Cutout Specular Bevel */}
       <path
-        d="M 55 40.5 C 58 51.5, 54 64, 43.5 76.5"
+        d="M 54.6 40.8 C 57.4 51.8, 53.6 64.2, 43.6 76.5"
         fill="none"
         stroke={palette.innerRim}
         strokeWidth="1"
-        opacity="0.65"
+        opacity="0.68"
       />
 
-      {/* Collar Ring */}
+      {/* Refined Stepped Double Collar */}
       <ellipse
         cx="50"
         cy="35.8"
-        rx="9.5"
-        ry="2"
+        rx="8.2"
+        ry="1.6"
         fill={`url(#${palette.gradFrontId})`}
         stroke={palette.rimStroke}
         strokeWidth="0.8"
       />
+      <ellipse
+        cx="50"
+        cy="33.5"
+        rx="10.2"
+        ry="1.85"
+        fill={`url(#${palette.gradCrownId})`}
+        stroke={palette.rimStroke}
+        strokeWidth="0.85"
+      />
 
-      {/* Mitre Head */}
+      {/* Recessed 3D Inner Shadow inside Carved Mitre Cleft */}
       <path
-        d="M 42 34.8 C 38.5 27, 42.5 18.2, 50 15.2 C 57.5 18.2, 61.5 27, 58 34.8 Z"
+        d="M 57.8 20.8 L 49.4 27.1 L 50.6 28.4 L 58.6 22.8 Z"
+        fill={`url(#${palette.gradInnerWallId})`}
+      />
+
+      {/* Pointed Sculpted Staunton Mitre with True Carved Diagonal Cleft */}
+      <path
+        d="M 41.8 33.2
+           C 38.2 26.6, 41.6 18.6, 50 14.8
+           C 54.1 16.6, 56.8 18.8, 57.9 21.0
+           L 49.7 26.8
+           C 49.0 27.3, 49.6 28.5, 50.6 28.1
+           L 58.7 23.0
+           C 59.5 26.6, 59.2 30.2, 58.2 33.2
+           Z"
         fill={`url(#${palette.gradCrownId})`}
         stroke={palette.rimStroke}
         strokeWidth="0.9"
+        strokeLinejoin="round"
       />
 
-      {/* Mitre Cleft */}
+      {/* Crisp Studio Highlights on Mitre Cheek, Cleft Rim & Collar Band */}
       <path
-        d="M 49.5 21.2 L 56.5 27.2"
-        stroke={palette.cleftColor}
-        strokeWidth="2.1"
+        d="M 44.0 29.2 C 42.2 24.4, 44.4 19.2, 48.8 16.4"
+        fill="none"
+        stroke={palette.specular}
+        strokeWidth="0.9"
         strokeLinecap="round"
+        opacity="0.4"
+      />
+      <path
+        d="M 50.8 28.0 L 58.5 23.1"
+        fill="none"
+        stroke={palette.innerRim}
+        strokeWidth="0.75"
+        strokeLinecap="round"
+        opacity="0.75"
+      />
+      <path
+        d="M 42.8 31.6 Q 50 33.0 57.2 31.6"
+        fill="none"
+        stroke={palette.innerRim}
+        strokeWidth="0.75"
+        opacity="0.55"
       />
 
-      {/* Pearl Finial */}
+      {/* Finial Orb & Specular Crown Dot */}
       <circle
         cx="50"
-        cy="12.5"
-        r="2.9"
+        cy="12.3"
+        r="2.55"
         fill={`url(#${palette.gradCrownId})`}
         stroke={palette.rimStroke}
-        strokeWidth="0.8"
+        strokeWidth="0.85"
       />
+      <circle cx="49.2" cy="11.5" r="0.7" fill={palette.specular} opacity="0.55" />
     </svg>
   );
 };
