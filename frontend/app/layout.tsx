@@ -1,7 +1,8 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Urbanist, Cinzel_Decorative } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { PwaServiceWorker } from '@/components/pwa/PwaSupport';
 
 const urbanist = Urbanist({
   subsets: ['latin'],
@@ -17,10 +18,31 @@ const cinzelDecorative = Cinzel_Decorative({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f4f4f6' },
+    { media: '(prefers-color-scheme: dark)', color: '#08080a' },
+  ],
+};
+
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://ourchess.vercel.app'),
+  applicationName: 'Our Chess',
   title: 'Our Chess. — Real-Time Voice Chess & 3D Showdowns',
   description:
     'Our Chess. is a high-contrast modern chess arena with Urbanist typography, Acid-Lime aesthetics, WebRTC real-time voice banter, and 3D spiral piece showdowns.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Our Chess',
+    statusBarStyle: 'black-translucent',
+  },
+  formatDetection: {
+    telephone: false,
+  },
   openGraph: {
     title: 'Our Chess. — Real-Time Voice Chess & 3D Showdowns',
     description:
@@ -45,7 +67,10 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-full flex flex-col font-sans transition-colors duration-200"
       >
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          {children}
+          <PwaServiceWorker />
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -11,6 +11,7 @@ import { AcidStatementShowcase } from '@/components/landing/AcidStatementShowcas
 import { StaggeredStages } from '@/components/landing/StaggeredStages';
 import { SpiralPieceGallery } from '@/components/landing/SpiralPieceGallery';
 import { Footer } from '@/components/landing/Footer';
+import { PwaInstallBanner } from '@/components/pwa/PwaSupport';
 
 const USERNAME_STORAGE_KEY = 'chess_username';
 const USERNAME_EVENT = 'chess-username-change';
@@ -141,6 +142,7 @@ export default function HomePage() {
       </main>
 
       <Footer />
+      <PwaInstallBanner />
     </div>
   );
 }
