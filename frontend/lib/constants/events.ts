@@ -26,7 +26,7 @@ export const SOCKET_EVENTS = {
   TIMER_RESUME: 'timer:resume',
   TIMER_TIMEOUT: 'timer:timeout',
 
-  // WebRTC Voice Communication
+  //WebRTC Voice Communication
   WEBRTC_OFFER: 'webrtc:offer',
   WEBRTC_ANSWER: 'webrtc:answer',
   WEBRTC_ICE_CANDIDATE: 'webrtc:ice_candidate',
