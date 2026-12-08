@@ -2,12 +2,12 @@
 
 import { useMemo } from 'react';
 import {
-  SpiralBishop,
-  SpiralKnight,
-  SpiralPawn,
-  SpiralQueen,
-  SpiralRook,
-} from './SpiralChessPieces';
+  NeoBishop,
+  NeoKnight,
+  NeoPawn,
+  NeoQueen,
+  NeoRook,
+} from './NeoChessPieces';
 
 interface CapturedPiecesTrayProps {
   captured: Array<{ type: string; color: string }>;
@@ -29,15 +29,15 @@ const renderMiniPiece = (type: string, color: 'w' | 'b', size: number) => {
   const style = { width: size, height: size };
   switch (type.toLowerCase()) {
     case 'q':
-      return <SpiralQueen color={color} svgStyle={style} />;
+      return <NeoQueen color={color} svgStyle={style} />;
     case 'r':
-      return <SpiralRook color={color} svgStyle={style} />;
+      return <NeoRook color={color} svgStyle={style} />;
     case 'b':
-      return <SpiralBishop color={color} svgStyle={style} />;
+      return <NeoBishop color={color} svgStyle={style} />;
     case 'n':
-      return <SpiralKnight color={color} svgStyle={style} />;
+      return <NeoKnight color={color} svgStyle={style} />;
     default:
-      return <SpiralPawn color={color} svgStyle={style} />;
+      return <NeoPawn color={color} svgStyle={style} />;
   }
 };
 

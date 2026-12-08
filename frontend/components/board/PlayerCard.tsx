@@ -2,7 +2,7 @@
 
 import { Check, Mic, MicOff, Share2 } from 'lucide-react';
 import { GameTimer } from './GameTimer';
-import { SpiralKing } from './SpiralChessPieces';
+import { NeoKing } from './NeoChessPieces';
 import { CapturedPiecesTray } from './CapturedPiecesTray';
 import { PlayerReactionState, ReactionBubble } from './ReactionBubble';
 
@@ -60,7 +60,7 @@ export const PlayerCard = ({
               : 'bg-[#e4e8f0] border-zinc-300'
           }`}
         >
-          <SpiralKing color={color} svgStyle={{ width: 22, height: 22 }} />
+          <NeoKing color={color} svgStyle={{ width: 22, height: 22 }} />
           <span
             className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded sm:rounded-md border border-[var(--surface)] flex items-center justify-center text-[8px] sm:text-[9px] font-black leading-none ${
               color === 'w' ? 'bg-white text-zinc-900' : 'bg-zinc-900 text-white'

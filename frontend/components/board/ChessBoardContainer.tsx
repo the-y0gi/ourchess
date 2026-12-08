@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Square } from 'chess.js';
 import { Eye, RotateCcw, Trophy, X } from 'lucide-react';
-import { customSpiralPieces } from './SpiralChessPieces';
+import { customNeoPieces } from './NeoChessPieces';
 import { useTheme } from '@/context/ThemeContext';
 import type { CaptureEvent, CheckmateShowcaseEvent } from '@/components/3d/CaptureShowdown';
 import { CaptureShowdown } from '@/components/3d/CaptureShowdown';
@@ -164,7 +164,7 @@ export const ChessBoardContainer = ({
           id: 'live-match-board',
           position: fen,
           boardOrientation,
-          pieces: customSpiralPieces,
+          pieces: customNeoPieces,
           dragActivationDistance: 6,
           canDragPiece: ({ piece }) =>
             !hasActive3D &&
