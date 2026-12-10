@@ -5,6 +5,7 @@ import { GameTimer } from './GameTimer';
 import { NeoKing } from './NeoChessPieces';
 import { CapturedPiecesTray } from './CapturedPiecesTray';
 import { PlayerReactionState, ReactionBubble } from './ReactionBubble';
+import { VoiceWave } from '@/components/voice/VoiceWave';
 
 interface PlayerCardProps {
   username: string;
@@ -17,6 +18,7 @@ interface PlayerCardProps {
   hasVoice?: boolean;
   isMuted?: boolean;
   isSpeaking?: boolean;
+  voiceLevel?: number;
   isWaiting?: boolean;
   copiedLink?: boolean;
   onShareLink?: () => void;
@@ -36,6 +38,7 @@ export const PlayerCard = ({
   hasVoice = false,
   isMuted = true,
   isSpeaking = false,
+  voiceLevel = 0,
   isWaiting = false,
   copiedLink = false,
   onShareLink,
@@ -43,6 +46,9 @@ export const PlayerCard = ({
   opponentCaptured = [],
   reaction = null,
 }: PlayerCardProps) => {
+  const isVoiceLive = !isWaiting && hasVoice && !isMuted;
+  const speakingNow = isVoiceLive && isSpeaking;
+
   return (
     <div
       className={`flex items-center justify-between gap-2 w-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 min-[900px]:px-3.5 min-[900px]:py-3 rounded-xl sm:rounded-2xl min-[900px]:rounded-none border min-[900px]:border-0 shadow-xs min-[900px]:shadow-none transition-colors duration-200 ${
@@ -51,13 +57,17 @@ export const PlayerCard = ({
           : 'bg-[var(--surface)] border-[var(--border)] min-[900px]:bg-transparent'
       }`}
     >
-      {/* Player Identity with Sculpted Spiral King Avatar */}
+      {/* Player Identity with Sculpted Neo King Avatar */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <div
-          className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl border flex items-center justify-center shrink-0 ${
+          className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl border flex items-center justify-center shrink-0 transition-all duration-150 ${
             color === 'w'
               ? 'bg-[#23262f] border-zinc-700'
               : 'bg-[#e4e8f0] border-zinc-300'
+          } ${
+            speakingNow
+              ? 'ring-2 ring-[#d4ff00] shadow-[0_0_12px_rgba(212,255,0,0.48)] scale-[1.03]'
+              : ''
           }`}
         >
           <NeoKing color={color} svgStyle={{ width: 22, height: 22 }} />
@@ -93,9 +103,10 @@ export const PlayerCard = ({
                 <MicOff className="w-3 h-3" /> {hasVoice ? 'Muted' : 'Voice Off'}
               </span>
             ) : (
-              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)] shrink-0">
-                <Mic className={`w-3 h-3 ${isSpeaking ? 'animate-bounce' : ''}`} />
-                {isSpeaking ? 'Speaking...' : 'Voice Live'}
+              <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)] shrink-0">
+                <Mic className="w-3 h-3 shrink-0" />
+                <span>{speakingNow ? 'Speaking' : 'Voice Live'}</span>
+                {speakingNow && <VoiceWave active speaking level={voiceLevel} size="xs" />}
               </span>
             )}
 

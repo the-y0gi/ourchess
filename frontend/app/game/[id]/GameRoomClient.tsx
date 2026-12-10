@@ -260,6 +260,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     isPeerConnected,
     hasMicPermission,
     remoteAudioActive,
+    isLocalSpeaking,
+    localVoiceLevel,
+    isRemoteSpeaking,
+    remoteVoiceLevel,
     voiceError,
     remoteAudioRef,
     startVoice,
@@ -976,6 +980,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               timeInSeconds={topTime}
               hasVoice={peerVoiceState[topColor].hasVoice}
               isMuted={peerVoiceState[topColor].isMuted}
+              isSpeaking={
+                role !== 'spectator' &&
+                peerVoiceState[topColor].hasVoice &&
+                !peerVoiceState[topColor].isMuted &&
+                isRemoteSpeaking
+              }
+              voiceLevel={
+                role !== 'spectator' && !peerVoiceState[topColor].isMuted ? remoteVoiceLevel : 0
+              }
               isWaiting={gameStatus === 'WAITING' && !topPlayer}
               copiedLink={copiedLink}
               onShareLink={handleCopyLink}
@@ -1047,6 +1060,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                     isPeerConnected={isPeerConnected}
                     hasMicPermission={hasMicPermission}
                     remoteAudioActive={remoteAudioActive}
+                    isLocalSpeaking={isLocalSpeaking}
+                    localVoiceLevel={localVoiceLevel}
+                    isRemoteSpeaking={isRemoteSpeaking}
+                    remoteVoiceLevel={remoteVoiceLevel}
                     voiceError={voiceError}
                     remoteAudioRef={remoteAudioRef}
                     onStartVoice={startVoice}
@@ -1083,6 +1100,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               timeInSeconds={bottomTime}
               hasVoice={role === 'spectator' ? peerVoiceState[bottomColor].hasVoice : hasMicPermission}
               isMuted={role === 'spectator' ? peerVoiceState[bottomColor].isMuted : isMuted}
+              isSpeaking={role !== 'spectator' && hasMicPermission && !isMuted && isLocalSpeaking}
+              voiceLevel={role !== 'spectator' && !isMuted ? localVoiceLevel : 0}
               captured={capturedPieces[bottomColor]}
               opponentCaptured={capturedPieces[topColor]}
               reaction={playerReactions[bottomColor]}

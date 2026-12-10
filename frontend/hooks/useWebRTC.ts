@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { Socket } from 'socket.io-client';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { RTC_CONFIG } from '@/lib/webrtc/peerConnection';
+import { createStreamAudioMonitor } from '@/lib/webrtc/audioLevelMonitor';
 
 interface UseWebRTCProps {
   socket: Socket | null;
@@ -29,10 +30,16 @@ export const useWebRTC = ({
   const [hasMicPermission, setHasMicPermission] = useState(false);
   const [remoteAudioActive, setRemoteAudioActive] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [isLocalSpeaking, setIsLocalSpeaking] = useState(false);
+  const [localVoiceLevel, setLocalVoiceLevel] = useState(0);
+  const [isRemoteSpeaking, setIsRemoteSpeaking] = useState(false);
+  const [remoteVoiceLevel, setRemoteVoiceLevel] = useState(0);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const localMonitorCleanupRef = useRef<(() => void) | null>(null);
+  const remoteMonitorCleanupRef = useRef<(() => void) | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const makingOfferRef = useRef(false);
   const ignoreOfferRef = useRef(false);
@@ -87,11 +94,26 @@ export const useWebRTC = ({
     }
   }, []);
 
+  const stopRemoteMonitor = useCallback(() => {
+    remoteMonitorCleanupRef.current?.();
+    remoteMonitorCleanupRef.current = null;
+    setIsRemoteSpeaking(false);
+    setRemoteVoiceLevel(0);
+  }, []);
+
+  const stopLocalMonitor = useCallback(() => {
+    localMonitorCleanupRef.current?.();
+    localMonitorCleanupRef.current = null;
+    setIsLocalSpeaking(false);
+    setLocalVoiceLevel(0);
+  }, []);
+
   const resetPeerConnection = useCallback(() => {
     closePeerOnly();
+    stopRemoteMonitor();
     setIsPeerConnected(false);
     setRemoteAudioActive(false);
-  }, [closePeerOnly]);
+  }, [closePeerOnly, stopRemoteMonitor]);
 
   const getOrCreatePeerConnection = useCallback(() => {
     if (pcRef.current && pcRef.current.signalingState !== 'closed') {
@@ -123,6 +145,14 @@ export const useWebRTC = ({
           // Will resume once the user interacts or unmutes
         });
         setRemoteAudioActive(true);
+        stopRemoteMonitor();
+        remoteMonitorCleanupRef.current = createStreamAudioMonitor(
+          remoteStream,
+          ({ level, isSpeaking }) => {
+            setRemoteVoiceLevel(level);
+            setIsRemoteSpeaking(isSpeaking);
+          }
+        );
       }
     };
 
@@ -142,7 +172,7 @@ export const useWebRTC = ({
     pc.oniceconnectionstatechange = syncConnectionState;
 
     return pc;
-  }, [socket, roomId, attachLocalTracks, resetPeerConnection]);
+  }, [socket, roomId, attachLocalTracks, resetPeerConnection, stopRemoteMonitor]);
 
   const sendOffer = useCallback(
     async (pc: RTCPeerConnection) => {
@@ -358,20 +388,47 @@ export const useWebRTC = ({
     sendOffer,
   ]);
 
+  // Monitor local mic stream volume while unmuted so UI waves react cleanly to live speech
+  useEffect(() => {
+    if (isSpectator || !hasMicPermission || isMuted || !localStreamRef.current) {
+      stopLocalMonitor();
+      return;
+    }
+
+    stopLocalMonitor();
+    localMonitorCleanupRef.current = createStreamAudioMonitor(
+      localStreamRef.current,
+      ({ level, isSpeaking }) => {
+        setLocalVoiceLevel(level);
+        setIsLocalSpeaking(isSpeaking);
+      }
+    );
+
+    return () => {
+      stopLocalMonitor();
+    };
+  }, [isSpectator, hasMicPermission, isMuted, stopLocalMonitor]);
+
   // Full cleanup on unmount
   useEffect(() => {
     return () => {
+      stopLocalMonitor();
+      stopRemoteMonitor();
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
       closePeerOnly();
     };
-  }, [closePeerOnly]);
+  }, [closePeerOnly, stopLocalMonitor, stopRemoteMonitor]);
 
   return {
     isMuted,
     isPeerConnected: isSpectator ? false : isPeerConnected,
     hasMicPermission,
     remoteAudioActive: isSpectator ? false : remoteAudioActive,
+    isLocalSpeaking: isSpectator || isMuted ? false : isLocalSpeaking,
+    localVoiceLevel: isSpectator || isMuted ? 0 : localVoiceLevel,
+    isRemoteSpeaking: isSpectator ? false : isRemoteSpeaking,
+    remoteVoiceLevel: isSpectator ? 0 : remoteVoiceLevel,
     voiceError,
     remoteAudioRef,
     startVoice,

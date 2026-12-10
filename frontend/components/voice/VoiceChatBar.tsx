@@ -1,12 +1,17 @@
 'use client';
 
 import { Mic, MicOff, PhoneCall, Volume2 } from 'lucide-react';
+import { VoiceWave } from './VoiceWave';
 
 interface VoiceChatBarProps {
   isMuted: boolean;
   isPeerConnected: boolean;
   hasMicPermission: boolean;
   remoteAudioActive: boolean;
+  isLocalSpeaking?: boolean;
+  localVoiceLevel?: number;
+  isRemoteSpeaking?: boolean;
+  remoteVoiceLevel?: number;
   voiceError?: string | null;
   remoteAudioRef: React.RefObject<HTMLAudioElement | null>;
   onStartVoice: () => void;
@@ -19,6 +24,10 @@ export const VoiceChatBar = ({
   isPeerConnected,
   hasMicPermission,
   remoteAudioActive,
+  isLocalSpeaking = false,
+  localVoiceLevel = 0,
+  isRemoteSpeaking = false,
+  remoteVoiceLevel = 0,
   voiceError = null,
   remoteAudioRef,
   onStartVoice,
@@ -27,12 +36,20 @@ export const VoiceChatBar = ({
 }: VoiceChatBarProps) => {
   if (isSpectator) return null;
 
+  const isLocalVoiceOn = hasMicPermission && !isMuted;
+  const anySpeaking = (isLocalVoiceOn && isLocalSpeaking) || isRemoteSpeaking;
+  const peakLevel = Math.max(isLocalVoiceOn ? localVoiceLevel : 0, remoteVoiceLevel);
+
   const statusLabel = voiceError
     ? voiceError
     : isPeerConnected && hasMicPermission
-    ? 'Voice: Live'
+    ? anySpeaking
+      ? 'Voice: Speaking'
+      : 'Voice: Live'
     : isPeerConnected || remoteAudioActive
-    ? 'Voice: Listening'
+    ? isRemoteSpeaking
+      ? 'Voice: Speaking'
+      : 'Voice: Listening'
     : 'Voice: Standby';
 
   return (
@@ -60,10 +77,13 @@ export const VoiceChatBar = ({
         >
           {statusLabel}
         </span>
-        {remoteAudioActive && (
+        {anySpeaking && (
+          <VoiceWave active speaking level={peakLevel} size="sm" />
+        )}
+        {remoteAudioActive && !isRemoteSpeaking && (
           <Volume2
-            aria-label="Opponent audio active"
-            className="w-3.5 h-3.5 text-[var(--lime-text)] animate-pulse shrink-0"
+            aria-label="Opponent audio connected"
+            className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0"
           />
         )}
       </div>
