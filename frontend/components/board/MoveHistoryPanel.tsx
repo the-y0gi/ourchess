@@ -2,12 +2,19 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { Swords } from 'lucide-react';
+import { MoveNavToolbar } from './MoveReviewControls';
 
 interface MoveHistoryPanelProps {
   moves: string[];
   gameStatus: string;
   activePlayerColor: 'w' | 'b';
   userRole: 'w' | 'b' | 'spectator';
+  activeMoveIndex: number | null;
+  onSelectMove: (index: number) => void;
+  onFirst: () => void;
+  onBack: () => void;
+  onForward: () => void;
+  onLive: () => void;
 }
 
 interface PairedMoveRow {
@@ -23,8 +30,18 @@ export const MoveHistoryPanel = ({
   gameStatus,
   activePlayerColor,
   userRole,
+  activeMoveIndex,
+  onSelectMove,
+  onFirst,
+  onBack,
+  onForward,
+  onLive,
 }: MoveHistoryPanelProps) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const activeMoveBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const highlightedIndex =
+    moves.length === 0 ? -1 : activeMoveIndex === null ? moves.length - 1 : activeMoveIndex;
 
   const pairedMoves = useMemo<PairedMoveRow[]>(() => {
     const rows: PairedMoveRow[] = [];
@@ -41,10 +58,12 @@ export const MoveHistoryPanel = ({
   }, [moves]);
 
   useEffect(() => {
-    if (scrollRef.current) {
+    if (activeMoveIndex === null && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    } else if (activeMoveBtnRef.current) {
+      activeMoveBtnRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-  }, [moves.length]);
+  }, [moves.length, activeMoveIndex]);
 
   const statusText =
     gameStatus === 'WAITING'
@@ -83,7 +102,7 @@ export const MoveHistoryPanel = ({
         </span>
       </div>
 
-      {/* Scrollable Algebraic Move Notation Sheet */}
+      {/* Scrollable Clickable Algebraic Move Notation Sheet */}
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2">
         {pairedMoves.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 py-6">
@@ -95,46 +114,68 @@ export const MoveHistoryPanel = ({
             <p className="text-[11px] text-[var(--text-muted)] mt-1">
               {gameStatus === 'WAITING'
                 ? 'Share the room invite link above — clocks begin once both players join.'
-                : 'White moves first. Captures trigger live 3D slow-motion shatter!' }
+                : 'White moves first. Captures trigger live 3D slow-motion shatter!'}
             </p>
           </div>
         ) : (
           <div className="space-y-0.5 font-mono text-xs">
             {pairedMoves.map((row) => {
-              const isLatestWhite = row.whiteIdx === moves.length - 1;
-              const isLatestBlack = row.blackIdx === moves.length - 1;
+              const isSelectedWhite = highlightedIndex === row.whiteIdx;
+              const isSelectedBlack =
+                row.blackIdx !== undefined && highlightedIndex === row.blackIdx;
               return (
                 <div
                   key={row.moveNumber}
-                  className="grid grid-cols-[36px_1fr_1fr] items-center rounded-lg px-2 py-1 odd:bg-[var(--bg)]/40"
+                  className="grid grid-cols-[36px_1fr_1fr] items-center rounded-lg px-2 py-0.5 odd:bg-[var(--bg)]/40"
                 >
                   <span className="text-[var(--text-muted)] font-semibold select-none">
                     {row.moveNumber}.
                   </span>
-                  <span
-                    className={`px-2 py-0.5 rounded font-bold w-fit ${
-                      isLatestWhite
-                        ? 'bg-[var(--lime-dim)] text-[var(--lime-text)]'
-                        : 'text-[var(--text)]'
+                  <button
+                    ref={isSelectedWhite ? activeMoveBtnRef : undefined}
+                    type="button"
+                    onClick={() => onSelectMove(row.whiteIdx)}
+                    className={`px-2 py-0.5 rounded font-bold w-fit text-left transition-colors cursor-pointer ${
+                      isSelectedWhite
+                        ? 'bg-[#d4ff00] text-zinc-950 font-black shadow-xs'
+                        : 'text-[var(--text)] hover:bg-[var(--surface-hover)]'
                     }`}
                   >
                     {row.white}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded font-bold w-fit ${
-                      isLatestBlack
-                        ? 'bg-[var(--lime-dim)] text-[var(--lime-text)]'
-                        : 'text-[var(--text)]'
-                    }`}
-                  >
-                    {row.black || ''}
-                  </span>
+                  </button>
+                  {row.black && row.blackIdx !== undefined ? (
+                    <button
+                      ref={isSelectedBlack ? activeMoveBtnRef : undefined}
+                      type="button"
+                      onClick={() => onSelectMove(row.blackIdx!)}
+                      className={`px-2 py-0.5 rounded font-bold w-fit text-left transition-colors cursor-pointer ${
+                        isSelectedBlack
+                          ? 'bg-[#d4ff00] text-zinc-950 font-black shadow-xs'
+                          : 'text-[var(--text)] hover:bg-[var(--surface-hover)]'
+                      }`}
+                    >
+                      {row.black}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* Desktop Move Scrubber Controls (|<, Back, Live/Index, Forward, >|) */}
+      <MoveNavToolbar
+        totalMoves={moves.length}
+        activeMoveIndex={activeMoveIndex}
+        onFirst={onFirst}
+        onBack={onBack}
+        onForward={onForward}
+        onLive={onLive}
+        variant="desktop"
+      />
     </div>
   );
 };

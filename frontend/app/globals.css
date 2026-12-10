@@ -127,12 +127,12 @@ body {
 }
 
 .chess-arena-board {
-  width: min(100%, max(260px, calc(100dvh - 252px)));
+  width: min(100%, max(248px, calc(100dvh - 282px)));
 }
 
 @media (min-width: 640px) {
   .chess-arena-board {
-    width: min(100%, calc(100dvh - 296px), 700px);
+    width: min(100%, calc(100dvh - 314px), 700px);
   }
 }
 
@@ -161,8 +161,16 @@ body {
 
 @media (min-width: 640px) {
   .chess-hud-match-width {
-    max-width: min(100%, calc(100dvh - 296px), 700px);
+    max-width: min(100%, calc(100dvh - 314px), 700px);
   }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (min-width: 900px) {

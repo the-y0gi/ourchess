@@ -7,7 +7,13 @@ interface UseChessGameProps {
   initialFen?: string;
   playerColor?: 'w' | 'b' | 'spectator';
   isGameActive?: boolean;
-  onMoveAttempt?: (move: { from: string; to: string; promotion?: string }) => void;
+  onMoveAttempt?: (move: {
+    from: string;
+    to: string;
+    promotion?: string;
+    san?: string;
+    fenAfter?: string;
+  }) => void;
 }
 
 export const useChessGame = ({
@@ -74,6 +80,8 @@ export const useChessGame = ({
           from,
           to,
           promotion: moveResult.promotion,
+          san: moveResult.san,
+          fenAfter: nextFen,
         });
         return true;
       } catch {
