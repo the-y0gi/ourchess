@@ -288,3 +288,17 @@ body {
 .animate-knight-square {
   animation: knight-square-glow 3.6s steps(1, end) infinite;
 }
+
+@keyframes voice-wave-bounce {
+  0%, 100% {
+    transform: scaleY(0.62);
+  }
+  50% {
+    transform: scaleY(1.12);
+  }
+}
+
+.animate-voice-wave {
+  transform-origin: center;
+  animation: voice-wave-bounce 0.56s ease-in-out infinite;
+}
