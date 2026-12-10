@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import { ArrowLeft } from 'lucide-react';
@@ -17,6 +17,15 @@ import { PlayerReactionState } from '@/components/board/ReactionBubble';
 import { CapturedPiecesTray } from '@/components/board/CapturedPiecesTray';
 import { GameControls } from '@/components/board/GameControls';
 import { MoveHistoryPanel } from '@/components/board/MoveHistoryPanel';
+import { MoveNavToolbar } from '@/components/board/MoveReviewControls';
+import { MobileMoveStrip } from '@/components/board/MobileMoveStrip';
+import {
+  STARTING_FEN,
+  MoveTimelineEntry,
+  RawRoomMove,
+  buildTimelineFromMoves,
+  inspectFenStatus,
+} from '@/lib/chess/moveTimeline';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
 import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
 import type { CaptureEvent, CheckmateShowcaseEvent } from '@/components/3d/CaptureShowdown';
@@ -50,7 +59,7 @@ interface RoomPayload {
   black: RoomPlayer | null;
   status: string;
   fen: string;
-  moves?: Array<{ san: string }>;
+  moves?: RawRoomMove[];
   timers?: RoomTimers;
   capturedPieces?: {
     w: CapturedPieceItem[];
@@ -96,8 +105,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [activeCapture, setActiveCapture] = useState<CaptureEvent | null>(null);
   const [activeCheckmate, setActiveCheckmate] = useState<CheckmateShowcaseEvent | null>(null);
 
-  // Move History
-  const [moveHistory, setMoveHistory] = useState<string[]>([]);
+  // Move History Timeline & Interactive Board Review Index (null = synced to Live move)
+  const [moveTimeline, setMoveTimeline] = useState<MoveTimelineEntry[]>([]);
+  const [optimisticLastMove, setOptimisticLastMove] = useState<MoveTimelineEntry | null>(null);
+  const [reviewMoveIndex, setReviewMoveIndex] = useState<number | null>(null);
+  const moveHistory = useMemo(() => moveTimeline.map((m) => m.san), [moveTimeline]);
 
   // Quick Emoji Reactions (displayed right beside each player's name)
   const [playerReactions, setPlayerReactions] = useState<{
@@ -186,13 +198,29 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   //Local Chess Game State Hook
   const handleMoveAttempt = useCallback(
-    ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
+    ({
+      from,
+      to,
+      promotion,
+      san,
+      fenAfter,
+    }: {
+      from: string;
+      to: string;
+      promotion?: string;
+      san?: string;
+      fenAfter?: string;
+    }) => {
       soundsRef.current.unlockAudio();
       if (!socket) return;
       if (gameStatusRef.current !== 'IN_PROGRESS') {
         setRoomError('Match has not started yet — share the invite link with your opponent.');
         setTimeout(() => setRoomError(null), 3500);
         return;
+      }
+      if (san && fenAfter) {
+        setOptimisticLastMove({ san, from, to, fen: fenAfter });
+        setReviewMoveIndex(null);
       }
       socket.emit(SOCKET_EVENTS.GAME_MOVE, {
         roomId,
@@ -279,7 +307,14 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setActivePlayerColor(activePlayerColorRef.current);
       setIsTimerPaused(Boolean(room.timers?.isPaused));
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
-      setMoveHistory((room.moves || []).map((m) => m.san));
+      const initialTimeline = buildTimelineFromMoves(room.moves || []);
+      setMoveTimeline(initialTimeline);
+      setOptimisticLastMove(null);
+      setReviewMoveIndex(null);
+      const latestEntry = initialTimeline[initialTimeline.length - 1];
+      lastMoveRef.current = latestEntry
+        ? { from: latestEntry.from, to: latestEntry.to }
+        : null;
       syncFen(room.fen);
       setHasJoinedRoom(true);
 
@@ -363,7 +398,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setActiveCheckmate(null);
       lastMoveRef.current = null;
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
-      setMoveHistory((room.moves || []).map((m) => m.san));
+      setMoveTimeline([]);
+      setOptimisticLastMove(null);
+      setReviewMoveIndex(null);
       setGameOverResult(null);
       setShowGameOverCard(false);
       setIsInspectingBoard(false);
@@ -395,10 +432,28 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         attackerPiece: move?.promotion || move?.piece,
         captureInfo: captureInfo ?? null,
       };
-      syncFen(newFen);
-      if (move?.san) {
-        setMoveHistory((prev) => [...prev, move.san!]);
+      setOptimisticLastMove(null);
+      if (move?.san && move?.from && move?.to) {
+        setMoveTimeline((prev) => {
+          const prevLast = prev[prev.length - 1];
+          if (
+            prevLast &&
+            prevLast.fen === newFen &&
+            prevLast.from === move.from &&
+            prevLast.to === move.to
+          ) {
+            return prev;
+          }
+          return [
+            ...prev,
+            { san: move.san!, from: move.from!, to: move.to!, fen: newFen },
+          ];
+        });
       }
+      if (gameStatusRef.current === 'IN_PROGRESS') {
+        setReviewMoveIndex(null);
+      }
+      syncFen(newFen);
       if (timers) {
         activePlayerColorRef.current = timers.activePlayer;
         captureMoveCountRef.current = timers.moveCount ?? null;
@@ -555,6 +610,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     };
 
     const handleRoomError = ({ message }: { message?: string }) => {
+      setOptimisticLastMove(null);
       syncFen(lastConfirmedFenRef.current);
       if (message) {
         const isNotFound = message.toLowerCase().includes('not found');
@@ -689,6 +745,119 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     [activeCapture, activeCheckmate, emitTimerResumeIfActive]
   );
 
+  // Move History Review Navigation (Read-Only Scrubbing without altering live match)
+  const isReviewing =
+    moveTimeline.length > 0 && reviewMoveIndex !== null && reviewMoveIndex < moveTimeline.length - 1;
+
+  const handleSelectMove = useCallback(
+    (index: number) => {
+      if (moveTimeline.length === 0) return;
+      if (index >= moveTimeline.length - 1) {
+        setReviewMoveIndex(null);
+      } else {
+        setReviewMoveIndex(Math.max(-1, index));
+      }
+    },
+    [moveTimeline.length]
+  );
+
+  const handleStepFirst = useCallback(() => {
+    if (moveTimeline.length === 0) return;
+    setReviewMoveIndex(-1);
+  }, [moveTimeline.length]);
+
+  const handleStepBack = useCallback(() => {
+    if (moveTimeline.length === 0) return;
+    setReviewMoveIndex((curr) => {
+      if (curr === null) {
+        return moveTimeline.length >= 2 ? moveTimeline.length - 2 : -1;
+      }
+      return Math.max(-1, curr - 1);
+    });
+  }, [moveTimeline.length]);
+
+  const handleStepForward = useCallback(() => {
+    if (moveTimeline.length === 0) return;
+    setReviewMoveIndex((curr) => {
+      if (curr === null) return null;
+      const next = curr + 1;
+      return next >= moveTimeline.length - 1 ? null : next;
+    });
+  }, [moveTimeline.length]);
+
+  const handleJumpToLive = useCallback(() => {
+    setReviewMoveIndex(null);
+  }, []);
+
+  useEffect(() => {
+    if (!hasJoinedRoom) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleStepBack();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleStepForward();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        handleStepFirst();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        handleJumpToLive();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasJoinedRoom, handleStepBack, handleStepForward, handleStepFirst, handleJumpToLive]);
+
+  const liveLastMove = useMemo(() => {
+    if (optimisticLastMove) {
+      return { from: optimisticLastMove.from, to: optimisticLastMove.to };
+    }
+    const latest = moveTimeline[moveTimeline.length - 1];
+    return latest ? { from: latest.from, to: latest.to } : null;
+  }, [optimisticLastMove, moveTimeline]);
+
+  const reviewedEntry =
+    isReviewing && reviewMoveIndex !== null && reviewMoveIndex >= 0
+      ? moveTimeline[reviewMoveIndex] || null
+      : null;
+
+  const displayedFen = !isReviewing
+    ? fen
+    : reviewMoveIndex === -1
+      ? STARTING_FEN
+      : reviewedEntry?.fen || fen;
+
+  const displayedLastMove = !isReviewing
+    ? liveLastMove
+    : reviewMoveIndex === -1
+      ? null
+      : reviewedEntry
+        ? { from: reviewedEntry.from, to: reviewedEntry.to }
+        : null;
+
+  const displayedBoardStatus = useMemo(
+    () => (isReviewing ? inspectFenStatus(displayedFen) : { turn, isCheck }),
+    [isReviewing, displayedFen, turn, isCheck]
+  );
+
+  const reviewLabel = !isReviewing
+    ? undefined
+    : reviewMoveIndex === -1
+      ? 'Opening Board'
+      : `Move ${reviewMoveIndex! + 1}/${moveTimeline.length}${reviewedEntry ? ` • ${reviewedEntry.san}` : ''}`;
+
   const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
   const dockInnerWidth = 'chess-hud-match-width mx-auto';
 
@@ -738,14 +907,26 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
       {/* Main Game Stage: Mobile/Tablet zero-scroll arena + Dock | 900px+ Height-Matched Studio Arena */}
       <main className="flex-1 min-h-0 w-full max-w-[1260px] mx-auto flex flex-col min-[900px]:grid min-[900px]:grid-cols-[auto_325px] lg:grid-cols-[auto_365px] xl:grid-cols-[auto_395px] min-[900px]:justify-center min-[900px]:items-center min-[900px]:gap-5 lg:gap-7 min-[900px]:px-5 min-[900px]:py-2">
+        {/* Mobile Top Clickable Move Strip (Chess.com style compact ribbon) */}
+        <MobileMoveStrip
+          moves={moveHistory}
+          activeMoveIndex={reviewMoveIndex}
+          onSelectMove={handleSelectMove}
+          onJumpToLive={handleJumpToLive}
+        />
+
         {/* Hero Chessboard */}
         <div className="order-2 my-1 sm:my-1.5 min-[900px]:my-0 min-[900px]:order-1 min-[900px]:col-start-1 flex items-center justify-center shrink-0">
           <ChessBoardContainer
-            fen={fen}
+            fen={displayedFen}
             playerColor={role}
-            isCheck={isCheck}
+            isCheck={displayedBoardStatus.isCheck}
             isGameActive={gameStatus === 'IN_PROGRESS'}
-            turn={turn}
+            turn={displayedBoardStatus.turn}
+            lastMove={displayedLastMove}
+            isReviewing={isReviewing}
+            reviewLabel={reviewLabel}
+            onJumpToLive={handleJumpToLive}
             possibleMoves={possibleMoves}
             selectedSquare={selectedSquare}
             onPieceDrop={onPieceDrop}
@@ -818,14 +999,33 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               gameStatus={gameStatus}
               activePlayerColor={activePlayerColor}
               userRole={role}
+              activeMoveIndex={reviewMoveIndex}
+              onSelectMove={handleSelectMove}
+              onFirst={handleStepFirst}
+              onBack={handleStepBack}
+              onForward={handleStepForward}
+              onLive={handleJumpToLive}
             />
           </div>
 
-          {/* Voice + Quick Emoji Reactions + Resign/Draw Deck */}
+          {/* Voice + Quick Emoji Reactions + Resign/Draw + Mobile Back/Forward Deck */}
           <div className="order-4 min-[900px]:order-3 w-full bg-[var(--surface)]/95 min-[900px]:bg-[var(--bg)]/45 backdrop-blur-md min-[900px]:backdrop-blur-none border-t border-[var(--border)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-2 min-[900px]:p-3 shrink-0">
-            <div className={`flex flex-col gap-1 sm:gap-2 min-[900px]:gap-2.5 ${dockInnerWidth}`}>
-              <div className="flex flex-row items-stretch gap-1.5 sm:gap-2 min-[900px]:contents">
-                <div className="flex-1 min-[900px]:order-3 flex">
+            <div className={`flex flex-col gap-1.5 sm:gap-2 min-[900px]:gap-2.5 ${dockInnerWidth}`}>
+              {/* Row 1 (Mobile): [Back | Live | Forward] + [Options Menu] + [Voice] | Desktop: Dissolves cleanly */}
+              <div className="flex flex-row items-center gap-1.5 sm:gap-2 min-[900px]:contents">
+                <div className="min-[900px]:hidden flex-1 min-w-0">
+                  <MoveNavToolbar
+                    totalMoves={moveHistory.length}
+                    activeMoveIndex={reviewMoveIndex}
+                    onFirst={handleStepFirst}
+                    onBack={handleStepBack}
+                    onForward={handleStepForward}
+                    onLive={handleJumpToLive}
+                    variant="mobile"
+                  />
+                </div>
+
+                <div className="shrink-0 min-[900px]:w-full min-[900px]:order-3 flex">
                   <GameControls
                     onResign={handleResign}
                     onOfferDraw={handleOfferDraw}
@@ -841,7 +1041,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                   />
                 </div>
 
-                <div className="shrink-0 sm:flex-1 min-[900px]:flex-none min-[900px]:order-1 flex">
+                <div className="shrink-0 min-[900px]:w-full min-[900px]:order-1 flex">
                   <VoiceChatBar
                     isMuted={isMuted}
                     isPeerConnected={isPeerConnected}
@@ -856,6 +1056,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                 </div>
               </div>
 
+              {/* Row 2 (Mobile & Desktop): Full Quick Reactions Bar */}
               <div className="min-[900px]:order-2">
                 <EmotePicker onSelectEmote={handleSendEmote} lastEmote={lastEmote} />
               </div>

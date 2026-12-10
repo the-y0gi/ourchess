@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Square } from 'chess.js';
-import { Eye, RotateCcw, Trophy, X } from 'lucide-react';
+import { Eye, FastForward, RotateCcw, Trophy, X } from 'lucide-react';
 import { customNeoPieces } from './NeoChessPieces';
 import { useTheme } from '@/context/ThemeContext';
 import type { CaptureEvent, CheckmateShowcaseEvent } from '@/components/3d/CaptureShowdown';
@@ -58,6 +58,10 @@ interface ChessBoardContainerProps {
   isCheck?: boolean;
   isGameActive?: boolean;
   turn?: 'w' | 'b';
+  lastMove?: { from: string; to: string } | null;
+  isReviewing?: boolean;
+  reviewLabel?: string;
+  onJumpToLive?: () => void;
   possibleMoves: string[];
   selectedSquare: Square | null;
   onPieceDrop: (sourceSquare: Square, targetSquare: Square, piece: string) => boolean;
@@ -83,6 +87,10 @@ export const ChessBoardContainer = ({
   isCheck = false,
   isGameActive = true,
   turn = 'w',
+  lastMove = null,
+  isReviewing = false,
+  reviewLabel,
+  onJumpToLive,
   possibleMoves,
   selectedSquare,
   onPieceDrop,
@@ -112,7 +120,7 @@ export const ChessBoardContainer = ({
   const darkSquareColor = isDark ? '#3a4152' : '#7c879b';
   const lightSquareColor = isDark ? '#838da3' : '#e3e7f0';
 
-  // Subtle Legal Move Dots, Capture Rings, Check King Glow & Selection Highlight
+  // Last-Move Highlights, Legal Move Dots, Capture Rings, Check King Glow & Selection Highlight
   const customSquareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
     const { occupied: occupiedSquares, whiteKing, blackKing } = analyzeBoardFen(fen);
@@ -120,40 +128,61 @@ export const ChessBoardContainer = ({
     const dotColor = isDark ? 'rgba(212, 255, 0, 0.28)' : 'rgba(15, 23, 42, 0.17)';
     const ringColor = isDark ? 'rgba(212, 255, 0, 0.36)' : 'rgba(15, 23, 42, 0.22)';
 
-    if (selectedSquare) {
-      styles[selectedSquare] = {
-        backgroundColor: 'rgba(212, 255, 0, 0.22)',
+    // Highlight origin & destination squares of the latest/inspected move cleanly
+    if (lastMove?.from) {
+      styles[lastMove.from] = {
+        backgroundColor: isDark ? 'rgba(212, 255, 0, 0.20)' : 'rgba(212, 255, 0, 0.32)',
+      };
+    }
+
+    if (lastMove?.to) {
+      styles[lastMove.to] = {
+        backgroundColor: isDark ? 'rgba(212, 255, 0, 0.33)' : 'rgba(212, 255, 0, 0.46)',
         boxShadow: isDark
-          ? 'inset 0 0 0 2px rgba(212, 255, 0, 0.42)'
-          : 'inset 0 0 0 2px rgba(154, 196, 0, 0.45)',
+          ? 'inset 0 0 0 1.5px rgba(212, 255, 0, 0.32)'
+          : 'inset 0 0 0 1.5px rgba(132, 168, 0, 0.34)',
+      };
+    }
+
+    if (!isReviewing && selectedSquare) {
+      styles[selectedSquare] = {
+        backgroundColor: 'rgba(212, 255, 0, 0.26)',
+        boxShadow: isDark
+          ? 'inset 0 0 0 2px rgba(212, 255, 0, 0.5)'
+          : 'inset 0 0 0 2px rgba(154, 196, 0, 0.55)',
       };
     }
 
     if (checkedKingSquare) {
       styles[checkedKingSquare] = {
+        ...styles[checkedKingSquare],
         background:
           'radial-gradient(circle, rgba(225, 29, 72, 0.82) 0%, rgba(225, 29, 72, 0.42) 52%, rgba(225, 29, 72, 0.14) 76%)',
         boxShadow:
-          selectedSquare === checkedKingSquare
+          !isReviewing && selectedSquare === checkedKingSquare
             ? 'inset 0 0 0 2px rgba(212, 255, 0, 0.85)'
             : 'inset 0 0 0 2px rgba(244, 63, 94, 0.85)',
       };
     }
 
-    possibleMoves.forEach((sq) => {
-      if (occupiedSquares.has(sq)) {
-        styles[sq] = {
-          background: `radial-gradient(circle, transparent 54%, ${ringColor} 56%, ${ringColor} 63%, transparent 65%)`,
-        };
-      } else {
-        styles[sq] = {
-          background: `radial-gradient(circle, ${dotColor} 13%, transparent 14.8%)`,
-        };
-      }
-    });
+    if (!isReviewing) {
+      possibleMoves.forEach((sq) => {
+        if (occupiedSquares.has(sq)) {
+          styles[sq] = {
+            ...styles[sq],
+            background: `radial-gradient(circle, transparent 54%, ${ringColor} 56%, ${ringColor} 63%, transparent 65%)`,
+          };
+        } else {
+          styles[sq] = {
+            ...styles[sq],
+            background: `radial-gradient(circle, ${dotColor} 13%, transparent 14.8%)`,
+          };
+        }
+      });
+    }
 
     return styles;
-  }, [fen, isCheck, hasActive3D, turn, selectedSquare, possibleMoves, isDark]);
+  }, [fen, isCheck, hasActive3D, turn, lastMove, isReviewing, selectedSquare, possibleMoves, isDark]);
 
   return (
     <div
@@ -167,17 +196,18 @@ export const ChessBoardContainer = ({
           pieces: customNeoPieces,
           dragActivationDistance: 6,
           canDragPiece: ({ piece }) =>
+            !isReviewing &&
             !hasActive3D &&
             isGameActive &&
             playerColor !== 'spectator' &&
             turn === playerColor &&
             piece.pieceType.startsWith(playerColor),
           onPieceDrop: ({ piece, sourceSquare, targetSquare }) => {
-            if (!targetSquare || hasActive3D) return false;
+            if (isReviewing || !targetSquare || hasActive3D) return false;
             return onPieceDrop(sourceSquare as Square, targetSquare as Square, piece.pieceType);
           },
           onSquareClick: ({ square }) => {
-            if (hasActive3D) return;
+            if (isReviewing || hasActive3D) return;
             onSquareClick(square as Square);
           },
           squareStyles: customSquareStyles,
@@ -188,9 +218,30 @@ export const ChessBoardContainer = ({
           darkSquareStyle: { backgroundColor: darkSquareColor },
           lightSquareStyle: { backgroundColor: lightSquareColor },
           animationDurationInMs: 200,
-          allowDragging: !hasActive3D && playerColor !== 'spectator' && isGameActive,
+          allowDragging:
+            !isReviewing && !hasActive3D && playerColor !== 'spectator' && isGameActive,
         }}
       />
+
+      {/* Non-Blocking Move Review Indicator Pill with One-Tap Live Return */}
+      {isReviewing && !hasActive3D && (
+        <div className="absolute inset-x-3 top-2.5 z-20 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-950/88 backdrop-blur-md border border-[#d4ff00]/45 shadow-lg text-[11px] font-bold text-white">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#d4ff00]" />
+            <span>{reviewLabel || 'Reviewing move'}</span>
+            {onJumpToLive && (
+              <button
+                type="button"
+                onClick={onJumpToLive}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 text-[10px] font-black cursor-pointer transition-colors"
+              >
+                <FastForward className="w-3 h-3 fill-current" />
+                <span>Live</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Pre-warmed Seamless In-Board 3D Slow-Motion Shatter & Checkmate Breakdown Arena */}
       {(onCaptureComplete || onCheckmateComplete) && (
@@ -228,7 +279,7 @@ export const ChessBoardContainer = ({
           )}
 
           {/* Phase 2: Compact floating result card right inside the chessboard */}
-          {showGameOverCard && !isInspectingBoard && (
+          {showGameOverCard && !isInspectingBoard && !isReviewing && (
             <div className="absolute inset-0 z-20 flex items-center justify-center p-3 pointer-events-none">
               <div
                 className="pointer-events-auto relative bg-[var(--surface)]/95 backdrop-blur-md border border-[var(--border)] px-4 py-4 sm:px-5 sm:py-5 rounded-2xl w-full max-w-[248px] sm:max-w-[290px] text-center shadow-2xl"
