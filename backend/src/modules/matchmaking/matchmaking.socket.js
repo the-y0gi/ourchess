@@ -1,4 +1,5 @@
 import { RoomService, formatRoomData } from '../rooms/room.service.js';
+import { buildSocketParticipant } from '../auth/auth.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { TIME_CONTROLS } from '../../shared/constants/game.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
@@ -96,12 +97,13 @@ const startMatchedGame = (io, { timeControlKey, player1, socket1, player2, socke
 export const registerMatchmakingHandlers = (io, socket) => {
   socket.on(
     SOCKET_EVENTS.MATCHMAKING_JOIN,
-    safeSocketHandler(({ timeControlKey = 'RAPID_10', user }) => {
+    safeSocketHandler(({ timeControlKey = 'RAPID_10' }) => {
       const validKey =
         typeof timeControlKey === 'string' && Object.hasOwn(TIME_CONTROLS, timeControlKey)
           ? timeControlKey
           : 'RAPID_10';
-      const safeUser = user && typeof user === 'object' ? user : {};
+      const safeUser = buildSocketParticipant(socket);
+      if (!safeUser) return;
 
       // Clean any prior queue entries for this socket across all time controls
       removeSocketFromQueues(socket.id);

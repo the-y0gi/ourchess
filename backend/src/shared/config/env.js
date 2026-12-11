@@ -10,6 +10,7 @@ export const ENV = {
   MONGODB_URI: process.env.MONGODB_URI || 'mongodb://localhost:27017/chess_app',
   NODE_ENV: process.env.NODE_ENV || 'development',
   JWT_SECRET: process.env.JWT_SECRET || 'chess_dev_secret_2026',
+  GOOGLE_CLIENT_ID: normalizeOrigin(process.env.GOOGLE_CLIENT_ID || ''),
 };
 
 /**

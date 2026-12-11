@@ -3,8 +3,8 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket } from '@/hooks/useSocket';
+import { useAuth } from '@/context/AuthContext';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
-import { getClientPlayerIdentity } from '@/lib/utils/playerIdentity';
 import { Navbar } from '@/components/landing/Navbar';
 import { HeroSection } from '@/components/landing/HeroSection';
 import { AcidStatementShowcase } from '@/components/landing/AcidStatementShowcase';
@@ -30,22 +30,41 @@ const getUsernameServerSnapshot = () => 'Player';
 
 export default function HomePage() {
   const router = useRouter();
+  const { user, isAuthenticated, updateHandle } = useAuth();
   const { socket, isConnected } = useSocket();
   const [selectedTimeControl, setSelectedTimeControl] = useState('RAPID_10');
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isSearchingMatch, setIsSearchingMatch] = useState(false);
   const isSearchingRef = useRef(false);
+  const handleSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const username = useSyncExternalStore(
+  const localUsername = useSyncExternalStore(
     subscribeUsername,
     getUsernameSnapshot,
     getUsernameServerSnapshot
   );
 
+  const username = isAuthenticated && user?.username ? user.username : localUsername;
+
   const handleUsernameChange = (newName: string) => {
     localStorage.setItem(USERNAME_STORAGE_KEY, newName);
     window.dispatchEvent(new Event(USERNAME_EVENT));
+
+    if (handleSyncTimerRef.current) {
+      clearTimeout(handleSyncTimerRef.current);
+    }
+    if (!isAuthenticated && newName.trim().length >= 2) {
+      handleSyncTimerRef.current = setTimeout(() => {
+        void updateHandle(newName);
+      }, 450);
+    }
   };
+
+  useEffect(() => {
+    return () => {
+      if (handleSyncTimerRef.current) clearTimeout(handleSyncTimerRef.current);
+    };
+  }, []);
 
   // Handle Matchmaking Found Listener & clean leave if user unmounts while searching
   useEffect(() => {
@@ -72,16 +91,21 @@ export default function HomePage() {
     if (!socket || !isConnected) return;
     setIsCreatingRoom(true);
 
-    const user = getClientPlayerIdentity(username);
+    const onJoined = ({ roomId }: { roomId: string }) => {
+      socket.off(SOCKET_EVENTS.ROOM_ERROR, onError);
+      setIsCreatingRoom(false);
+      router.push(`/game/${roomId}`);
+    };
+    const onError = () => {
+      socket.off(SOCKET_EVENTS.ROOM_JOINED, onJoined);
+      setIsCreatingRoom(false);
+    };
+
+    socket.once(SOCKET_EVENTS.ROOM_JOINED, onJoined);
+    socket.once(SOCKET_EVENTS.ROOM_ERROR, onError);
 
     socket.emit(SOCKET_EVENTS.ROOM_CREATE, {
       timeControlKey: selectedTimeControl,
-      user,
-    });
-
-    socket.once(SOCKET_EVENTS.ROOM_JOINED, ({ roomId }) => {
-      setIsCreatingRoom(false);
-      router.push(`/game/${roomId}`);
     });
   };
 
@@ -93,7 +117,6 @@ export default function HomePage() {
 
     socket.emit(SOCKET_EVENTS.MATCHMAKING_JOIN, {
       timeControlKey: selectedTimeControl,
-      user: getClientPlayerIdentity(username),
     });
   };
 

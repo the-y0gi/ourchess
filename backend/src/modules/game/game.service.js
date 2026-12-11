@@ -26,8 +26,8 @@ export const GameService = {
     const room = RoomService.getRoom(roomId);
     if (!room) return { error: 'Room not found' };
 
-    if (room.status !== GAME_STATUS.IN_PROGRESS && room.status !== GAME_STATUS.WAITING) {
-      return { error: 'Game is not active' };
+    if (room.status !== GAME_STATUS.IN_PROGRESS) {
+      return { error: 'Game has not started yet' };
     }
 
     const currentTurn = room.chess.turn(); // 'w' or 'b'

@@ -1,8 +1,10 @@
 import express from 'express';
 import cors from 'cors';
 import { ENV, getAllowedOrigins } from './shared/config/env.js';
+import { isDbConnected } from './shared/config/db.js';
 import { requestLogger } from './shared/middlewares/logger.js';
 import { errorHandler } from './shared/middlewares/errorHandler.js';
+import authRoutes from './modules/auth/auth.routes.js';
 import userRoutes from './modules/users/user.routes.js';
 import roomRoutes from './modules/rooms/room.routes.js';
 import webrtcRoutes from './modules/webrtc/webrtc.routes.js';
@@ -35,10 +37,12 @@ app.get('/health', (req, res) => {
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
     environment: ENV.NODE_ENV,
+    dbConnected: isDbConnected(),
   });
 });
 
 // Domain Routes
+app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/webrtc', webrtcRoutes);

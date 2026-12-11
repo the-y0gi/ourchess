@@ -7,6 +7,7 @@ export const BACKEND_URL = normalizeUrl(
 );
 
 let socketInstance: Socket | null = null;
+let appliedAuthToken: string | null = null;
 
 export const getSocket = (): Socket => {
   if (!socketInstance) {
@@ -17,7 +18,34 @@ export const getSocket = (): Socket => {
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
+      auth: {},
     });
   }
   return socketInstance;
+};
+
+export const setSocketAuthToken = (token: string | null): Socket => {
+  const socket = getSocket();
+
+  if (!token) {
+    appliedAuthToken = null;
+    socket.auth = {};
+    if (socket.connected || socket.active) {
+      socket.disconnect();
+    }
+    return socket;
+  }
+
+  if (appliedAuthToken !== token) {
+    appliedAuthToken = token;
+    socket.auth = { token };
+    if (socket.connected) {
+      socket.disconnect();
+    }
+    socket.connect();
+  } else if (!socket.connected && !socket.active) {
+    socket.connect();
+  }
+
+  return socket;
 };

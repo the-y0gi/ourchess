@@ -1,4 +1,5 @@
 import { RoomService, formatRoomData, publicPlayerView } from './room.service.js';
+import { buildSocketParticipant } from '../auth/auth.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { TimerService } from '../timer/timer.service.js';
@@ -11,11 +12,16 @@ export const registerRoomHandlers = (io, socket) => {
   // Create Room
   socket.on(
     SOCKET_EVENTS.ROOM_CREATE,
-    safeSocketHandler(({ timeControlKey, user }) => {
+    safeSocketHandler(({ timeControlKey }) => {
       try {
+        const participant = buildSocketParticipant(socket);
+        if (!participant) {
+          return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: 'Authentication required' });
+        }
+
         const room = RoomService.createRoom({
           timeControlKey,
-          creator: { ...(user && typeof user === 'object' ? user : {}), socketId: socket.id },
+          creator: participant,
         });
 
         socket.join(room.id);
@@ -35,15 +41,17 @@ export const registerRoomHandlers = (io, socket) => {
   // Join Room
   socket.on(
     SOCKET_EVENTS.ROOM_JOIN,
-    safeSocketHandler(({ roomId, user }) => {
+    safeSocketHandler(({ roomId }) => {
       try {
         if (typeof roomId !== 'string' || !roomId) {
           return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: 'Room not found' });
         }
-        const result = RoomService.joinRoom(roomId, {
-          ...(user && typeof user === 'object' ? user : {}),
-          socketId: socket.id,
-        });
+        const participant = buildSocketParticipant(socket);
+        if (!participant) {
+          return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: 'Authentication required' });
+        }
+
+        const result = RoomService.joinRoom(roomId, participant);
         if (result.error) {
           return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: result.error });
         }
@@ -64,7 +72,7 @@ export const registerRoomHandlers = (io, socket) => {
               ? publicPlayerView(room.white)
               : role === 'b'
               ? publicPlayerView(room.black)
-              : { ...(user && typeof user === 'object' ? user : {}), socketId: socket.id };
+              : { ...participant };
 
           socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_JOINED, {
             role,
@@ -91,7 +99,7 @@ export const registerRoomHandlers = (io, socket) => {
         }
 
         if (!alreadyInSeat) {
-          console.log(`[User Joined] ${user?.username || 'User'} joined ${roomId} as ${role}`);
+          console.log(`[User Joined] ${participant.username} joined ${roomId} as ${role}`);
         }
       } catch (error) {
         socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: error.message });
