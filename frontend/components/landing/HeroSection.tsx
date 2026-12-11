@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { LiveHeroShowcase } from './LiveHeroShowcase';
 import { KnightBoardLoader } from '@/components/ui/MatchRoomLoader';
+import { useAuth } from '@/context/AuthContext';
 
 export const TIME_PRESETS = [
   { key: 'BULLET_1', label: '1 min', sub: 'Bullet', Icon: Zap },
@@ -55,6 +56,7 @@ export const HeroSection = ({
 }: HeroSectionProps) => {
   const [activeTab, setActiveTab] = useState<PlayTab>('matchmaking');
   const [roomCode, setRoomCode] = useState('');
+  const { isAuthenticated } = useAuth();
 
   const activePreset =
     TIME_PRESETS.find((preset) => preset.key === selectedTimeControl) || TIME_PRESETS[3];
@@ -304,7 +306,7 @@ export const HeroSection = ({
                   className="w-2 h-2 rounded-full"
                   style={{ backgroundColor: 'var(--dot-live)' }}
                 />
-                Play Instantly as Guest
+                {isAuthenticated ? `Signed in as ${username}` : 'Play Instantly as Guest'}
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border)]">
                 <Mic className="w-3 h-3 text-[var(--lime-text)]" /> Live Voice & Spectators Included
