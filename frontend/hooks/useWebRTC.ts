@@ -9,7 +9,7 @@ import {
   resolveRtcConfiguration,
   warmupRtcConfiguration,
 } from '@/lib/webrtc/peerConnection';
-import { createStreamAudioMonitor } from '@/lib/webrtc/audioLevelMonitor';
+import { createPeerStatsAudioMonitor } from '@/lib/webrtc/audioLevelMonitor';
 
 interface UseWebRTCProps {
   socket: Socket | null;
@@ -54,9 +54,7 @@ export const useWebRTC = ({
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const localMonitorCleanupRef = useRef<(() => void) | null>(null);
-  const remoteMonitorCleanupRef = useRef<(() => void) | null>(null);
-  const statsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const peerStatsCleanupRef = useRef<(() => void) | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const pendingPreJoinOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
   const makingOfferRef = useRef(false);
@@ -71,6 +69,8 @@ export const useWebRTC = ({
 
   const playerColorRef = useRef(playerColor);
   const isJoinedRef = useRef(isJoined);
+  const isOpponentConnectedRef = useRef(isOpponentConnected);
+  const isMutedRef = useRef(isMuted);
 
   const isSpectator = playerColor === 'spectator';
   // Deterministic Perfect Negotiation: Black acts as polite peer to resolve simultaneous offers cleanly
@@ -85,6 +85,14 @@ export const useWebRTC = ({
   useEffect(() => {
     isJoinedRef.current = isJoined;
   }, [isJoined]);
+
+  useEffect(() => {
+    isOpponentConnectedRef.current = isOpponentConnected;
+  }, [isOpponentConnected]);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -106,26 +114,14 @@ export const useWebRTC = ({
     }
   }, []);
 
-  const stopRemoteMonitor = useCallback(() => {
-    remoteMonitorCleanupRef.current?.();
-    remoteMonitorCleanupRef.current = null;
-    if (statsIntervalRef.current) {
-      clearInterval(statsIntervalRef.current);
-      statsIntervalRef.current = null;
-    }
-    setIsRemoteSpeaking(false);
-    setRemoteVoiceLevel(0);
-  }, []);
-
-  const stopLocalMonitor = useCallback(() => {
-    localMonitorCleanupRef.current?.();
-    localMonitorCleanupRef.current = null;
-    setIsLocalSpeaking(false);
-    setLocalVoiceLevel(0);
+  const stopPeerStatsMonitor = useCallback(() => {
+    peerStatsCleanupRef.current?.();
+    peerStatsCleanupRef.current = null;
   }, []);
 
   const closePeerOnly = useCallback(() => {
     clearDisconnectTimer();
+    stopPeerStatsMonitor();
     pendingCandidatesRef.current = [];
     pendingNegotiationRef.current = false;
     pendingIceRestartRef.current = false;
@@ -135,6 +131,7 @@ export const useWebRTC = ({
     remoteStreamRef.current = null;
 
     if (remoteAudioRef.current) {
+      remoteAudioRef.current.onplaying = null;
       remoteAudioRef.current.srcObject = null;
     }
 
@@ -147,15 +144,18 @@ export const useWebRTC = ({
       pcRef.current.close();
       pcRef.current = null;
     }
-  }, [clearDisconnectTimer]);
+  }, [clearDisconnectTimer, stopPeerStatsMonitor]);
 
   const resetPeerConnection = useCallback(() => {
     closePeerOnly();
-    stopRemoteMonitor();
     setIsPeerConnected(false);
     setRemoteAudioActive(false);
     setIsAudioBlocked(false);
-  }, [closePeerOnly, stopRemoteMonitor]);
+    setIsLocalSpeaking(false);
+    setLocalVoiceLevel(0);
+    setIsRemoteSpeaking(false);
+    setRemoteVoiceLevel(0);
+  }, [closePeerOnly]);
 
   const flushPendingCandidates = useCallback(async (pc: RTCPeerConnection) => {
     if (!pc.remoteDescription || pendingCandidatesRef.current.length === 0) return;
@@ -267,52 +267,14 @@ export const useWebRTC = ({
       setIsAudioBlocked(false);
       setRemoteAudioActive(true);
       return true;
-    } catch {
-      setIsAudioBlocked(true);
+    } catch (err) {
+      const errName = err instanceof DOMException ? err.name : '';
+      if (errName === 'NotAllowedError') {
+        setIsAudioBlocked(true);
+      }
       return false;
     }
   }, []);
-
-  const attachRemoteStreamMonitor = useCallback(
-    (pc: RTCPeerConnection, remoteStream: MediaStream) => {
-      stopRemoteMonitor();
-
-      let analyserSpokeRecently = false;
-      remoteMonitorCleanupRef.current = createStreamAudioMonitor(
-        remoteStream,
-        ({ level, isSpeaking }) => {
-          if (isSpeaking) analyserSpokeRecently = true;
-          setRemoteVoiceLevel(level);
-          setIsRemoteSpeaking(isSpeaking);
-        }
-      );
-
-      // Backup inbound-rtp audioLevel monitor for iOS/Safari when Web Audio AnalyserNode stays suspended
-      statsIntervalRef.current = setInterval(async () => {
-        if (pc.signalingState === 'closed') return;
-        try {
-          const stats = await pc.getStats();
-          let inboundLevel = 0;
-          stats.forEach((report) => {
-            if (report.type === 'inbound-rtp' && report.kind === 'audio') {
-              const lvl =
-                typeof report.audioLevel === 'number' ? report.audioLevel : 0;
-              if (lvl > inboundLevel) inboundLevel = lvl;
-            }
-          });
-          if (!analyserSpokeRecently && inboundLevel > 0.015) {
-            const normalized = Math.min(1, (inboundLevel - 0.015) / 0.14);
-            setIsRemoteSpeaking(true);
-            setRemoteVoiceLevel(Math.max(0.18, Math.round(normalized * 20) / 20));
-          }
-          analyserSpokeRecently = false;
-        } catch {
-          // Ignore getStats failures during teardown
-        }
-      }, 240);
-    },
-    [stopRemoteMonitor]
-  );
 
   const ensurePeerConnection = useCallback(
     async ({ forceRefreshIce = false }: { forceRefreshIce?: boolean } = {}) => {
@@ -346,6 +308,26 @@ export const useWebRTC = ({
         const pc = new RTCPeerConnection(config);
         pcRef.current = pc;
 
+        // Monitor live local & remote voice levels purely via WebRTC getStats()
+        // without routing MediaStreams through AudioContext (prevents silent audio dropouts).
+        stopPeerStatsMonitor();
+        peerStatsCleanupRef.current = createPeerStatsAudioMonitor(pc, {
+          isLocalActive: () =>
+            Boolean(
+              localStreamRef.current
+                ?.getAudioTracks()
+                .some((t) => t.readyState !== 'ended' && t.enabled)
+            ) && !isMutedRef.current,
+          onLocalSample: ({ level, isSpeaking }) => {
+            setLocalVoiceLevel(level);
+            setIsLocalSpeaking(isSpeaking);
+          },
+          onRemoteSample: ({ level, isSpeaking }) => {
+            setRemoteVoiceLevel(level);
+            setIsRemoteSpeaking(isSpeaking);
+          },
+        });
+
         if (localStreamRef.current) {
           await ensureAudioTrackOnPeer(pc, localStreamRef.current);
         }
@@ -372,22 +354,29 @@ export const useWebRTC = ({
           remoteStreamRef.current = remoteStream;
           const audioEl = remoteAudioRef.current;
           if (audioEl) {
-            audioEl.srcObject = remoteStream;
+            if (audioEl.srcObject !== remoteStream) {
+              audioEl.srcObject = remoteStream;
+            }
             audioEl.muted = false;
             audioEl.volume = 1;
+            audioEl.onplaying = () => {
+              setIsAudioBlocked(false);
+              setRemoteAudioActive(true);
+            };
             audioEl
               .play()
               .then(() => {
                 setIsAudioBlocked(false);
                 setRemoteAudioActive(true);
               })
-              .catch(() => {
-                setIsAudioBlocked(true);
-                setRemoteAudioActive(false);
+              .catch((err) => {
+                const errName = err instanceof DOMException ? err.name : '';
+                if (errName === 'NotAllowedError') {
+                  setIsAudioBlocked(true);
+                  setRemoteAudioActive(false);
+                }
               });
           }
-
-          attachRemoteStreamMonitor(pc, remoteStream);
         };
 
         pc.onsignalingstatechange = () => {
@@ -436,7 +425,6 @@ export const useWebRTC = ({
                 : 'Network blocked direct P2P — tap Retry (TURN needed).'
             );
             closePeerOnly();
-            stopRemoteMonitor();
             return;
           }
 
@@ -483,11 +471,10 @@ export const useWebRTC = ({
     [
       socket,
       roomId,
+      stopPeerStatsMonitor,
       ensureAudioTrackOnPeer,
-      attachRemoteStreamMonitor,
       clearDisconnectTimer,
       closePeerOnly,
-      stopRemoteMonitor,
     ]
   );
 
@@ -541,7 +528,10 @@ export const useWebRTC = ({
         answer: pc.localDescription || answer,
       });
 
-      if (pendingNegotiationRef.current && pc.signalingState === 'stable') {
+      if (
+        pendingNegotiationRef.current &&
+        (pc.signalingState as RTCSignalingState) === 'stable'
+      ) {
         const needsIceRestart = pendingIceRestartRef.current;
         void sendOfferRef.current(pc, { iceRestart: needsIceRestart });
       }
@@ -549,7 +539,7 @@ export const useWebRTC = ({
     [socket, roomId, ensurePeerConnection, ensureAudioTrackOnPeer, flushPendingCandidates]
   );
 
-  // Request Microphone, Attach Audio Track & Initiate Negotiation
+  // Request Microphone, Attach Audio Track & Initiate Negotiation once opponent is present
   const startVoice = useCallback(async () => {
     if (playerColorRef.current === 'spectator' || !socket) return;
 
@@ -586,6 +576,11 @@ export const useWebRTC = ({
         hasVoice: true,
       });
 
+      // Defer SDP offer until opponent is seated so PeerConnection never stalls in have-local-offer
+      if (!isOpponentConnectedRef.current && !pcRef.current) {
+        return;
+      }
+
       const pc = await ensurePeerConnection();
       await ensureAudioTrackOnPeer(pc, stream);
       await sendOffer(pc);
@@ -611,20 +606,24 @@ export const useWebRTC = ({
     setIsVoiceFailed(false);
     setVoiceError(null);
     closePeerOnly();
-    stopRemoteMonitor();
     setIsPeerConnected(false);
     setRemoteAudioActive(false);
 
-    if (localStreamRef.current && localStreamRef.current.getAudioTracks().some((t) => t.readyState !== 'ended')) {
+    if (
+      localStreamRef.current &&
+      localStreamRef.current.getAudioTracks().some((t) => t.readyState !== 'ended')
+    ) {
       try {
-        const pc = await ensurePeerConnection({ forceRefreshIce: true });
-        await ensureAudioTrackOnPeer(pc, localStreamRef.current);
         const audioTrack = localStreamRef.current.getAudioTracks()[0];
         socket.emit(SOCKET_EVENTS.VOICE_STATUS, {
           roomId,
           isMuted: audioTrack ? !audioTrack.enabled : true,
           hasVoice: true,
         });
+        if (!isOpponentConnectedRef.current) return;
+
+        const pc = await ensurePeerConnection({ forceRefreshIce: true });
+        await ensureAudioTrackOnPeer(pc, localStreamRef.current);
         await sendOffer(pc);
         return;
       } catch {
@@ -639,7 +638,6 @@ export const useWebRTC = ({
     socket,
     roomId,
     closePeerOnly,
-    stopRemoteMonitor,
     ensurePeerConnection,
     ensureAudioTrackOnPeer,
     sendOffer,
@@ -658,6 +656,11 @@ export const useWebRTC = ({
     audioTrack.enabled = !audioTrack.enabled;
     const newMuteState = !audioTrack.enabled;
     setIsMuted(newMuteState);
+
+    if (newMuteState) {
+      setIsLocalSpeaking(false);
+      setLocalVoiceLevel(0);
+    }
 
     socket?.emit(SOCKET_EVENTS.VOICE_STATUS, {
       roomId,
@@ -690,7 +693,6 @@ export const useWebRTC = ({
     const handleAnswer = async ({ answer }: { answer: RTCSessionDescriptionInit }) => {
       try {
         if (!isJoinedRef.current || playerColorRef.current === 'spectator') return;
-        // Clear any prior collision ignore state once our valid offer receives an answer
         ignoreOfferRef.current = false;
         const pc = await ensurePeerConnection();
         if (pc.signalingState === 'stable') return;
@@ -785,17 +787,20 @@ export const useWebRTC = ({
       Boolean(opponentSocketId) &&
       prevOppSocketId !== null &&
       prevOppSocketId !== opponentSocketId;
+    const stalePreOpponentOffer =
+      Boolean(opponentSocketId) &&
+      prevOppSocketId === null &&
+      pcRef.current?.signalingState === 'have-local-offer';
 
     if (opponentSocketId) {
       lastOpponentSocketIdRef.current = opponentSocketId;
     }
 
-    if (opponentChanged) {
+    if (opponentChanged || stalePreOpponentOffer) {
       iceRestartCountRef.current = 0;
       closePeerOnly();
       Promise.resolve().then(() => {
         if (unmountedRef.current) return;
-        stopRemoteMonitor();
         setIsPeerConnected(false);
         setRemoteAudioActive(false);
         setIsAudioBlocked(false);
@@ -814,7 +819,11 @@ export const useWebRTC = ({
     });
 
     const existingState = pcRef.current?.connectionState;
-    if (!opponentChanged && (existingState === 'connected' || existingState === 'connecting')) {
+    if (
+      !opponentChanged &&
+      !stalePreOpponentOffer &&
+      (existingState === 'connected' || existingState === 'connecting')
+    ) {
       return;
     }
 
@@ -837,43 +846,19 @@ export const useWebRTC = ({
     socket,
     roomId,
     closePeerOnly,
-    stopRemoteMonitor,
     ensurePeerConnection,
     ensureAudioTrackOnPeer,
     sendOffer,
   ]);
 
-  // Monitor local mic stream volume while unmuted so UI waves react cleanly to live speech
-  useEffect(() => {
-    if (isSpectator || !hasMicPermission || isMuted || !localStreamRef.current) {
-      stopLocalMonitor();
-      return;
-    }
-
-    stopLocalMonitor();
-    localMonitorCleanupRef.current = createStreamAudioMonitor(
-      localStreamRef.current,
-      ({ level, isSpeaking }) => {
-        setLocalVoiceLevel(level);
-        setIsLocalSpeaking(isSpeaking);
-      }
-    );
-
-    return () => {
-      stopLocalMonitor();
-    };
-  }, [isSpectator, hasMicPermission, isMuted, stopLocalMonitor]);
-
   // Full cleanup on unmount
   useEffect(() => {
     return () => {
-      stopLocalMonitor();
-      stopRemoteMonitor();
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
       closePeerOnly();
     };
-  }, [closePeerOnly, stopLocalMonitor, stopRemoteMonitor]);
+  }, [closePeerOnly]);
 
   return {
     isMuted,
