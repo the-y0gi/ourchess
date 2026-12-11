@@ -80,6 +80,10 @@ export const formatRoomData = (room) => {
       moveCount: room.moves.length,
     },
     capturedPieces: room.capturedPieces,
+    voiceState: room.voiceState || {
+      w: { hasVoice: false, isMuted: true },
+      b: { hasVoice: false, isMuted: true },
+    },
     moves: room.moves,
   };
 };
@@ -124,6 +128,10 @@ export const RoomService = {
       capturedPieces: {
         w: [], // Pieces captured by White (Black pieces taken)
         b: [], // Pieces captured by Black (White pieces taken)
+      },
+      voiceState: {
+        w: { hasVoice: false, isMuted: true },
+        b: { hasVoice: false, isMuted: true },
       },
       createdAt: new Date(),
     };
@@ -257,9 +265,15 @@ export const RoomService = {
     let leftRole = null;
     if (room.white?.socketId === socketId) {
       room.white.connected = false;
+      if (room.voiceState) {
+        room.voiceState.w = { hasVoice: false, isMuted: true };
+      }
       leftRole = 'w';
     } else if (room.black?.socketId === socketId) {
       room.black.connected = false;
+      if (room.voiceState) {
+        room.voiceState.b = { hasVoice: false, isMuted: true };
+      }
       leftRole = 'b';
     } else {
       room.spectators = room.spectators.filter((s) => s.socketId !== socketId);

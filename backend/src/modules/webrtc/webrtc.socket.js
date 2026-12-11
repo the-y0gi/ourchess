@@ -1,6 +1,7 @@
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { RoomService } from '../rooms/room.service.js';
+import { resolveIceServers } from './iceServers.service.js';
 
 /**
  * Resolve player color and active opponent socketId for a room.
@@ -21,15 +22,32 @@ const getPlayerRelayContext = (roomId, senderSocketId) => {
 
   const opponent = senderColor === 'w' ? room.black : room.white;
   const targetSocketId =
-    opponent?.connected && opponent?.socketId ? opponent.socketId : null;
+    opponent?.connected && !opponent?.isBot && opponent?.socketId
+      ? opponent.socketId
+      : null;
 
-  return { senderColor, targetSocketId };
+  return { room, senderColor, targetSocketId };
 };
 
 /**
  * WebRTC Signaling Gateway for Peer-to-Peer Player Voice Call
  */
 export const registerWebRTCHandlers = (io, socket) => {
+  // Resolve STUN/TURN ICE server list over Socket.IO (bypasses HTTP cold-start/CORS edge cases)
+  socket.on(SOCKET_EVENTS.WEBRTC_ICE_SERVERS, async (payload, callback) => {
+    const ack = typeof payload === 'function' ? payload : callback;
+    if (typeof ack !== 'function') return;
+    try {
+      const forceRefresh = Boolean(
+        payload && typeof payload === 'object' && payload.refresh
+      );
+      const result = await resolveIceServers({ forceRefresh });
+      ack({ ok: true, ...result });
+    } catch (error) {
+      ack({ ok: false, error: error?.message || 'ICE resolution failed' });
+    }
+  });
+
   // Relay SDP Offer strictly to opponent player
   socket.on(
     SOCKET_EVENTS.WEBRTC_OFFER,
@@ -78,7 +96,7 @@ export const registerWebRTCHandlers = (io, socket) => {
     })
   );
 
-  // Broadcast player's live mic/voice state (Muted / Unmuted / Active)
+  // Broadcast & persist player's live mic/voice state (Muted / Unmuted / Active)
   socket.on(
     SOCKET_EVENTS.VOICE_STATUS,
     safeSocketHandler(({ roomId, isMuted, isSpeaking, hasVoice }) => {
@@ -86,12 +104,24 @@ export const registerWebRTCHandlers = (io, socket) => {
       const ctx = getPlayerRelayContext(roomId, socket.id);
       if (!ctx) return;
 
+      const nextState = {
+        hasVoice: Boolean(hasVoice),
+        isMuted: Boolean(isMuted),
+      };
+      if (!ctx.room.voiceState) {
+        ctx.room.voiceState = {
+          w: { hasVoice: false, isMuted: true },
+          b: { hasVoice: false, isMuted: true },
+        };
+      }
+      ctx.room.voiceState[ctx.senderColor] = nextState;
+
       socket.to(roomId).emit(SOCKET_EVENTS.VOICE_STATUS, {
         socketId: socket.id,
         color: ctx.senderColor,
-        isMuted: Boolean(isMuted),
+        isMuted: nextState.isMuted,
         isSpeaking: Boolean(isSpeaking),
-        hasVoice: Boolean(hasVoice),
+        hasVoice: nextState.hasVoice,
       });
     })
   );
