@@ -4,14 +4,40 @@ import { useState, useEffect, useRef } from 'react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessLogo } from '@/components/ui/OurChessLogo';
+import { NeoKnight } from '@/components/board/NeoChessPieces';
 import { useAuth } from '@/context/AuthContext';
-import { Check, ChevronDown, Flame, LogOut, Pencil, Trophy, User, X } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
+import { useSoundEffects } from '@/hooks/useSoundEffects';
+import {
+  Box,
+  Check,
+  Flame,
+  Layers,
+  LogOut,
+  Menu,
+  Moon,
+  Pencil,
+  Sun,
+  Swords,
+  Trophy,
+  User,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 
 interface NavbarProps {
   isConnected: boolean;
   username: string;
   onUsernameChange: (name: string) => void;
 }
+
+const DESKTOP_LINKS = [
+  { href: '#play', label: 'Play' },
+  { href: '#showcase', label: 'Experience' },
+  { href: '#features', label: 'Features' },
+  { href: '#pieces', label: 'Pieces' },
+];
 
 const GoogleMark = () => (
   <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
@@ -44,9 +70,12 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
     signOutUser,
     updateHandle,
   } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const { isMuted: isSoundMuted, toggleMute: toggleSoundMute } = useSoundEffects();
 
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [avatarBroken, setAvatarBroken] = useState(false);
   const [draftHandle, setDraftHandle] = useState('');
   const [handleFeedback, setHandleFeedback] = useState<{
@@ -54,7 +83,8 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
     text: string;
   } | null>(null);
   const [savingHandle, setSavingHandle] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const headerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -63,17 +93,87 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
   }, []);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !mobileNavOpen) return;
     const onDocPointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
+        setMobileNavOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setMobileNavOpen(false);
       }
     };
     document.addEventListener('pointerdown', onDocPointerDown);
-    return () => document.removeEventListener('pointerdown', onDocPointerDown);
-  }, [menuOpen]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onDocPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen, mobileNavOpen]);
 
-  const handleToggleMenu = () => {
+  // Lock background page scroll cleanly via event interception (never mutating html/body overflow,
+  // which would break `position: sticky` on the navbar when the user is scrolled down)
+  useEffect(() => {
+    if (!mobileNavOpen && !menuOpen) return;
+
+    const isInsideModal = (target: EventTarget | null) =>
+      target instanceof Element && Boolean(target.closest('[data-nav-modal="true"]'));
+
+    const onWheel = (e: WheelEvent) => {
+      if (!isInsideModal(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const target = e.target;
+      if (isInsideModal(target)) {
+        const modal = (target as Element).closest('[data-nav-modal="true"]') as HTMLElement | null;
+        if (modal && modal.scrollHeight > modal.clientHeight) {
+          return;
+        }
+      }
+      e.preventDefault();
+    };
+
+    const onKeyScroll = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'PageDown' ||
+        e.key === 'PageUp' ||
+        e.key === 'Home' ||
+        e.key === 'End' ||
+        e.key === ' '
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('keydown', onKeyScroll);
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('keydown', onKeyScroll);
+    };
+  }, [mobileNavOpen, menuOpen]);
+
+  const handleToggleAccountMenu = () => {
+    setMobileNavOpen(false);
     setMenuOpen((prev) => {
       const next = !prev;
       if (next && user?.username) {
@@ -82,6 +182,11 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
       }
       return next;
     });
+  };
+
+  const handleToggleMobileNav = () => {
+    setMenuOpen(false);
+    setMobileNavOpen((prev) => !prev);
   };
 
   const handleSaveCustomHandle = async (e: React.FormEvent) => {
@@ -106,50 +211,49 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
   const showAvatarImg = Boolean(isAuthenticated && user?.avatar && !avatarBroken);
 
   return (
-    <header
-      className={`sticky top-0 z-50 w-full transition-all duration-300 ${
-        scrolled
-          ? 'border-b border-[var(--border)] bg-[var(--surface)]/85 backdrop-blur-xl py-2.5 sm:py-3 shadow-lg shadow-black/5'
-          : 'border-b border-transparent bg-transparent py-2.5 sm:py-3.5'
-      }`}
-    >
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+    <>
+      {mobileNavOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileNavOpen(false)}
+          className={`md:hidden fixed inset-0 z-40 backdrop-blur-sm touch-none ${
+            theme === 'dark' ? 'bg-black/70' : 'bg-zinc-950/35'
+          }`}
+        />
+      )}
+
+      <header
+        ref={headerRef}
+        className={`sticky top-0 z-50 w-full transition-colors duration-200 ${
+          mobileNavOpen
+            ? 'border-b border-[var(--border)] bg-[var(--surface)] py-2.5 sm:py-3'
+            : scrolled
+            ? 'border-b border-[var(--border)] bg-[var(--surface)]/85 backdrop-blur-xl py-2.5 sm:py-3 shadow-lg shadow-black/5'
+            : 'border-b border-transparent bg-transparent py-2.5 sm:py-3.5'
+        }`}
+      >
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 relative z-50">
         {/* Brand Lockup */}
-        <a href="#" aria-label="Our Chess home">
-          <OurChessLogo />
+        <a href="#" aria-label="Our Chess home" className="shrink-0">
+          <OurChessLogo compact />
         </a>
 
-        {/* Navigation Links (Desktop) */}
+        {/* Navigation Links (Desktop & Tablet) */}
         <nav className="hidden md:flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--surface)]/95 border border-[var(--border)] backdrop-blur-md shadow-sm">
-          <a
-            href="#play"
-            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
-          >
-            Play
-          </a>
-          <a
-            href="#showcase"
-            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
-          >
-            Experience
-          </a>
-          <a
-            href="#features"
-            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
-          >
-            Features
-          </a>
-          <a
-            href="#pieces"
-            className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
-          >
-            Pieces
-          </a>
+          {DESKTOP_LINKS.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="px-4 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors"
+            >
+              {link.label}
+            </a>
+          ))}
         </nav>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 relative">
-          {/* Server Live Status Pill */}
+        <div className="flex items-center gap-1.5 sm:gap-2 relative min-w-0">
+          {/* Server Live Status Pill (Large Desktop) */}
           <div className="hidden lg:flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-sm">
             <span
               className={`w-2 h-2 rounded-full ${isConnected ? 'animate-pulse' : 'bg-rose-500'}`}
@@ -161,13 +265,14 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
           </div>
 
           {isAuthenticated && user ? (
-            <div ref={menuRef} className="relative">
+            <div className="relative">
               <button
                 type="button"
-                onClick={handleToggleMenu}
-                className="flex items-center gap-1.5 sm:gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors shadow-sm cursor-pointer"
+                onClick={handleToggleAccountMenu}
+                title={displayName}
+                className="flex items-center justify-center p-1 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors shadow-sm cursor-pointer"
                 aria-expanded={menuOpen}
-                aria-label="Open player account menu"
+                aria-label={`Open account menu for ${displayName}`}
               >
                 {showAvatarImg ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -176,26 +281,19 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                     alt={displayName}
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarBroken(true)}
-                    className="w-6 h-6 rounded-lg object-cover border border-[var(--border)] shrink-0"
+                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg object-cover shrink-0"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-lg bg-[#d4ff00] text-zinc-950 font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#d4ff00] text-zinc-950 font-black text-xs flex items-center justify-center shrink-0">
                     {displayName.slice(0, 1).toUpperCase()}
                   </span>
                 )}
-                <span className="text-xs font-bold text-[var(--text)] max-w-[96px] sm:max-w-[130px] truncate">
-                  {displayName}
-                </span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform ${
-                    menuOpen ? 'rotate-180' : ''
-                  }`}
-                />
               </button>
 
               {menuOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-72 rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-3.5 shadow-2xl z-50"
+                  data-nav-modal="true"
+                  className="absolute right-0 mt-2.5 w-[min(calc(100vw-1.5rem),18.5rem)] rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-3.5 z-50"
                   style={{ boxShadow: 'var(--card-shadow)' }}
                 >
                   <div className="flex items-center gap-2.5 pb-3 border-b border-[var(--border)]">
@@ -221,14 +319,14 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                         {user.email || 'Google Account'}
                       </p>
                     </div>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 shrink-0">
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 shrink-0">
                       {user.eloRating}
                     </span>
                   </div>
 
                   {/* Account Stats Snapshot */}
-                  <div className="grid grid-cols-2 gap-1.5 my-3">
-                    <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-2.5 py-2 flex items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2 my-3">
+                    <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3 py-2 flex items-center gap-2">
                       <Trophy className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
                       <div className="min-w-0">
                         <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
@@ -240,7 +338,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                         </p>
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-2.5 py-2 flex items-center gap-2">
+                    <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3 py-2 flex items-center gap-2">
                       <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <div className="min-w-0">
                         <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
@@ -257,7 +355,10 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                   </div>
 
                   {/* Custom Chess Handle Editor */}
-                  <form onSubmit={handleSaveCustomHandle} className="space-y-1.5 pb-3 border-b border-[var(--border)]">
+                  <form
+                    onSubmit={handleSaveCustomHandle}
+                    className="space-y-1.5 pb-3 border-b border-[var(--border)]"
+                  >
                     <label className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1">
                       <Pencil className="w-3 h-3" /> Chess Handle
                     </label>
@@ -268,12 +369,12 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                         onChange={(e) => setDraftHandle(e.target.value)}
                         maxLength={24}
                         placeholder="Your handle"
-                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-[var(--bg)] border border-[var(--border)] focus:border-[#d4ff00] focus:outline-none text-[var(--text)]"
+                        className="flex-1 min-w-0 px-3 py-2 text-xs font-semibold rounded-xl bg-[var(--bg)] border border-[var(--border)] focus:border-[#d4ff00] focus:outline-none text-[var(--text)]"
                       />
                       <button
                         type="submit"
                         disabled={savingHandle}
-                        className="px-2.5 py-1.5 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] text-[11px] font-extrabold cursor-pointer disabled:opacity-50 shrink-0"
+                        className="px-3 py-2 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] text-[11px] font-extrabold cursor-pointer disabled:opacity-50 shrink-0"
                       >
                         {savingHandle ? '...' : 'Save'}
                       </button>
@@ -298,7 +399,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                       setMenuOpen(false);
                       void signOutUser();
                     }}
-                    className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface-hover)] hover:bg-rose-500/15 hover:text-rose-500 border border-[var(--border)] text-xs font-bold text-[var(--text-muted)] transition-colors cursor-pointer"
+                    className="mt-3 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface-hover)] hover:bg-rose-500/15 hover:text-rose-500 border border-[var(--border)] text-xs font-bold text-[var(--text-muted)] transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     Sign Out
@@ -308,16 +409,16 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
             </div>
           ) : (
             <div className="flex items-center gap-1.5">
-              {/* Guest Handle Input */}
-              <div className="relative flex items-center">
-                <User className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--text-muted)] absolute left-2.5 sm:left-3 pointer-events-none" />
+              {/* Desktop/Tablet Guest Handle Input (lives inside drawer on mobile) */}
+              <div className="hidden md:flex relative items-center">
+                <User className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 pointer-events-none" />
                 <input
                   type="text"
                   value={username}
                   onChange={(e) => onUsernameChange(e.target.value)}
                   placeholder="Handle"
                   maxLength={18}
-                  className="w-20 sm:w-32 pl-7 sm:pl-8 pr-2 sm:pr-2.5 py-1.5 text-[11px] sm:text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] shadow-sm transition-colors"
+                  className="w-32 pl-8 pr-2.5 py-1.5 text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] shadow-sm transition-colors"
                 />
               </div>
 
@@ -325,17 +426,31 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
               <button
                 type="button"
                 onClick={() => void signInWithGoogle()}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[11px] sm:text-xs font-extrabold text-[var(--text)] shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-xs font-extrabold text-[var(--text)] shadow-sm transition-colors cursor-pointer whitespace-nowrap"
                 title="Sign in with Google to save streaks, game history & resume matches"
               >
                 <GoogleMark />
-                <span className="hidden sm:inline">Sign in</span>
+                <span>Sign in</span>
               </button>
             </div>
           )}
 
-          <SoundToggle />
-          <ThemeToggle />
+          {/* Desktop/Tablet Quick Toggles */}
+          <div className="hidden md:flex items-center gap-2">
+            <SoundToggle />
+            <ThemeToggle />
+          </div>
+
+          {/* Mobile Hamburger Trigger */}
+          <button
+            type="button"
+            onClick={handleToggleMobileNav}
+            aria-expanded={mobileNavOpen}
+            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="md:hidden flex items-center justify-center p-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] hover:border-[var(--lime-btn-border)] shadow-sm cursor-pointer shrink-0 transition-colors"
+          >
+            {mobileNavOpen ? <X className="w-4 h-4 stroke-[2.2]" /> : <Menu className="w-4 h-4" />}
+          </button>
 
           {authError && (
             <div className="absolute right-0 top-full mt-2 max-w-xs px-3 py-2 rounded-xl bg-[var(--surface)] border border-rose-500/50 text-rose-500 text-[11px] font-bold shadow-lg flex items-start gap-2 z-50">
@@ -352,6 +467,180 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
           )}
         </div>
       </div>
+
+      {/* Seamless Docked Mobile Sheet Menu (backdrop sits outside <header> so top bar stays bright) */}
+      {mobileNavOpen && (
+        <div
+          role="dialog"
+          data-nav-modal="true"
+          aria-label="Mobile navigation menu"
+          className="md:hidden absolute inset-x-0 top-full z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain bg-[var(--surface)] border-b border-[var(--border)] rounded-b-3xl px-4 pt-3 pb-4 space-y-3.5 shadow-2xl"
+        >
+            {/* Uniform 2x2 Section Navigation Grid with Context-Matched Icons */}
+            <nav className="grid grid-cols-2 gap-2">
+              <a
+                href="#play"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors"
+              >
+                <span className="w-8 h-8 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--lime-text)] flex items-center justify-center shrink-0">
+                  <Swords className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                    Play
+                  </p>
+                  <p className="text-[10px] font-medium text-[var(--text-muted)] leading-tight mt-0.5 truncate">
+                    Quick match
+                  </p>
+                </div>
+              </a>
+
+              <a
+                href="#showcase"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors"
+              >
+                <span className="w-8 h-8 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--lime-text)] flex items-center justify-center shrink-0">
+                  <Box className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                    Experience
+                  </p>
+                  <p className="text-[10px] font-medium text-[var(--text-muted)] leading-tight mt-0.5 truncate">
+                    3D showdowns
+                  </p>
+                </div>
+              </a>
+
+              <a
+                href="#features"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors"
+              >
+                <span className="w-8 h-8 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--lime-text)] flex items-center justify-center shrink-0">
+                  <Layers className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                    Features
+                  </p>
+                  <p className="text-[10px] font-medium text-[var(--text-muted)] leading-tight mt-0.5 truncate">
+                    Voice & spectate
+                  </p>
+                </div>
+              </a>
+
+              <a
+                href="#pieces"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors"
+              >
+                <span className="w-8 h-8 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                  <NeoKnight
+                    color={theme === 'dark' ? 'w' : 'b'}
+                    svgStyle={{ width: 20, height: 20 }}
+                  />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                    Pieces
+                  </p>
+                  <p className="text-[10px] font-medium text-[var(--text-muted)] leading-tight mt-0.5 truncate">
+                    Neo & 3D set
+                  </p>
+                </div>
+              </a>
+            </nav>
+
+            {/* Flat Guest Handle Field OR Signed-in Summary (no nested box-in-box, no duplicate Sign in) */}
+            {!isAuthenticated ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    Guest Handle
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[10px] font-bold text-[var(--text-muted)]">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'animate-pulse' : 'bg-rose-500'}`}
+                      style={isConnected ? { backgroundColor: 'var(--dot-live)' } : undefined}
+                    />
+                    {isConnected ? 'Arena Open' : 'Connecting...'}
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <User className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => onUsernameChange(e.target.value)}
+                    placeholder="Enter chess handle"
+                    maxLength={18}
+                    className="w-full pl-8 pr-3 py-2 text-xs font-semibold bg-[var(--bg)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)]"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between px-1 py-0.5">
+                <span className="text-[11px] font-bold text-[var(--text-muted)]">
+                  Signed in as <span className="text-[var(--text)]">{displayName}</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-[10px] font-bold text-[var(--text-muted)]">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'animate-pulse' : 'bg-rose-500'}`}
+                    style={isConnected ? { backgroundColor: 'var(--dot-live)' } : undefined}
+                  />
+                  {isConnected ? 'Arena Open' : 'Connecting...'}
+                </span>
+              </div>
+            )}
+
+            {/* Sound & Theme Preferences Row (icons accurately reflect active state) */}
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--border)]">
+              <button
+                type="button"
+                onClick={toggleSoundMute}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors cursor-pointer text-left"
+              >
+                {isSoundMuted ? (
+                  <VolumeX className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-[var(--lime-text)] shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                    Sound
+                  </p>
+                  <p className="text-[10px] font-medium text-[var(--text-muted)] leading-tight mt-0.5">
+                    {isSoundMuted ? 'Muted' : 'On'}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors cursor-pointer text-left"
+              >
+                {theme === 'dark' ? (
+                  <Moon className="w-4 h-4 text-[var(--lime-text)] shrink-0" />
+                ) : (
+                  <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                    Theme
+                  </p>
+                  <p className="text-[10px] font-medium text-[var(--text-muted)] leading-tight mt-0.5">
+                    {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+      )}
     </header>
+    </>
   );
 };
