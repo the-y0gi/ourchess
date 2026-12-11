@@ -10,7 +10,6 @@ import { useWebRTC } from '@/hooks/useWebRTC';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { useCapture3DPreference } from '@/hooks/useCapture3DPreference';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
-import { getClientPlayerIdentity } from '@/lib/utils/playerIdentity';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
 import { PlayerCard } from '@/components/board/PlayerCard';
 import { PlayerReactionState } from '@/components/board/ReactionBubble';
@@ -36,6 +35,8 @@ import { OurChessMark } from '@/components/ui/OurChessLogo';
 
 interface RoomPlayer {
   username?: string;
+  avatar?: string;
+  eloRating?: number;
   isGuest?: boolean;
   connected?: boolean;
   socketId?: string;
@@ -290,12 +291,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (!socket || !roomId) return;
 
-    const identity = getClientPlayerIdentity();
-
     const emitJoinRoom = () => {
       socket.emit(SOCKET_EVENTS.ROOM_JOIN, {
         roomId,
-        user: identity,
       });
     };
 
@@ -660,7 +658,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket.on(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
     socket.on(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
 
-    emitJoinRoom();
+    if (socket.connected) {
+      emitJoinRoom();
+    }
 
     return () => {
       if (gameOverRevealTimerRef.current) {
@@ -990,6 +990,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             )}
             <PlayerCard
               username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
+              eloRating={topPlayer?.eloRating ?? 1200}
               isTurn={activePlayerColor === topColor}
               isTimerPaused={isTimerPaused && activePlayerColor === topColor}
               isInCheck={isCheck && turn === topColor && gameStatus === 'IN_PROGRESS'}
@@ -1114,6 +1115,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             </div>
             <PlayerCard
               username={bottomPlayer?.username || 'You'}
+              eloRating={bottomPlayer?.eloRating ?? 1200}
               isTurn={activePlayerColor === bottomColor}
               isTimerPaused={isTimerPaused && activePlayerColor === bottomColor}
               isInCheck={isCheck && turn === bottomColor && gameStatus === 'IN_PROGRESS'}

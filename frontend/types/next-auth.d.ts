@@ -1,0 +1,39 @@
+import 'next-auth';
+import 'next-auth/jwt';
+
+export interface AuthUserProfile {
+  id: string;
+  username: string;
+  displayName?: string;
+  email?: string;
+  avatar?: string;
+  isGuest: boolean;
+  eloRating: number;
+  stats?: {
+    wins: number;
+    losses: number;
+    draws: number;
+    totalGames: number;
+  };
+  streak?: {
+    currentPuzzle: number;
+    bestPuzzle: number;
+    currentWin: number;
+    bestWin: number;
+    lastPlayedAt: string | null;
+  };
+}
+
+declare module 'next-auth' {
+  interface Session {
+    backendToken?: string;
+    backendUser?: AuthUserProfile;
+  }
+}
+
+declare module 'next-auth/jwt' {
+  interface JWT {
+    backendToken?: string;
+    backendUser?: AuthUserProfile;
+  }
+}

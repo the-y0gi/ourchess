@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Urbanist, Cinzel_Decorative } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { AppAuthProvider } from '@/context/AuthContext';
 import { PwaServiceWorker } from '@/components/pwa/PwaSupport';
 
 const urbanist = Urbanist({
@@ -68,8 +69,10 @@ export default function RootLayout({
         className="min-h-full flex flex-col font-sans transition-colors duration-200"
       >
         <ThemeProvider>
-          {children}
-          <PwaServiceWorker />
+          <AppAuthProvider>
+            {children}
+            <PwaServiceWorker />
+          </AppAuthProvider>
         </ThemeProvider>
       </body>
     </html>

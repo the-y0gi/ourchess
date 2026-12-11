@@ -25,6 +25,8 @@ export const publicPlayerView = (player) => {
   return {
     id: player.id,
     username: player.username,
+    avatar: player.avatar || '',
+    eloRating: typeof player.eloRating === 'number' ? player.eloRating : 1200,
     socketId: player.socketId,
     isGuest: Boolean(player.isGuest),
     connected: Boolean(player.connected),
@@ -140,6 +142,8 @@ export const RoomService = {
       newRoom.white = {
         id: creator.id || uuidv4(),
         username: sanitizeUsername(creator.username, 'Player 1'),
+        avatar: typeof creator.avatar === 'string' ? creator.avatar : '',
+        eloRating: typeof creator.eloRating === 'number' ? creator.eloRating : 1200,
         socketId: creator.socketId,
         isGuest: !!creator.isGuest,
         isBot: Boolean(creator.isBot),
@@ -188,6 +192,10 @@ export const RoomService = {
       if (room.white.socketId) playerSocketMap.delete(room.white.socketId);
       room.white.socketId = player.socketId;
       room.white.connected = true;
+      room.white.username = sanitizeUsername(player.username, room.white.username);
+      if (typeof player.avatar === 'string') room.white.avatar = player.avatar;
+      if (typeof player.eloRating === 'number') room.white.eloRating = player.eloRating;
+      room.white.isGuest = Boolean(player.isGuest);
       playerSocketMap.set(player.socketId, roomId);
       return { room, role: 'w', alreadyInSeat: false };
     }
@@ -195,6 +203,10 @@ export const RoomService = {
       if (room.black.socketId) playerSocketMap.delete(room.black.socketId);
       room.black.socketId = player.socketId;
       room.black.connected = true;
+      room.black.username = sanitizeUsername(player.username, room.black.username);
+      if (typeof player.avatar === 'string') room.black.avatar = player.avatar;
+      if (typeof player.eloRating === 'number') room.black.eloRating = player.eloRating;
+      room.black.isGuest = Boolean(player.isGuest);
       playerSocketMap.set(player.socketId, roomId);
       return { room, role: 'b', alreadyInSeat: false };
     }
@@ -204,6 +216,8 @@ export const RoomService = {
       room.white = {
         id: player.id || uuidv4(),
         username: sanitizeUsername(player.username, 'Player 1'),
+        avatar: typeof player.avatar === 'string' ? player.avatar : '',
+        eloRating: typeof player.eloRating === 'number' ? player.eloRating : 1200,
         socketId: player.socketId,
         isGuest: !!player.isGuest,
         isBot: Boolean(player.isBot),
@@ -219,6 +233,8 @@ export const RoomService = {
       room.black = {
         id: player.id || uuidv4(),
         username: sanitizeUsername(player.username, 'Player 2'),
+        avatar: typeof player.avatar === 'string' ? player.avatar : '',
+        eloRating: typeof player.eloRating === 'number' ? player.eloRating : 1200,
         socketId: player.socketId,
         isGuest: !!player.isGuest,
         isBot: Boolean(player.isBot),
