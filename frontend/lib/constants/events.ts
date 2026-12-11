@@ -30,6 +30,7 @@ export const SOCKET_EVENTS = {
   WEBRTC_OFFER: 'webrtc:offer',
   WEBRTC_ANSWER: 'webrtc:answer',
   WEBRTC_ICE_CANDIDATE: 'webrtc:ice_candidate',
+  WEBRTC_ICE_SERVERS: 'webrtc:ice_servers',
   VOICE_STATUS: 'voice:status',
 
   //Spectator Channel

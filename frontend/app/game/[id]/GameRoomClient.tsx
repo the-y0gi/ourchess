@@ -65,6 +65,10 @@ interface RoomPayload {
     w: CapturedPieceItem[];
     b: CapturedPieceItem[];
   };
+  voiceState?: {
+    w: { hasVoice: boolean; isMuted: boolean };
+    b: { hasVoice: boolean; isMuted: boolean };
+  };
 }
 
 interface GameOverResult {
@@ -247,12 +251,13 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     onMoveAttempt: handleMoveAttempt,
   });
 
-  const isOpponentConnected =
-    role === 'w'
-      ? Boolean(blackPlayer && blackPlayer.connected !== false)
-      : role === 'b'
-      ? Boolean(whitePlayer && whitePlayer.connected !== false)
-      : false;
+  const opponentPlayer =
+    role === 'w' ? blackPlayer : role === 'b' ? whitePlayer : null;
+  const isOpponentConnected = Boolean(
+    opponentPlayer && opponentPlayer.connected !== false
+  );
+  const opponentSocketId =
+    isOpponentConnected && opponentPlayer?.socketId ? opponentPlayer.socketId : null;
 
   // WebRTC Voice Chat Hook (isolated strictly to White/Black players once joined)
   const {
@@ -260,6 +265,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     isPeerConnected,
     hasMicPermission,
     remoteAudioActive,
+    isAudioBlocked,
+    isVoiceFailed,
     isLocalSpeaking,
     localVoiceLevel,
     isRemoteSpeaking,
@@ -267,12 +274,16 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     voiceError,
     remoteAudioRef,
     startVoice,
+    retryVoice,
+    resumeRemoteAudio,
     toggleMute,
   } = useWebRTC({
     socket,
     roomId,
-    playerColor: hasJoinedRoom ? role : 'spectator',
+    playerColor: role,
+    isJoined: hasJoinedRoom,
     isOpponentConnected,
+    opponentSocketId,
   });
 
   // Socket Event Listeners (runs once per socket/roomId — never re-emits ROOM_JOIN on timer ticks)
@@ -311,6 +322,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setActivePlayerColor(activePlayerColorRef.current);
       setIsTimerPaused(Boolean(room.timers?.isPaused));
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
+      if (room.voiceState) {
+        setPeerVoiceState(room.voiceState);
+      }
       const initialTimeline = buildTimelineFromMoves(room.moves || []);
       setMoveTimeline(initialTimeline);
       setOptimisticLastMove(null);
@@ -338,6 +352,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     }) => {
       if (joinedRole === 'w') setWhitePlayer({ ...(room.white || user), connected: true });
       if (joinedRole === 'b') setBlackPlayer({ ...(room.black || user), connected: true });
+      if (room.voiceState) {
+        setPeerVoiceState(room.voiceState);
+      }
       gameStatusRef.current = room.status;
       setGameStatus(room.status);
     };
@@ -1060,6 +1077,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                     isPeerConnected={isPeerConnected}
                     hasMicPermission={hasMicPermission}
                     remoteAudioActive={remoteAudioActive}
+                    isAudioBlocked={isAudioBlocked}
+                    isVoiceFailed={isVoiceFailed}
                     isLocalSpeaking={isLocalSpeaking}
                     localVoiceLevel={localVoiceLevel}
                     isRemoteSpeaking={isRemoteSpeaking}
@@ -1067,6 +1086,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                     voiceError={voiceError}
                     remoteAudioRef={remoteAudioRef}
                     onStartVoice={startVoice}
+                    onRetryVoice={retryVoice}
+                    onResumeAudio={resumeRemoteAudio}
                     onToggleMute={toggleMute}
                     isSpectator={role === 'spectator'}
                   />

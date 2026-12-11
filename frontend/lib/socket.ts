@@ -1,6 +1,10 @@
 import { io, Socket } from 'socket.io-client';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+const normalizeUrl = (url: string) => url.trim().replace(/\/+$/, '');
+
+export const BACKEND_URL = normalizeUrl(
+  process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000'
+);
 
 let socketInstance: Socket | null = null;
 
