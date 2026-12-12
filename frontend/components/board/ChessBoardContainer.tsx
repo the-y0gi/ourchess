@@ -6,6 +6,7 @@ import { Square } from 'chess.js';
 import { Eye, FastForward, RotateCcw, Trophy, X } from 'lucide-react';
 import { customNeoPieces } from './NeoChessPieces';
 import { useTheme } from '@/context/ThemeContext';
+import { GoogleMark } from '@/components/ui/GoogleMark';
 import type { CaptureEvent, CheckmateShowcaseEvent } from '@/components/3d/CaptureShowdown';
 import { CaptureShowdown } from '@/components/3d/CaptureShowdown';
 
@@ -79,6 +80,8 @@ interface ChessBoardContainerProps {
   onRequestRematch?: () => void;
   onAcceptRematch?: () => void;
   onBackHome?: () => void;
+  isGuestSession?: boolean;
+  onSignInToSave?: () => void;
 }
 
 export const ChessBoardContainer = ({
@@ -108,6 +111,8 @@ export const ChessBoardContainer = ({
   onRequestRematch,
   onAcceptRematch,
   onBackHome,
+  isGuestSession = false,
+  onSignInToSave,
 }: ChessBoardContainerProps) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -362,6 +367,17 @@ export const ChessBoardContainer = ({
                       </button>
                     )}
                   </div>
+
+                  {isGuestSession && playerColor !== 'spectator' && onSignInToSave && (
+                    <button
+                      type="button"
+                      onClick={onSignInToSave}
+                      className="mt-0.5 w-full py-1.5 px-2.5 rounded-xl bg-[var(--bg)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[10px] sm:text-[11px] font-bold text-[var(--text)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <GoogleMark className="w-3 h-3 shrink-0" />
+                      <span>Sign in to save future stats</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

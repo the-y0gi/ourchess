@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSocket } from '@/hooks/useSocket';
 import { useAuth } from '@/context/AuthContext';
@@ -12,9 +12,52 @@ import { StaggeredStages } from '@/components/landing/StaggeredStages';
 import { SpiralPieceGallery } from '@/components/landing/SpiralPieceGallery';
 import { Footer } from '@/components/landing/Footer';
 import { PwaInstallBanner } from '@/components/pwa/PwaSupport';
+import { PlayAccessModal } from '@/components/auth/PlayAccessModal';
 
 const USERNAME_STORAGE_KEY = 'chess_username';
 const USERNAME_EVENT = 'chess-username-change';
+const PENDING_OAUTH_PLAY_KEY = 'ourchess_pending_oauth_play_v1';
+const PENDING_OAUTH_TTL_MS = 3 * 60 * 1000;
+
+type PendingPlayIntent =
+  | { type: 'matchmaking'; timeControlKey: string }
+  | { type: 'create'; timeControlKey: string }
+  | { type: 'join'; roomId: string };
+
+const normalizeRoomCode = (raw: string): string => {
+  const trimmed = raw.trim();
+  const match = /\/game\/([^/?#]+)/i.exec(trimmed);
+  if (match?.[1]) return match[1].trim();
+  return trimmed.replace(/^#/, '');
+};
+
+const savePendingOAuthIntent = (intent: PendingPlayIntent) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(
+      PENDING_OAUTH_PLAY_KEY,
+      JSON.stringify({ intent, expiresAt: Date.now() + PENDING_OAUTH_TTL_MS })
+    );
+  } catch {
+    // Ignore storage issues
+  }
+};
+
+const consumePendingOAuthIntent = (): PendingPlayIntent | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_OAUTH_PLAY_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(PENDING_OAUTH_PLAY_KEY);
+    const parsed = JSON.parse(raw) as { intent?: PendingPlayIntent; expiresAt?: number };
+    if (!parsed?.intent || !parsed?.expiresAt || Date.now() > parsed.expiresAt) {
+      return null;
+    }
+    return parsed.intent;
+  } catch {
+    return null;
+  }
+};
 
 const subscribeUsername = (callback: () => void) => {
   window.addEventListener('storage', callback);
@@ -30,13 +73,29 @@ const getUsernameServerSnapshot = () => 'Player';
 
 export default function HomePage() {
   const router = useRouter();
-  const { user, isAuthenticated, updateHandle } = useAuth();
+  const {
+    user,
+    token,
+    isAuthenticated,
+    hasConfirmedGuest,
+    authError,
+    clearAuthError,
+    confirmGuestAccess,
+    signInWithGoogle,
+    updateHandle,
+  } = useAuth();
   const { socket, isConnected } = useSocket();
   const [selectedTimeControl, setSelectedTimeControl] = useState('RAPID_10');
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isSearchingMatch, setIsSearchingMatch] = useState(false);
+  const [gateIntent, setGateIntent] = useState<PendingPlayIntent | null>(null);
+  const [queuedPlay, setQueuedPlay] = useState<{
+    intent: PendingPlayIntent;
+    expectedUsername?: string;
+  } | null>(null);
   const isSearchingRef = useRef(false);
   const handleSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const oauthConsumedRef = useRef(false);
 
   const localUsername = useSyncExternalStore(
     subscribeUsername,
@@ -86,38 +145,101 @@ export default function HomePage() {
     };
   }, [socket, router]);
 
+  const executeIntent = useCallback(
+    (intent: PendingPlayIntent) => {
+      if (intent.type === 'join') {
+        router.push(`/game/${encodeURIComponent(intent.roomId)}`);
+        return;
+      }
+
+      if (!socket || !socket.connected) return;
+
+      if (intent.type === 'create') {
+        setIsCreatingRoom(true);
+        const onJoined = ({ roomId }: { roomId: string }) => {
+          socket.off(SOCKET_EVENTS.ROOM_ERROR, onError);
+          setIsCreatingRoom(false);
+          router.push(`/game/${roomId}`);
+        };
+        const onError = () => {
+          socket.off(SOCKET_EVENTS.ROOM_JOINED, onJoined);
+          setIsCreatingRoom(false);
+        };
+        socket.once(SOCKET_EVENTS.ROOM_JOINED, onJoined);
+        socket.once(SOCKET_EVENTS.ROOM_ERROR, onError);
+        socket.emit(SOCKET_EVENTS.ROOM_CREATE, {
+          timeControlKey: intent.timeControlKey,
+        });
+        return;
+      }
+
+      if (intent.type === 'matchmaking') {
+        isSearchingRef.current = true;
+        setIsSearchingMatch(true);
+        socket.emit(SOCKET_EVENTS.MATCHMAKING_JOIN, {
+          timeControlKey: intent.timeControlKey,
+        });
+      }
+    },
+    [socket, router]
+  );
+
+  // Resume a pending play action once socket finishes authenticating/reconnecting
+  useEffect(() => {
+    if (!queuedPlay || !socket || !isConnected) return;
+    if (
+      queuedPlay.expectedUsername &&
+      user?.username !== queuedPlay.expectedUsername
+    ) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (!socket.connected) return;
+      const nextIntent = queuedPlay.intent;
+      setQueuedPlay(null);
+      executeIntent(nextIntent);
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [queuedPlay, socket, isConnected, user?.username, executeIntent]);
+
+  // Complete a Play action initiated right before Google OAuth sign-in redirect
+  useEffect(() => {
+    if (!isAuthenticated || !isConnected || !socket || oauthConsumedRef.current) return;
+    if (!socket.connected) return;
+    const saved = consumePendingOAuthIntent();
+    if (!saved) return;
+    oauthConsumedRef.current = true;
+
+    const timer = setTimeout(() => {
+      if (saved.type !== 'join') {
+        setSelectedTimeControl(saved.timeControlKey);
+      }
+      executeIntent(saved);
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, isConnected, socket, executeIntent]);
+
   // Create Private Room
   const handleCreateRoom = () => {
+    if (!isAuthenticated && !hasConfirmedGuest) {
+      setGateIntent({ type: 'create', timeControlKey: selectedTimeControl });
+      return;
+    }
     if (!socket || !isConnected) return;
-    setIsCreatingRoom(true);
-
-    const onJoined = ({ roomId }: { roomId: string }) => {
-      socket.off(SOCKET_EVENTS.ROOM_ERROR, onError);
-      setIsCreatingRoom(false);
-      router.push(`/game/${roomId}`);
-    };
-    const onError = () => {
-      socket.off(SOCKET_EVENTS.ROOM_JOINED, onJoined);
-      setIsCreatingRoom(false);
-    };
-
-    socket.once(SOCKET_EVENTS.ROOM_JOINED, onJoined);
-    socket.once(SOCKET_EVENTS.ROOM_ERROR, onError);
-
-    socket.emit(SOCKET_EVENTS.ROOM_CREATE, {
-      timeControlKey: selectedTimeControl,
-    });
+    executeIntent({ type: 'create', timeControlKey: selectedTimeControl });
   };
 
   // Start Quick Matchmaking
   const handleStartMatchmaking = () => {
+    if (!isAuthenticated && !hasConfirmedGuest) {
+      setGateIntent({ type: 'matchmaking', timeControlKey: selectedTimeControl });
+      return;
+    }
     if (!socket || !isConnected) return;
-    isSearchingRef.current = true;
-    setIsSearchingMatch(true);
-
-    socket.emit(SOCKET_EVENTS.MATCHMAKING_JOIN, {
-      timeControlKey: selectedTimeControl,
-    });
+    executeIntent({ type: 'matchmaking', timeControlKey: selectedTimeControl });
   };
 
   // Cancel Quick Matchmaking
@@ -131,9 +253,63 @@ export default function HomePage() {
   };
 
   // Join Existing Room / Spectate
-  const handleJoinRoom = (roomId: string) => {
-    router.push(`/game/${roomId}`);
+  const handleJoinRoom = (rawRoomId: string) => {
+    const cleanRoomId = normalizeRoomCode(rawRoomId);
+    if (!cleanRoomId) return;
+
+    if (!isAuthenticated && !hasConfirmedGuest) {
+      setGateIntent({ type: 'join', roomId: cleanRoomId });
+      return;
+    }
+    executeIntent({ type: 'join', roomId: cleanRoomId });
   };
+
+  const handleModalChooseGoogle = async () => {
+    if (gateIntent) {
+      savePendingOAuthIntent(gateIntent);
+    }
+    await signInWithGoogle();
+  };
+
+  const handleModalChooseGuest = async (guestHandle: string): Promise<boolean> => {
+    const intent = gateIntent;
+    const normalized = guestHandle.replace(/\s+/g, ' ').trim();
+    const changedHandle =
+      normalized.length >= 2 &&
+      normalized.toLowerCase() !== 'player' &&
+      normalized !== user?.username;
+
+    const ok = await confirmGuestAccess(normalized);
+    if (!ok) return false;
+
+    setGateIntent(null);
+    if (!intent) return true;
+
+    if (intent.type === 'join') {
+      executeIntent(intent);
+      return true;
+    }
+
+    if (!changedHandle && token && socket?.connected && isConnected) {
+      executeIntent(intent);
+      return true;
+    }
+
+    setQueuedPlay({
+      intent,
+      expectedUsername: changedHandle ? normalized : undefined,
+    });
+    return true;
+  };
+
+  const gateActionLabel =
+    gateIntent?.type === 'matchmaking'
+      ? 'Quick Match'
+      : gateIntent?.type === 'create'
+      ? 'Create Private Room'
+      : gateIntent?.type === 'join'
+      ? `Room #${gateIntent.roomId}`
+      : undefined;
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex flex-col selection:bg-[#d4ff00] selection:text-zinc-950 font-sans transition-colors duration-200">
@@ -166,6 +342,19 @@ export default function HomePage() {
 
       <Footer />
       <PwaInstallBanner />
+
+      {gateIntent && (
+        <PlayAccessModal
+          mode="home"
+          actionLabel={gateActionLabel}
+          initialHandle={username}
+          authError={authError}
+          onClearAuthError={clearAuthError}
+          onChooseGoogle={handleModalChooseGoogle}
+          onChooseGuest={handleModalChooseGuest}
+          onDismiss={() => setGateIntent(null)}
+        />
+      )}
     </div>
   );
 }
