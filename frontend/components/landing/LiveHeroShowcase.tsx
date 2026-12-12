@@ -967,54 +967,56 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
         </div>
 
         {/* Bottom Action Bar: Contextual Turn Status + Hint / Reset / Next */}
-        <div className="flex items-center justify-between gap-2 pt-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider border shrink-0 ${
-                boardState.status === 'wrong'
-                  ? 'bg-rose-500/15 text-rose-500 border-rose-500/40'
-                  : boardState.status === 'solved'
-                  ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/40'
-                  : playerColor === 'w'
-                  ? 'bg-white text-zinc-950 border-zinc-300 shadow-xs'
-                  : 'bg-zinc-900 text-[#d4ff00] border-zinc-700 shadow-xs'
-              }`}
-            >
-              {boardState.status === 'solved' ? (
-                <>
-                  <Trophy className="w-3 h-3" />
-                  <span>Solved</span>
-                </>
-              ) : boardState.status === 'wrong' ? (
-                <>
-                  <XCircle className="w-3 h-3" />
-                  <span>Try Again</span>
-                </>
-              ) : boardState.status === 'replying' ? (
-                <>
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  <span>Opponent...</span>
-                </>
-              ) : (
-                <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#d4ff00] border border-zinc-900 animate-pulse" />
-                  <span>
-                    {sideName} • Move {currentStepNumber}/{totalPlayerMoves}
-                  </span>
-                </>
-              )}
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pt-2">
+          <span
+            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider border shrink-0 whitespace-nowrap ${
+              boardState.status === 'wrong'
+                ? 'bg-rose-500/15 text-rose-500 border-rose-500/40'
+                : boardState.status === 'solved'
+                ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/40'
+                : playerColor === 'w'
+                ? 'bg-white text-zinc-950 border-zinc-300 shadow-xs'
+                : 'bg-zinc-900 text-[#d4ff00] border-zinc-700 shadow-xs'
+            }`}
+          >
+            {boardState.status === 'solved' ? (
+              <>
+                <Trophy className="w-3 h-3 shrink-0" />
+                <span>Solved</span>
+              </>
+            ) : boardState.status === 'wrong' ? (
+              <>
+                <XCircle className="w-3 h-3 shrink-0" />
+                <span>Try Again</span>
+              </>
+            ) : boardState.status === 'replying' ? (
+              <>
+                <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                <span className="sm:hidden">Reply...</span>
+                <span className="hidden sm:inline">Opponent...</span>
+              </>
+            ) : (
+              <>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#d4ff00] border border-zinc-900 animate-pulse shrink-0" />
+                <span className="sm:hidden">
+                  {sideName} • {currentStepNumber}/{totalPlayerMoves}
+                </span>
+                <span className="hidden sm:inline">
+                  {sideName} • Move {currentStepNumber}/{totalPlayerMoves}
+                </span>
+              </>
+            )}
+          </span>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 ml-auto shrink-0">
             <button
               type="button"
               onClick={handleHint}
               disabled={boardState.status !== 'playing'}
               title="Show hint (tap twice for target square)"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-amber-400/20 disabled:opacity-45 border border-[var(--border)] text-[11px] font-bold text-[var(--text)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-amber-400/20 disabled:opacity-45 border border-[var(--border)] text-[10.5px] sm:text-[11px] font-bold text-[var(--text)] transition-colors cursor-pointer"
             >
-              <Lightbulb className="w-3 h-3 text-amber-400" />
+              <Lightbulb className="w-3 h-3 text-amber-400 shrink-0" />
               <span>{hintLevel === 1 ? 'Target' : 'Hint'}</span>
             </button>
 
@@ -1022,9 +1024,9 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
               type="button"
               onClick={handleResetPuzzle}
               title="Restart current puzzle"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--border)] border border-[var(--border)] text-[11px] font-bold text-[var(--text)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--border)] border border-[var(--border)] text-[10.5px] sm:text-[11px] font-bold text-[var(--text)] transition-colors cursor-pointer"
             >
-              <RotateCcw className="w-3 h-3" />
+              <RotateCcw className="w-3 h-3 shrink-0" />
               <span>Reset</span>
             </button>
 
@@ -1032,10 +1034,10 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
               type="button"
               onClick={handleNextPuzzle}
               title="Next puzzle"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#d4ff00] hover:brightness-95 border border-[var(--lime-btn-border)] text-zinc-950 text-[11px] font-black shadow-xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#d4ff00] hover:brightness-95 border border-[var(--lime-btn-border)] text-zinc-950 text-[10.5px] sm:text-[11px] font-black shadow-xs transition-all cursor-pointer"
             >
               <span>Next</span>
-              <ArrowRight className="w-3 h-3 stroke-[2.5]" />
+              <ArrowRight className="w-3 h-3 stroke-[2.5] shrink-0" />
             </button>
           </div>
         </div>
