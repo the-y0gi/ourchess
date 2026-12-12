@@ -18,6 +18,7 @@ export interface AuthUserProfile {
   streak?: {
     currentPuzzle: number;
     bestPuzzle: number;
+    puzzlesSolved?: number;
     currentWin: number;
     bestWin: number;
     lastPlayedAt: string | null;

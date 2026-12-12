@@ -283,6 +283,81 @@ export const updateRegisteredUserHandle = async (userId, rawHandle) => {
   return { token, user };
 };
 
+const PUZZLE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+const VALID_PUZZLE_OUTCOMES = new Set(['solved_clean', 'solved_assisted', 'failed']);
+
+export const recordRegisteredUserPuzzleOutcome = async (
+  userId,
+  { puzzleId, outcome } = {}
+) => {
+  const cleanPuzzleId = typeof puzzleId === 'string' ? puzzleId.trim() : '';
+  if (!PUZZLE_ID_REGEX.test(cleanPuzzleId)) {
+    const err = new Error('Invalid puzzle identifier');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (typeof outcome !== 'string' || !VALID_PUZZLE_OUTCOMES.has(outcome)) {
+    const err = new Error('Invalid puzzle outcome');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!isDbConnected()) {
+    await connectDB();
+  }
+  if (!isDbConnected()) {
+    const err = new Error('Database connection unavailable');
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const userDoc = await User.findOne({ _id: userId, isGuest: false }).select('-__v');
+  if (!userDoc) {
+    const err = new Error('Registered account not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const currentPuzzle = userDoc.streak?.currentPuzzle ?? 0;
+  const bestPuzzle = userDoc.streak?.bestPuzzle ?? 0;
+  const puzzlesSolved = userDoc.streak?.puzzlesSolved ?? 0;
+  const lastPuzzleId = userDoc.streak?.lastPuzzleId || '';
+
+  if (outcome === 'failed') {
+    userDoc.streak.currentPuzzle = 0;
+    userDoc.streak.lastPuzzleId = cleanPuzzleId;
+    userDoc.streak.lastPlayedAt = new Date();
+    await userDoc.save();
+    return { user: formatPublicUser(userDoc), duplicate: false };
+  }
+
+  if (outcome === 'solved_assisted') {
+    if (lastPuzzleId !== cleanPuzzleId) {
+      userDoc.streak.puzzlesSolved = puzzlesSolved + 1;
+      userDoc.streak.lastPuzzleId = cleanPuzzleId;
+      userDoc.streak.lastPlayedAt = new Date();
+      await userDoc.save();
+    }
+    return { user: formatPublicUser(userDoc), duplicate: lastPuzzleId === cleanPuzzleId };
+  }
+
+  // solved_clean: guard against replaying/farming the exact same puzzle back-to-back
+  if (lastPuzzleId === cleanPuzzleId) {
+    return { user: formatPublicUser(userDoc), duplicate: true };
+  }
+
+  const nextCurrent = currentPuzzle + 1;
+  userDoc.streak.currentPuzzle = nextCurrent;
+  userDoc.streak.bestPuzzle = Math.max(bestPuzzle, nextCurrent);
+  userDoc.streak.puzzlesSolved = puzzlesSolved + 1;
+  userDoc.streak.lastPuzzleId = cleanPuzzleId;
+  userDoc.streak.lastPlayedAt = new Date();
+  await userDoc.save();
+
+  return { user: formatPublicUser(userDoc), duplicate: false };
+};
+
 export const buildSocketParticipant = (socket) => {
   const verified = socket?.data?.user;
   if (!verified?.id) return null;

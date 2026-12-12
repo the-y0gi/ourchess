@@ -19,6 +19,8 @@ const GUEST_CONFIRMED_STORAGE_KEY = 'ourchess_guest_confirmed_v1';
 const GUEST_CONFIRMED_EVENT = 'ourchess-guest-confirmed-change';
 const USERNAME_LOCAL_KEY = 'chess_username';
 
+export type PuzzleOutcome = 'solved_clean' | 'solved_assisted' | 'failed';
+
 interface GuestSessionState {
   token: string;
   user: AuthUserProfile;
@@ -36,6 +38,7 @@ interface AuthContextValue {
   authError: string | null;
   clearAuthError: () => void;
   confirmGuestAccess: (preferredHandle?: string) => Promise<boolean>;
+  recordPuzzleOutcome: (puzzleId: string, outcome: PuzzleOutcome) => Promise<void>;
   signInWithGoogle: (callbackUrl?: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   updateHandle: (nextHandle: string) => Promise<{ ok: boolean; error?: string }>;
@@ -111,6 +114,10 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const [guestSession, setGuestSession] = useState<GuestSessionState | null>(() =>
     readCachedGuestSession()
   );
+  const [syncedAuthedProfile, setSyncedAuthedProfile] = useState<{
+    token: string;
+    user: AuthUserProfile;
+  } | null>(null);
   const hasConfirmedGuest = useSyncExternalStore(
     subscribeGuestConfirmed,
     getGuestConfirmedSnapshot,
@@ -121,6 +128,8 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
 
   const guestMintPromiseRef = useRef<Promise<GuestSessionState | null> | null>(null);
   const syncedProfileTokenRef = useRef<string | null>(null);
+  const puzzleSyncSeqRef = useRef(0);
+  const puzzleQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const isSessionResolved = sessionStatus !== 'loading';
   const isAuthenticated = Boolean(
@@ -254,6 +263,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     const token = sessionBackendToken;
     if (!token || syncedProfileTokenRef.current === token) return;
     syncedProfileTokenRef.current = token;
+    const startedPuzzleSeq = puzzleSyncSeqRef.current;
 
     fetch(`${BACKEND_URL}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -266,10 +276,11 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
             data?: { token?: string | null; user?: AuthUserProfile };
           } | null
         ) => {
-          if (!payload?.data?.user) return;
+          if (!payload?.data?.user || puzzleSyncSeqRef.current !== startedPuzzleSeq) return;
           const nextUser = payload.data.user;
           const nextToken = payload.data.token || token;
           syncedProfileTokenRef.current = nextToken;
+          setSyncedAuthedProfile({ token: nextToken, user: nextUser });
           await update({
             backendToken: nextToken,
             backendUser: nextUser,
@@ -336,10 +347,114 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const signOutUser = useCallback(async () => {
     setAuthError(null);
     syncedProfileTokenRef.current = null;
+    setSyncedAuthedProfile(null);
     writeGuestConfirmed(false);
     await signOut({ redirect: false });
     await mintGuestSession({ forceFresh: true });
   }, [mintGuestSession]);
+
+  const resolvedAuthedUser = useMemo(() => {
+    if (!isAuthenticated) return null;
+    if (
+      syncedAuthedProfile &&
+      syncedAuthedProfile.token === sessionBackendToken
+    ) {
+      return syncedAuthedProfile.user;
+    }
+    return nextAuthSession?.backendUser || null;
+  }, [isAuthenticated, syncedAuthedProfile, sessionBackendToken, nextAuthSession?.backendUser]);
+
+  const recordPuzzleOutcome = useCallback(
+    async (puzzleId: string, outcome: PuzzleOutcome) => {
+      if (!isAuthenticated || !sessionBackendToken || !puzzleId) {
+        return;
+      }
+
+      const seq = ++puzzleSyncSeqRef.current;
+
+      // Immediate UI feedback while MongoDB update runs sequentially
+      setSyncedAuthedProfile((prev) => {
+        const baseUser =
+          prev && prev.token === sessionBackendToken
+            ? prev.user
+            : nextAuthSession?.backendUser;
+        if (!baseUser) return prev;
+
+        const prevStreak = baseUser.streak ?? {
+          currentPuzzle: 0,
+          bestPuzzle: 0,
+          puzzlesSolved: 0,
+          currentWin: 0,
+          bestWin: 0,
+          lastPlayedAt: null,
+        };
+
+        const nextCurrent =
+          outcome === 'failed'
+            ? 0
+            : outcome === 'solved_clean'
+            ? prevStreak.currentPuzzle + 1
+            : prevStreak.currentPuzzle;
+
+        const nextBest = Math.max(prevStreak.bestPuzzle, nextCurrent);
+        const nextSolved =
+          outcome === 'failed'
+            ? prevStreak.puzzlesSolved ?? 0
+            : (prevStreak.puzzlesSolved ?? 0) + 1;
+
+        return {
+          token: sessionBackendToken,
+          user: {
+            ...baseUser,
+            streak: {
+              ...prevStreak,
+              currentPuzzle: nextCurrent,
+              bestPuzzle: nextBest,
+              puzzlesSolved: nextSolved,
+              lastPlayedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+
+      const task = puzzleQueueRef.current.then(async () => {
+        try {
+          const res = await fetch(`${BACKEND_URL}/api/auth/puzzle-streak`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${sessionBackendToken}`,
+            },
+            body: JSON.stringify({ puzzleId, outcome }),
+          });
+          if (!res.ok) return;
+
+          const json = (await res.json()) as {
+            data?: { user?: AuthUserProfile };
+          };
+          if (!json?.data?.user) return;
+
+          // Only apply latest settled backend profile if newer calls haven't overtaken it
+          if (puzzleSyncSeqRef.current === seq) {
+            setSyncedAuthedProfile({
+              token: sessionBackendToken,
+              user: json.data.user,
+            });
+          }
+          await update({
+            backendToken: sessionBackendToken,
+            backendUser: json.data.user,
+          });
+        } catch {
+          // Ignore transient network errors; next attempt / refresh stays safe
+        }
+      });
+
+      puzzleQueueRef.current = task.catch(() => {});
+      await task;
+    },
+    [isAuthenticated, sessionBackendToken, nextAuthSession?.backendUser, update]
+  );
 
   const updateHandle = useCallback(
     async (nextHandle: string): Promise<{ ok: boolean; error?: string }> => {
@@ -366,6 +481,10 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
             return { ok: false, error: json?.message || 'Failed to save handle.' };
           }
           syncedProfileTokenRef.current = json.data.token;
+          setSyncedAuthedProfile({
+            token: json.data.token,
+            user: json.data.user,
+          });
           await update({
             backendToken: json.data.token,
             backendUser: json.data.user,
@@ -409,7 +528,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     : guestSession?.token || null;
 
   const activeUser = isAuthenticated
-    ? nextAuthSession?.backendUser || null
+    ? resolvedAuthedUser
     : guestSession?.user || null;
 
   const isAuthReady = Boolean(
@@ -429,6 +548,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       authError,
       clearAuthError,
       confirmGuestAccess,
+      recordPuzzleOutcome,
       signInWithGoogle,
       signOutUser,
       updateHandle,
@@ -445,6 +565,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       authError,
       clearAuthError,
       confirmGuestAccess,
+      recordPuzzleOutcome,
       signInWithGoogle,
       signOutUser,
       updateHandle,
