@@ -2,6 +2,7 @@ import {
   authenticateWithGoogle,
   getAuthenticatedProfile,
   issueGuestSession,
+  recordRegisteredUserPuzzleOutcome,
   updateRegisteredUserHandle,
 } from './auth.service.js';
 import { sendError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -49,6 +50,20 @@ export const AuthController = {
     } catch (error) {
       const status = error?.statusCode || 400;
       return sendError(res, error?.message || 'Could not update handle', null, status);
+    }
+  },
+
+  updatePuzzleStreak: async (req, res) => {
+    try {
+      const { puzzleId, outcome } = req.body || {};
+      const result = await recordRegisteredUserPuzzleOutcome(req.user.id, {
+        puzzleId,
+        outcome,
+      });
+      return sendSuccess(res, 'Puzzle streak updated', result);
+    } catch (error) {
+      const status = error?.statusCode || 400;
+      return sendError(res, error?.message || 'Could not update puzzle streak', null, status);
     }
   },
 };

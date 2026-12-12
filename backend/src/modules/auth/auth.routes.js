@@ -8,5 +8,6 @@ router.post('/google', AuthController.googleLogin);
 router.post('/guest', AuthController.guestSession);
 router.get('/me', requireAuth, AuthController.getMe);
 router.patch('/handle', requireRegisteredUser, AuthController.updateHandle);
+router.post('/puzzle-streak', requireRegisteredUser, AuthController.updatePuzzleStreak);
 
 export default router;

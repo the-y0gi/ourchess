@@ -18,6 +18,8 @@ const UserSchema = new mongoose.Schema(
     streak: {
       currentPuzzle: { type: Number, default: 0 },
       bestPuzzle: { type: Number, default: 0 },
+      puzzlesSolved: { type: Number, default: 0 },
+      lastPuzzleId: { type: String, default: '' },
       currentWin: { type: Number, default: 0 },
       bestWin: { type: Number, default: 0 },
       lastPlayedAt: { type: Date, default: null },
@@ -48,6 +50,7 @@ export const formatPublicUser = (userDoc) => {
     streak: {
       currentPuzzle: userDoc.streak?.currentPuzzle ?? 0,
       bestPuzzle: userDoc.streak?.bestPuzzle ?? 0,
+      puzzlesSolved: userDoc.streak?.puzzlesSolved ?? 0,
       currentWin: userDoc.streak?.currentWin ?? 0,
       bestWin: userDoc.streak?.bestWin ?? 0,
       lastPlayedAt: userDoc.streak?.lastPlayedAt ?? null,

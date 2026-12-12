@@ -32,6 +32,7 @@ import {
 } from '@/components/board/NeoChessPieces';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { useTheme } from '@/context/ThemeContext';
+import { useAuth } from '@/context/AuthContext';
 import { CURATED_PUZZLES, ChessPuzzle, pickRandomHardPuzzle } from '@/lib/puzzles/chessPuzzles';
 
 interface LiveHeroShowcaseProps {
@@ -42,39 +43,12 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 const RANKS_WHITE_BOTTOM = ['8', '7', '6', '5', '4', '3', '2', '1'] as const;
 const RANKS_BLACK_BOTTOM = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
 
-const STREAK_STORAGE_KEY = 'ourchess_puzzle_streak';
-const BEST_STREAK_STORAGE_KEY = 'ourchess_puzzle_best_streak';
-const SOLVED_COUNT_STORAGE_KEY = 'ourchess_puzzle_solved_count';
-const PUZZLE_STATS_EVENT = 'ourchess-puzzle-stats-change';
-
 const emptySubscribe = () => () => {};
 const SERVER_STARTUP_PUZZLE: ChessPuzzle = CURATED_PUZZLES[0];
 const CLIENT_STARTUP_PUZZLE: ChessPuzzle =
   typeof window !== 'undefined' ? pickRandomHardPuzzle() : SERVER_STARTUP_PUZZLE;
 const getClientStartupPuzzle = () => CLIENT_STARTUP_PUZZLE;
 const getServerStartupPuzzle = () => SERVER_STARTUP_PUZZLE;
-
-const subscribeStats = (callback: () => void) => {
-  window.addEventListener('storage', callback);
-  window.addEventListener(PUZZLE_STATS_EVENT, callback);
-  return () => {
-    window.removeEventListener('storage', callback);
-    window.removeEventListener(PUZZLE_STATS_EVENT, callback);
-  };
-};
-
-const readStoredCount = (key: string): number => {
-  try {
-    const val = Number(localStorage.getItem(key) || '0');
-    return Number.isFinite(val) && val >= 0 ? val : 0;
-  } catch {
-    return 0;
-  }
-};
-
-const getZeroServerSnapshot = () => 0;
-const getStreakSnapshot = () => readStoredCount(STREAK_STORAGE_KEY);
-const getBestStreakSnapshot = () => readStoredCount(BEST_STREAK_STORAGE_KEY);
 
 interface BoardPieceItem {
   id: string;
@@ -209,16 +183,14 @@ const formatMovePairs = (movesSan: string[], startSide: 'w' | 'b') => {
 export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
   void _props;
   const { theme } = useTheme();
+  const { isAuthenticated, user, recordPuzzleOutcome } = useAuth();
   const isDark = theme === 'dark';
   const darkSquareColor = isDark ? '#3a4152' : '#7c879b';
   const lightSquareColor = isDark ? '#838da3' : '#e3e7f0';
 
-  const streak = useSyncExternalStore(subscribeStats, getStreakSnapshot, getZeroServerSnapshot);
-  const bestStreak = useSyncExternalStore(
-    subscribeStats,
-    getBestStreakSnapshot,
-    getZeroServerSnapshot
-  );
+  const streak = isAuthenticated ? (user?.streak?.currentPuzzle ?? 0) : 0;
+  const bestStreak = isAuthenticated ? (user?.streak?.bestPuzzle ?? 0) : 0;
+
   const startupPuzzle = useSyncExternalStore(
     emptySubscribe,
     getClientStartupPuzzle,
@@ -229,6 +201,9 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
   const replyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wrongTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const batchCounterRef = useRef(1);
+  const attemptFailedRef = useRef(false);
+  const attemptSolvedRef = useRef(false);
+  const lastRewardedPuzzleIdRef = useRef<string | null>(null);
 
   const [overridePuzzle, setOverridePuzzle] = useState<ChessPuzzle | null>(null);
   const activePuzzle = overridePuzzle ?? startupPuzzle;
@@ -272,6 +247,8 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
       clearPendingTimers();
       batchCounterRef.current += 1;
       const nextBatch = batchCounterRef.current;
+      attemptFailedRef.current = false;
+      attemptSolvedRef.current = false;
 
       setOverridePuzzle(nextPuzzle);
       setBoardOverride(createInitialBoardState(nextPuzzle, nextBatch));
@@ -283,16 +260,38 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
     [clearPendingTimers]
   );
 
+  const reportAbandonedAttemptIfNeeded = useCallback(() => {
+    if (
+      !isAuthenticated ||
+      attemptFailedRef.current ||
+      attemptSolvedRef.current ||
+      boardState.status === 'solved' ||
+      boardState.playedMoves.length === 0
+    ) {
+      return;
+    }
+    attemptFailedRef.current = true;
+    void recordPuzzleOutcome(activePuzzle.id, 'failed');
+  }, [
+    isAuthenticated,
+    boardState.status,
+    boardState.playedMoves.length,
+    recordPuzzleOutcome,
+    activePuzzle.id,
+  ]);
+
   const handleNextPuzzle = useCallback(() => {
+    reportAbandonedAttemptIfNeeded();
     const next = pickRandomHardPuzzle([activePuzzle.id]);
     loadPuzzle(next);
     sounds.playMove(true);
-  }, [activePuzzle.id, loadPuzzle, sounds]);
+  }, [reportAbandonedAttemptIfNeeded, activePuzzle.id, loadPuzzle, sounds]);
 
   const handleResetPuzzle = useCallback(() => {
+    reportAbandonedAttemptIfNeeded();
     loadPuzzle(activePuzzle);
     sounds.playMove(true);
-  }, [activePuzzle, loadPuzzle, sounds]);
+  }, [reportAbandonedAttemptIfNeeded, activePuzzle, loadPuzzle, sounds]);
 
   const game = useMemo(() => new Chess(boardState.fen), [boardState.fen]);
   const playerColor: 'w' | 'b' = useMemo(
@@ -334,36 +333,27 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
   const hintToSq =
     hintLevel >= 2 && expectedPlayerUci ? (expectedPlayerUci.slice(2, 4) as Square) : null;
 
-  const updateStoredStats = useCallback(
-    (type: 'solved_clean' | 'solved_assisted' | 'failed') => {
-      try {
-        if (type === 'failed') {
-          localStorage.setItem(STREAK_STORAGE_KEY, '0');
-        } else {
-          const nextSolved = readStoredCount(SOLVED_COUNT_STORAGE_KEY) + 1;
-          localStorage.setItem(SOLVED_COUNT_STORAGE_KEY, String(nextSolved));
-
-          if (type === 'solved_clean') {
-            const nextStreak = readStoredCount(STREAK_STORAGE_KEY) + 1;
-            const prevBest = readStoredCount(BEST_STREAK_STORAGE_KEY);
-            localStorage.setItem(STREAK_STORAGE_KEY, String(nextStreak));
-            localStorage.setItem(BEST_STREAK_STORAGE_KEY, String(Math.max(prevBest, nextStreak)));
-          }
-        }
-        window.dispatchEvent(new Event(PUZZLE_STATS_EVENT));
-      } catch {
-        // Ignore storage errors
-      }
-    },
-    []
-  );
+  const recordFailureForLoggedIn = useCallback(() => {
+    if (!isAuthenticated || attemptFailedRef.current) return;
+    attemptFailedRef.current = true;
+    void recordPuzzleOutcome(activePuzzle.id, 'failed');
+  }, [isAuthenticated, recordPuzzleOutcome, activePuzzle.id]);
 
   const commitSolved = useCallback(
     (wasCleanSolve: boolean) => {
       sounds.playCheckmate(true);
-      updateStoredStats(wasCleanSolve ? 'solved_clean' : 'solved_assisted');
+      if (!isAuthenticated || attemptSolvedRef.current) return;
+      attemptSolvedRef.current = true;
+
+      const isAlreadyCountedClean = lastRewardedPuzzleIdRef.current === activePuzzle.id;
+      if (wasCleanSolve && !isAlreadyCountedClean) {
+        lastRewardedPuzzleIdRef.current = activePuzzle.id;
+        void recordPuzzleOutcome(activePuzzle.id, 'solved_clean');
+      } else {
+        void recordPuzzleOutcome(activePuzzle.id, 'solved_assisted');
+      }
     },
-    [sounds, updateStoredStats]
+    [sounds, isAuthenticated, activePuzzle.id, recordPuzzleOutcome]
   );
 
   const executePlayerMove = useCallback(
@@ -394,7 +384,7 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
 
       if (!isCorrectMove) {
         setFailedThisPuzzle(true);
-        updateStoredStats('failed');
+        recordFailureForLoggedIn();
         sounds.playMove(true);
 
         setBoardOverride({
@@ -505,7 +495,7 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
       activePuzzle,
       sounds,
       commitSolved,
-      updateStoredStats,
+      recordFailureForLoggedIn,
       failedThisPuzzle,
       hintLevel,
     ]
@@ -550,9 +540,10 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
   const handleHint = useCallback(() => {
     if (boardState.status !== 'playing' || !expectedPlayerUci) return;
     setFailedThisPuzzle(true);
+    recordFailureForLoggedIn();
     setHintLevel((prev) => (prev === 0 ? 1 : 2));
     setSelectedSquare(expectedPlayerUci.slice(0, 2) as Square);
-  }, [boardState.status, expectedPlayerUci]);
+  }, [boardState.status, expectedPlayerUci, recordFailureForLoggedIn]);
 
   const totalPlayerMoves = activePuzzle.movesToSolve;
   const completedPlayerMoves =
@@ -607,21 +598,23 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
             </div>
           </div>
 
-          <span
-            title={bestStreak > 0 ? `Best streak: ${bestStreak}` : 'Puzzle streak'}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black shrink-0 transition-colors ${
-              streak > 0
-                ? 'bg-[#d4ff00]/20 border-[#d4ff00]/60 text-[var(--lime-text)]'
-                : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-muted)]'
-            }`}
-          >
-            {streak > 0 ? (
-              <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400/80" />
-            ) : (
-              <Swords className="w-3 h-3 opacity-70" />
-            )}
-            <span>{streak}</span>
-          </span>
+          {isAuthenticated && (
+            <span
+              title={bestStreak > 0 ? `Best streak: ${bestStreak}` : 'Puzzle streak'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black shrink-0 transition-colors ${
+                streak > 0
+                  ? 'bg-[#d4ff00]/20 border-[#d4ff00]/60 text-[var(--lime-text)]'
+                  : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-muted)]'
+              }`}
+            >
+              {streak > 0 ? (
+                <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400/80" />
+              ) : (
+                <Swords className="w-3 h-3 opacity-70" />
+              )}
+              <span>{streak}</span>
+            </span>
+          )}
         </div>
 
         {/* Interactive 8x8 Puzzle Board with Seamless Outer Frame & Tournament Palette */}
@@ -904,7 +897,9 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
                       Puzzle Solved!
                     </span>
                     <span className="text-[10px] text-zinc-300 block truncate">
-                      {activePuzzle.theme} • Streak {streak}
+                      {isAuthenticated
+                        ? `${activePuzzle.theme} • Streak ${streak}`
+                        : activePuzzle.theme}
                     </span>
                   </div>
                 </div>
