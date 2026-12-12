@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import { ArrowLeft } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
+import { useAuth } from '@/context/AuthContext';
 import { useChessGame } from '@/hooks/useChessGame';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { useCapture3DPreference } from '@/hooks/useCapture3DPreference';
+import { PlayAccessModal } from '@/components/auth/PlayAccessModal';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
 import { PlayerCard } from '@/components/board/PlayerCard';
@@ -81,6 +83,19 @@ interface GameOverResult {
 
 export function GameRoomClient({ roomId }: { roomId: string }) {
   const router = useRouter();
+
+  const {
+    user,
+    isAuthReady,
+    isSessionResolved,
+    isAuthenticated,
+    hasConfirmedGuest,
+    authError,
+    clearAuthError,
+    confirmGuestAccess,
+    signInWithGoogle,
+  } = useAuth();
+  const canEnterRoom = isAuthenticated || hasConfirmedGuest;
 
   const { socket } = useSocket();
   const sounds = useSoundEffects();
@@ -287,9 +302,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     opponentSocketId,
   });
 
-  // Socket Event Listeners (runs once per socket/roomId — never re-emits ROOM_JOIN on timer ticks)
+  // Socket Event Listeners (waits until player confirms Google login or Guest access before joining room)
   useEffect(() => {
-    if (!socket || !roomId) return;
+    if (!socket || !roomId || !canEnterRoom || !isAuthReady) return;
 
     const emitJoinRoom = () => {
       socket.emit(SOCKET_EVENTS.ROOM_JOIN, {
@@ -682,7 +697,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
       socket.off(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
     };
-  }, [socket, roomId, syncFen]);
+  }, [socket, roomId, syncFen, canEnterRoom, isAuthReady]);
 
   // Actions
   const handleResign = () => {
@@ -882,6 +897,32 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
   const dockInnerWidth = 'chess-hud-match-width mx-auto';
 
+  if (!isSessionResolved) {
+    return <MatchRoomLoader />;
+  }
+
+  if (!canEnterRoom) {
+    return (
+      <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] bg-chess-grid text-[var(--text)] relative overflow-hidden">
+        <MatchRoomLoader />
+        <PlayAccessModal
+          mode="invite"
+          roomId={roomId}
+          initialHandle={user?.username}
+          authError={authError}
+          onClearAuthError={clearAuthError}
+          onChooseGoogle={() =>
+            signInWithGoogle(
+              typeof window !== 'undefined' ? window.location.href : undefined
+            )
+          }
+          onChooseGuest={(guestHandle) => confirmGuestAccess(guestHandle)}
+          onDismiss={() => router.push('/')}
+        />
+      </div>
+    );
+  }
+
   if (!hasJoinedRoom) {
     return <MatchRoomLoader />;
   }
@@ -965,6 +1006,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             onRequestRematch={handleRematch}
             onAcceptRematch={handleAcceptRematch}
             onBackHome={() => router.push('/')}
+            isGuestSession={!isAuthenticated}
+            onSignInToSave={() =>
+              void signInWithGoogle(
+                typeof window !== 'undefined' ? window.location.href : undefined
+              )
+            }
           />
         </div>
 

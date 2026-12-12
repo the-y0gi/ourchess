@@ -8,12 +8,15 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { SessionProvider, signIn, signOut, useSession } from 'next-auth/react';
 import { BACKEND_URL } from '@/lib/socket';
 import type { AuthUserProfile } from '@/types/next-auth';
 
 const GUEST_SESSION_STORAGE_KEY = 'ourchess_guest_session_v1';
+const GUEST_CONFIRMED_STORAGE_KEY = 'ourchess_guest_confirmed_v1';
+const GUEST_CONFIRMED_EVENT = 'ourchess-guest-confirmed-change';
 const USERNAME_LOCAL_KEY = 'chess_username';
 
 interface GuestSessionState {
@@ -25,16 +28,52 @@ interface AuthContextValue {
   user: AuthUserProfile | null;
   token: string | null;
   isAuthReady: boolean;
+  isSessionResolved: boolean;
   isAuthenticated: boolean;
   isGuest: boolean;
+  hasConfirmedGuest: boolean;
   isGoogleConfigured: boolean;
   authError: string | null;
   clearAuthError: () => void;
-  signInWithGoogle: () => Promise<void>;
+  confirmGuestAccess: (preferredHandle?: string) => Promise<boolean>;
+  signInWithGoogle: (callbackUrl?: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   updateHandle: (nextHandle: string) => Promise<{ ok: boolean; error?: string }>;
   refreshAuthSession: (forceGuestRefresh?: boolean) => Promise<void>;
 }
+
+const subscribeGuestConfirmed = (callback: () => void) => {
+  window.addEventListener('storage', callback);
+  window.addEventListener(GUEST_CONFIRMED_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(GUEST_CONFIRMED_EVENT, callback);
+  };
+};
+
+const getGuestConfirmedSnapshot = (): boolean => {
+  try {
+    return window.sessionStorage.getItem(GUEST_CONFIRMED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const getGuestConfirmedServerSnapshot = () => false;
+
+const writeGuestConfirmed = (confirmed: boolean) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (confirmed) {
+      window.sessionStorage.setItem(GUEST_CONFIRMED_STORAGE_KEY, '1');
+    } else {
+      window.sessionStorage.removeItem(GUEST_CONFIRMED_STORAGE_KEY);
+    }
+    window.dispatchEvent(new Event(GUEST_CONFIRMED_EVENT));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -72,12 +111,18 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const [guestSession, setGuestSession] = useState<GuestSessionState | null>(() =>
     readCachedGuestSession()
   );
+  const hasConfirmedGuest = useSyncExternalStore(
+    subscribeGuestConfirmed,
+    getGuestConfirmedSnapshot,
+    getGuestConfirmedServerSnapshot
+  );
   const [isGoogleConfigured, setIsGoogleConfigured] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const guestMintPromiseRef = useRef<Promise<GuestSessionState | null> | null>(null);
   const syncedProfileTokenRef = useRef<string | null>(null);
 
+  const isSessionResolved = sessionStatus !== 'loading';
   const isAuthenticated = Boolean(
     sessionStatus === 'authenticated' &&
       nextAuthSession?.backendToken &&
@@ -238,20 +283,60 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
-    setAuthError(null);
-    if (!isGoogleConfigured) {
-      setAuthError(
-        'Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in frontend/.env and backend/.env to enable Google login.'
-      );
-      return;
-    }
-    await signIn('google');
-  }, [isGoogleConfigured]);
+  const signInWithGoogle = useCallback(
+    async (callbackUrl?: string) => {
+      setAuthError(null);
+      if (!isGoogleConfigured) {
+        setAuthError(
+          'Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in frontend/.env and backend/.env to enable Google login.'
+        );
+        return;
+      }
+      await signIn('google', callbackUrl ? { callbackUrl } : undefined);
+    },
+    [isGoogleConfigured]
+  );
+
+  const confirmGuestAccess = useCallback(
+    async (preferredHandle?: string): Promise<boolean> => {
+      const trimmed = (preferredHandle ?? '').replace(/\s+/g, ' ').trim();
+      const hasCustomHandle = trimmed.length >= 2 && trimmed.toLowerCase() !== 'player';
+      const targetName = hasCustomHandle ? trimmed.slice(0, 24) : undefined;
+
+      if (targetName && typeof window !== 'undefined') {
+        window.localStorage.setItem(USERNAME_LOCAL_KEY, targetName);
+        window.dispatchEvent(new Event('chess-username-change'));
+      }
+
+      const existingSession = readCachedGuestSession() || guestSession;
+      if (
+        existingSession?.token &&
+        existingSession?.user &&
+        (!targetName || targetName === existingSession.user.username)
+      ) {
+        setGuestSession(existingSession);
+        writeGuestConfirmed(true);
+        return true;
+      }
+
+      const issued = await mintGuestSession({
+        forceFresh: Boolean(existingSession?.token && targetName),
+        preferredUsername: targetName,
+      });
+      if (!issued?.token) {
+        return false;
+      }
+
+      writeGuestConfirmed(true);
+      return true;
+    },
+    [guestSession, mintGuestSession]
+  );
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
     syncedProfileTokenRef.current = null;
+    writeGuestConfirmed(false);
     await signOut({ redirect: false });
     await mintGuestSession({ forceFresh: true });
   }, [mintGuestSession]);
@@ -328,7 +413,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     : guestSession?.user || null;
 
   const isAuthReady = Boolean(
-    sessionStatus !== 'loading' && activeToken && activeUser
+    isSessionResolved && activeToken && activeUser
   );
 
   const value = useMemo<AuthContextValue>(
@@ -336,11 +421,14 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       user: activeUser,
       token: activeToken,
       isAuthReady,
+      isSessionResolved,
       isAuthenticated,
       isGuest: !isAuthenticated,
+      hasConfirmedGuest,
       isGoogleConfigured,
       authError,
       clearAuthError,
+      confirmGuestAccess,
       signInWithGoogle,
       signOutUser,
       updateHandle,
@@ -350,10 +438,13 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       activeUser,
       activeToken,
       isAuthReady,
+      isSessionResolved,
       isAuthenticated,
+      hasConfirmedGuest,
       isGoogleConfigured,
       authError,
       clearAuthError,
+      confirmGuestAccess,
       signInWithGoogle,
       signOutUser,
       updateHandle,

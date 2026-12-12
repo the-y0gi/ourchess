@@ -56,7 +56,8 @@ export const HeroSection = ({
 }: HeroSectionProps) => {
   const [activeTab, setActiveTab] = useState<PlayTab>('matchmaking');
   const [roomCode, setRoomCode] = useState('');
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, hasConfirmedGuest } = useAuth();
+  const needsPlayGate = !isAuthenticated && !hasConfirmedGuest;
 
   const activePreset =
     TIME_PRESETS.find((preset) => preset.key === selectedTimeControl) || TIME_PRESETS[3];
@@ -220,7 +221,7 @@ export const HeroSection = ({
                 {activeTab === 'create' ? (
                   <button
                     onClick={onCreateRoom}
-                    disabled={isCreatingRoom || !isConnected}
+                    disabled={isCreatingRoom || (!needsPlayGate && !isConnected)}
                     className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                   >
                     <Swords className="w-4 h-4 stroke-[2.5]" />
@@ -258,7 +259,7 @@ export const HeroSection = ({
                 ) : (
                   <button
                     onClick={onStartMatchmaking}
-                    disabled={!isConnected}
+                    disabled={!needsPlayGate && !isConnected}
                     className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-[#d4ff00]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                   >
                     <Zap className="w-4 h-4 stroke-[2.5]" />
@@ -306,7 +307,11 @@ export const HeroSection = ({
                   className="w-2 h-2 rounded-full"
                   style={{ backgroundColor: 'var(--dot-live)' }}
                 />
-                {isAuthenticated ? `Signed in as ${username}` : 'Play Instantly as Guest'}
+                {isAuthenticated
+                  ? `Signed in as ${username}`
+                  : hasConfirmedGuest
+                  ? 'Playing as Guest · Session only'
+                  : 'Google Sign-in or Instant Guest'}
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border)]">
                 <Mic className="w-3 h-3 text-[var(--lime-text)]" /> Live Voice & Spectators Included
