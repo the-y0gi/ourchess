@@ -115,7 +115,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [activePlayerColor, setActivePlayerColor] = useState<'w' | 'b'>('w');
   const [isTimerPaused, setIsTimerPaused] = useState(false);
 
-  // Captured Pieces
+  //Captured Pieces
   const [capturedPieces, setCapturedPieces] = useState<{
     w: CapturedPieceItem[];
     b: CapturedPieceItem[];
