@@ -109,7 +109,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [gameStatus, setGameStatus] = useState<string>('WAITING');
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Timers
+  //Timers
   const [whiteTime, setWhiteTime] = useState(600);
   const [blackTime, setBlackTime] = useState(600);
   const [activePlayerColor, setActivePlayerColor] = useState<'w' | 'b'>('w');
