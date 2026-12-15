@@ -101,7 +101,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const sounds = useSoundEffects();
   const { is3DCaptureEnabled } = useCapture3DPreference();
 
-  // Room & Player State
+  //Room & Player State
   const [hasJoinedRoom, setHasJoinedRoom] = useState(false);
   const [role, setRole] = useState<'w' | 'b' | 'spectator'>('w');
   const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
