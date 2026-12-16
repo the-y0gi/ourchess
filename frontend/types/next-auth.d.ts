@@ -1,5 +1,6 @@
 import 'next-auth';
 import 'next-auth/jwt';
+import type { UserRatingsMap } from '@/lib/constants/ratings';
 
 export interface AuthUserProfile {
   id: string;
@@ -9,6 +10,7 @@ export interface AuthUserProfile {
   avatar?: string;
   isGuest: boolean;
   eloRating: number;
+  ratings?: UserRatingsMap;
   stats?: {
     wins: number;
     losses: number;

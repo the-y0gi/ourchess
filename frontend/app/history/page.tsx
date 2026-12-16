@@ -22,6 +22,14 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { BACKEND_URL } from '@/lib/socket';
 import type { HistoryMatchSummaryRow } from '@/lib/history/types';
+import {
+  RATING_CATEGORIES,
+  RATING_CATEGORY_META,
+  type RatingCategory,
+  type UserRatingsMap,
+  getCategoryForTimeControl,
+  normalizeCategoryRatings,
+} from '@/lib/constants/ratings';
 import { OurChessLogo } from '@/components/ui/OurChessLogo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { GoogleMark } from '@/components/ui/GoogleMark';
@@ -29,9 +37,11 @@ import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
 import { NeoKing } from '@/components/board/NeoChessPieces';
 
 type ResultFilter = 'all' | 'win' | 'loss' | 'draw';
+type SpeedFilter = 'all' | RatingCategory;
 
 interface HistorySummaryPayload {
   eloRating: number;
+  ratings?: UserRatingsMap;
   stats: {
     wins: number;
     losses: number;
@@ -63,6 +73,13 @@ const FILTER_TABS: { key: ResultFilter; label: string; dotClass?: string }[] = [
   { key: 'win', label: 'Wins', dotClass: 'bg-emerald-500' },
   { key: 'loss', label: 'Losses', dotClass: 'bg-rose-500' },
   { key: 'draw', label: 'Draws', dotClass: 'bg-zinc-400' },
+];
+
+const SPEED_TABS: { key: SpeedFilter; label: string }[] = [
+  { key: 'all', label: 'All Speeds' },
+  { key: 'bullet', label: 'Bullet' },
+  { key: 'blitz', label: 'Blitz' },
+  { key: 'rapid', label: 'Rapid' },
 ];
 
 const formatDuration = (seconds: number): string => {
@@ -113,6 +130,7 @@ export default function HistoryPage() {
   } = useAuth();
 
   const [filter, setFilter] = useState<ResultFilter>('all');
+  const [speedFilter, setSpeedFilter] = useState<SpeedFilter>('all');
   const [games, setGames] = useState<HistoryMatchSummaryRow[]>([]);
   const [summary, setSummary] = useState<HistorySummaryPayload | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -132,12 +150,14 @@ export default function HistoryPage() {
   const fetchHistoryPage = useCallback(
     async ({
       targetFilter,
+      targetSpeed,
       cursor = '',
       append = false,
       includeSummary = true,
       signal,
     }: {
       targetFilter: ResultFilter;
+      targetSpeed: SpeedFilter;
       cursor?: string;
       append?: boolean;
       includeSummary?: boolean;
@@ -147,6 +167,7 @@ export default function HistoryPage() {
 
       const qs = new URLSearchParams({
         result: targetFilter,
+        category: targetSpeed,
         limit: '15',
         includeSummary: includeSummary ? 'true' : 'false',
       });
@@ -179,6 +200,7 @@ export default function HistoryPage() {
             {
               ...latestUser,
               eloRating: json.data.summary.eloRating,
+              ratings: json.data.summary.ratings ?? latestUser.ratings,
               stats: json.data.summary.stats,
               streak: json.data.summary.streak,
             },
@@ -199,6 +221,7 @@ export default function HistoryPage() {
       try {
         await fetchHistoryPage({
           targetFilter: filter,
+          targetSpeed: speedFilter,
           includeSummary: true,
           signal: controller.signal,
         });
@@ -218,13 +241,20 @@ export default function HistoryPage() {
     return () => {
       controller.abort();
     };
-  }, [isSessionResolved, isAuthenticated, isAuthReady, token, filter, fetchHistoryPage]);
+  }, [isSessionResolved, isAuthenticated, isAuthReady, token, filter, speedFilter, fetchHistoryPage]);
 
   const handleFilterChange = (nextFilter: ResultFilter) => {
     if (nextFilter === filter) return;
     setLoadingInitial(true);
     setErrorMsg(null);
     setFilter(nextFilter);
+  };
+
+  const handleSpeedFilterChange = (nextSpeed: SpeedFilter) => {
+    if (nextSpeed === speedFilter) return;
+    setLoadingInitial(true);
+    setErrorMsg(null);
+    setSpeedFilter(nextSpeed);
   };
 
   const handleManualRefresh = async () => {
@@ -234,6 +264,7 @@ export default function HistoryPage() {
     try {
       await fetchHistoryPage({
         targetFilter: filter,
+        targetSpeed: speedFilter,
         includeSummary: true,
       });
     } catch (err) {
@@ -249,6 +280,7 @@ export default function HistoryPage() {
     try {
       await fetchHistoryPage({
         targetFilter: filter,
+        targetSpeed: speedFilter,
         cursor: nextCursor,
         append: true,
         includeSummary: false,
@@ -322,7 +354,11 @@ export default function HistoryPage() {
       puzzlesSolved: 0,
       lastPlayedAt: null,
     };
-  const elo = summary?.eloRating ?? user.eloRating ?? 1200;
+  const ratings = normalizeCategoryRatings(summary?.ratings ?? user.ratings);
+  const elo =
+    summary?.eloRating ??
+    user.eloRating ??
+    Math.max(ratings.bullet.elo, ratings.blitz.elo, ratings.rapid.elo);
   const totalGames = stats.totalGames;
   const winRate = totalGames > 0 ? Math.round((stats.wins / totalGames) * 100) : 0;
   const winPct = totalGames > 0 ? (stats.wins / totalGames) * 100 : 0;
@@ -400,7 +436,7 @@ export default function HistoryPage() {
                     <span className="text-[11px] font-semibold text-[var(--text-muted)]">
                       {streak.lastPlayedAt
                         ? `Active ${formatRelativeDate(streak.lastPlayedAt)}`
-                        : 'K-24 Standard'}
+                        : '3-Speed Ranked'}
                     </span>
                   </div>
                 </div>
@@ -410,11 +446,11 @@ export default function HistoryPage() {
               <div className="relative z-10 grid grid-cols-2 gap-2.5">
                 <div className="rounded-2xl bg-[var(--lime-dim)]/45 border border-[var(--lime-btn-border)]/35 p-3.5">
                   <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--lime-text)]">
-                    Arena Rating
+                    Best Rating
                   </p>
                   <p className="mt-1 text-2xl font-black font-mono tracking-tight">{elo}</p>
                   <p className="text-[10px] font-bold text-[var(--text-muted)] mt-0.5">
-                    ELO Points
+                    Peak Category ELO
                   </p>
                 </div>
 
@@ -427,6 +463,34 @@ export default function HistoryPage() {
                     {totalGames} {totalGames === 1 ? 'game' : 'games'}
                   </p>
                 </div>
+              </div>
+
+              {/* 3-Category Speed Ratings Showcase (Bullet / Blitz / Rapid) */}
+              <div className="relative z-10 grid grid-cols-3 gap-2">
+                {RATING_CATEGORIES.map((cat) => {
+                  const catStats = ratings[cat];
+                  const meta = RATING_CATEGORY_META[cat];
+                  const CatIcon = cat === 'bullet' ? Zap : cat === 'blitz' ? Flame : Trophy;
+                  return (
+                    <div
+                      key={cat}
+                      className="rounded-2xl bg-[var(--bg)] border border-[var(--border)] px-2.5 py-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                          {meta.label}
+                        </span>
+                        <CatIcon className="w-3 h-3 text-[var(--lime-text)] shrink-0" />
+                      </div>
+                      <p className="mt-1 text-lg font-black font-mono tracking-tight leading-none">
+                        {catStats.elo}
+                      </p>
+                      <p className="mt-1 text-[9px] font-semibold text-[var(--text-muted)] truncate">
+                        Peak {catStats.peakElo} · {catStats.wins}W-{catStats.losses}L
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Record Breakdown Bar */}
@@ -537,6 +601,26 @@ export default function HistoryPage() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1 p-1 rounded-2xl bg-[var(--bg)] border border-[var(--border)] overflow-x-auto">
+                  {SPEED_TABS.map((tab) => {
+                    const active = speedFilter === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => handleSpeedFilterChange(tab.key)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/50'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-1 p-1 rounded-2xl bg-[var(--bg)] border border-[var(--border)] overflow-x-auto">
                   {FILTER_TABS.map((tab) => {
                     const active = filter === tab.key;
                     return (
@@ -604,9 +688,9 @@ export default function HistoryPage() {
                 <div>
                   <p className="text-sm font-extrabold">No matches found</p>
                   <p className="text-xs font-medium text-[var(--text-muted)] mt-1">
-                    {filter === 'all'
+                    {filter === 'all' && speedFilter === 'all'
                       ? 'Complete your first match to see your history, streaks, and studio replays here.'
-                      : `No ${filter} games in your match history yet.`}
+                      : 'No matching games found for the selected speed and outcome filter.'}
                   </p>
                 </div>
                 <Link
@@ -726,17 +810,22 @@ export default function HistoryPage() {
                             {outcomeStyles.delta} ELO
                           </span>
                         ) : (
-                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                            Unrated
+                          <span className="px-1.5 py-0.5 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[10px] font-semibold text-[var(--text-muted)] shrink-0">
+                            {match.casualReason === 'vs Guest' ? 'Casual · Guest' : 'Unrated'}
                           </span>
                         )}
                       </div>
 
-                      {/* Col 3 (3 cols): Time Control, Moves & Duration (Desktop aligned column) */}
+                      {/* Col 3 (3 cols): Speed Category, Time Control, Moves & Duration */}
                       <div className="max-md:hidden md:col-span-3 flex flex-col text-[11px] font-semibold text-[var(--text-muted)] leading-snug">
                         <span className="inline-flex items-center gap-1 text-[var(--text)] font-bold">
                           <Clock className="w-3 h-3 text-[var(--lime-text)]" />
-                          {match.timeControl.label}
+                          {
+                            RATING_CATEGORY_META[
+                              match.category || getCategoryForTimeControl(match.timeControl)
+                            ].label
+                          }{' '}
+                          · {match.timeControl.label}
                         </span>
                         <span>
                           {moveText} · {formatDuration(match.durationSeconds)}

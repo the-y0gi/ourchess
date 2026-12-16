@@ -34,6 +34,12 @@ import { Capture3DToggle } from '@/components/ui/Capture3DToggle';
 import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessMark } from '@/components/ui/OurChessLogo';
+import {
+  RATING_CATEGORY_META,
+  RATING_DEFAULTS,
+  type RatingCategory,
+  getCategoryForTimeControl,
+} from '@/lib/constants/ratings';
 
 interface RoomPlayer {
   username?: string;
@@ -62,6 +68,17 @@ interface RoomPayload {
   black: RoomPlayer | null;
   status: string;
   fen: string;
+  category?: RatingCategory;
+  matchType?: 'quick' | 'private';
+  isRated?: boolean;
+  casualReason?: string | null;
+  timeControl?: {
+    id?: string;
+    label?: string;
+    timeInSeconds?: number;
+    increment?: number;
+    category?: RatingCategory;
+  };
   moves?: RawRoomMove[];
   timers?: RoomTimers;
   capturedPieces?: {
@@ -107,6 +124,17 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
   const [blackPlayer, setBlackPlayer] = useState<RoomPlayer | null>(null);
   const [gameStatus, setGameStatus] = useState<string>('WAITING');
+  const [roomRatingMeta, setRoomRatingMeta] = useState<{
+    category: RatingCategory;
+    matchType: 'quick' | 'private';
+    isRated: boolean;
+    casualReason: string | null;
+  }>({
+    category: 'blitz',
+    matchType: 'quick',
+    isRated: true,
+    casualReason: null,
+  });
   const [copiedLink, setCopiedLink] = useState(false);
 
   //Timers
@@ -312,6 +340,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       });
     };
 
+    const syncRoomRatingMeta = (room: RoomPayload) => {
+      setRoomRatingMeta({
+        category: room.category || getCategoryForTimeControl(room.timeControl),
+        matchType: room.matchType === 'private' ? 'private' : 'quick',
+        isRated: room.isRated !== false,
+        casualReason: room.casualReason || null,
+      });
+    };
+
     const handleRoomJoined = ({
       role: assignedRole,
       room,
@@ -330,6 +367,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
       setGameStatus(room.status);
+      syncRoomRatingMeta(room);
       setWhiteTime(room.timers?.whiteTime ?? 600);
       setBlackTime(room.timers?.blackTime ?? 600);
       setActivePlayerColor(activePlayerColorRef.current);
@@ -370,6 +408,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       }
       gameStatusRef.current = room.status;
       setGameStatus(room.status);
+      syncRoomRatingMeta(room);
     };
 
     const handleUserLeft = ({ leftRole }: { leftRole?: 'w' | 'b' | 'spectator' }) => {
@@ -422,6 +461,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setGameStatus('IN_PROGRESS');
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
+      syncRoomRatingMeta(room);
       if (room.timers) {
         setWhiteTime(room.timers.whiteTime);
         setBlackTime(room.timers.blackTime);
@@ -957,6 +997,18 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                   </>
                 )}
               </span>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                  roomRatingMeta.isRated
+                    ? 'max-sm:hidden bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-muted)]'
+                    : 'bg-amber-500/12 border-amber-500/35 text-amber-500'
+                }`}
+              >
+                <span className="max-sm:hidden">
+                  {RATING_CATEGORY_META[roomRatingMeta.category].label} ·{' '}
+                </span>
+                {roomRatingMeta.isRated ? 'Rated' : 'Casual'}
+              </span>
             </div>
           </div>
 
@@ -1037,7 +1089,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             )}
             <PlayerCard
               username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
-              eloRating={topPlayer?.eloRating ?? 1200}
+              eloRating={topPlayer?.eloRating ?? RATING_DEFAULTS[roomRatingMeta.category]}
               isTurn={activePlayerColor === topColor}
               isTimerPaused={isTimerPaused && activePlayerColor === topColor}
               isInCheck={isCheck && turn === topColor && gameStatus === 'IN_PROGRESS'}
@@ -1162,7 +1214,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             </div>
             <PlayerCard
               username={bottomPlayer?.username || 'You'}
-              eloRating={bottomPlayer?.eloRating ?? 1200}
+              eloRating={bottomPlayer?.eloRating ?? RATING_DEFAULTS[roomRatingMeta.category]}
               isTurn={activePlayerColor === bottomColor}
               isTimerPaused={isTimerPaused && activePlayerColor === bottomColor}
               isInCheck={isCheck && turn === bottomColor && gameStatus === 'IN_PROGRESS'}

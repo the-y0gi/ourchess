@@ -22,6 +22,7 @@ export const registerRoomHandlers = (io, socket) => {
         const room = RoomService.createRoom({
           timeControlKey,
           creator: participant,
+          matchType: 'private',
         });
 
         socket.join(room.id);

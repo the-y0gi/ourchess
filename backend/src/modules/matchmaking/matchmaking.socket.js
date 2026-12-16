@@ -1,7 +1,11 @@
 import { RoomService, formatRoomData } from '../rooms/room.service.js';
 import { buildSocketParticipant } from '../auth/auth.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
-import { TIME_CONTROLS } from '../../shared/constants/game.js';
+import {
+  TIME_CONTROLS,
+  getCategoryForTimeControl,
+  getCategoryRatingValue,
+} from '../../shared/constants/game.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { TimerService } from '../timer/timer.service.js';
 import { BotService } from '../bot/bot.service.js';
@@ -44,6 +48,7 @@ const startMatchedGame = (io, { timeControlKey, player1, socket1, player2, socke
   const room = RoomService.createRoom({
     timeControlKey,
     creator: whiteSocket ? { ...whiteUser, socketId: whiteSocket.id } : whiteUser,
+    matchType: 'quick',
   });
 
   RoomService.joinRoom(
@@ -145,7 +150,9 @@ export const registerMatchmakingHandlers = (io, socket) => {
         if (!activeSocket || !activeSocket.connected) return;
         if (RoomService.getRoomBySocketId(socket.id)) return;
 
-        const botOpponent = BotService.createBotPlayer(safeUser?.username);
+        const category = getCategoryForTimeControl(validKey);
+        const targetElo = getCategoryRatingValue(safeUser, category);
+        const botOpponent = BotService.createBotPlayer(safeUser?.username, targetElo, category);
         startMatchedGame(io, {
           timeControlKey: validKey,
           player1: safeUser,

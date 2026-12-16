@@ -11,6 +11,11 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
+  RATING_CATEGORIES,
+  RATING_CATEGORY_META,
+  normalizeCategoryRatings,
+} from '@/lib/constants/ratings';
+import {
   ArrowRight,
   Box,
   Check,
@@ -317,8 +322,30 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                     </span>
                   </div>
 
-                  {/* Account Stats & Streaks Snapshot */}
+                  {/* Account Stats, Speed Ratings & Streaks Snapshot */}
                   <div className="my-3 space-y-2">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {RATING_CATEGORIES.map((cat) => {
+                        const catRating = normalizeCategoryRatings(user.ratings)[cat];
+                        const meta = RATING_CATEGORY_META[cat];
+                        const CatIcon = cat === 'bullet' ? Zap : cat === 'blitz' ? Flame : Trophy;
+                        return (
+                          <div
+                            key={cat}
+                            className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-2 py-1.5 text-center"
+                          >
+                            <div className="flex items-center justify-center gap-1 text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                              <CatIcon className="w-2.5 h-2.5 text-[var(--lime-text)] shrink-0" />
+                              <span>{meta.label}</span>
+                            </div>
+                            <p className="text-xs font-mono font-black text-[var(--text)] mt-0.5">
+                              {catRating.elo}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
                     <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3 py-2 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <Trophy className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
@@ -632,8 +659,10 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                           Match History &amp; Streaks
                         </p>
                         <p className="text-[10px] font-semibold text-[var(--text-muted)] leading-tight mt-0.5 truncate">
-                          {user.stats?.wins ?? 0}W · {user.stats?.losses ?? 0}L · Win Streak{' '}
-                          {user.streak?.currentWin ?? 0}
+                          {(() => {
+                            const r = normalizeCategoryRatings(user.ratings);
+                            return `Bullet ${r.bullet.elo} · Blitz ${r.blitz.elo} · Rapid ${r.rapid.elo}`;
+                          })()}
                         </p>
                       </div>
                     </div>

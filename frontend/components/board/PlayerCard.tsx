@@ -33,7 +33,7 @@ interface PlayerCardProps {
 
 export const PlayerCard = ({
   username,
-  eloRating = 1200,
+  eloRating = 800,
   isTurn,
   isTimerPaused = false,
   isInCheck = false,

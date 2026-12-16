@@ -1,4 +1,8 @@
 import jwt from 'jsonwebtoken';
+import {
+  computeHeadlineElo,
+  normalizeCategoryRatings,
+} from '../../shared/constants/game.js';
 import { OAuth2Client } from 'google-auth-library';
 import { v4 as uuidv4 } from 'uuid';
 import mongoose from 'mongoose';
@@ -47,13 +51,23 @@ export const validateCustomHandle = (rawHandle) => {
 
 export const signAuthToken = (userPayload) => {
   const isGuest = Boolean(userPayload?.isGuest);
+  const ratings = normalizeCategoryRatings(userPayload?.ratings);
+  const headlineElo =
+    typeof userPayload?.eloRating === 'number' && !isGuest
+      ? userPayload.eloRating
+      : computeHeadlineElo(ratings);
   return jwt.sign(
     {
       sub: String(userPayload.id),
       username: sanitizeHandle(userPayload.username, 'Player'),
       avatar: typeof userPayload.avatar === 'string' ? userPayload.avatar : '',
       isGuest,
-      eloRating: typeof userPayload.eloRating === 'number' ? userPayload.eloRating : 1200,
+      eloRating: headlineElo,
+      ratings: {
+        bullet: ratings.bullet.elo,
+        blitz: ratings.blitz.elo,
+        rapid: ratings.rapid.elo,
+      },
     },
     ENV.JWT_SECRET,
     {
@@ -85,12 +99,17 @@ export const verifyAuthToken = (token) => {
       return null;
     }
 
+    const ratings = normalizeCategoryRatings(decoded.ratings);
     return {
       id,
       username: sanitizeHandle(String(decoded.username || ''), 'Player'),
       avatar: typeof decoded.avatar === 'string' ? decoded.avatar : '',
       isGuest,
-      eloRating: typeof decoded.eloRating === 'number' ? decoded.eloRating : 1200,
+      eloRating:
+        typeof decoded.eloRating === 'number' && Number.isFinite(decoded.eloRating)
+          ? decoded.eloRating
+          : computeHeadlineElo(ratings),
+      ratings,
     };
   } catch {
     return null;
@@ -153,6 +172,9 @@ export const authenticateWithGoogle = async (idToken) => {
     if (googleProfile.avatar) {
       userDoc.avatar = googleProfile.avatar;
     }
+    const normalizedRatings = normalizeCategoryRatings(userDoc.ratings);
+    userDoc.ratings = normalizedRatings;
+    userDoc.eloRating = computeHeadlineElo(normalizedRatings);
     userDoc.isGuest = false;
     userDoc.lastLoginAt = new Date();
     await userDoc.save();
@@ -161,6 +183,7 @@ export const authenticateWithGoogle = async (idToken) => {
       googleProfile.name,
       `Player_${Math.floor(Math.random() * 900 + 100)}`
     );
+    const defaultRatings = normalizeCategoryRatings(null);
     userDoc = await User.create({
       username: initialHandle,
       displayName: googleProfile.name,
@@ -168,7 +191,8 @@ export const authenticateWithGoogle = async (idToken) => {
       avatar: googleProfile.avatar,
       googleId: googleProfile.googleId,
       isGuest: false,
-      eloRating: 1200,
+      eloRating: computeHeadlineElo(defaultRatings),
+      ratings: defaultRatings,
       lastLoginAt: new Date(),
     });
   }
@@ -187,6 +211,7 @@ export const issueGuestSession = ({ preferredId, username } = {}) => {
   const fallbackName = `Player_${Math.floor(Math.random() * 900 + 100)}`;
   const safeUsername = sanitizeHandle(username, fallbackName);
 
+  const guestRatings = normalizeCategoryRatings(null);
   const user = {
     id: safeId,
     username: safeUsername,
@@ -194,7 +219,8 @@ export const issueGuestSession = ({ preferredId, username } = {}) => {
     email: '',
     avatar: '',
     isGuest: true,
-    eloRating: 1200,
+    eloRating: computeHeadlineElo(guestRatings),
+    ratings: guestRatings,
     stats: { wins: 0, losses: 0, draws: 0, totalGames: 0 },
     streak: {
       currentPuzzle: 0,
@@ -363,14 +389,44 @@ export const recordRegisteredUserPuzzleOutcome = async (
   return { user: formatPublicUser(userDoc), duplicate: false };
 };
 
+export const resolveSocketAuthUser = async (token) => {
+  const verified = verifyAuthToken(token);
+  if (!verified) return null;
+  if (!verified.isGuest && verified.id && isDbConnected()) {
+    try {
+      const userDoc = await User.findById(verified.id)
+        .select('username avatar ratings eloRating isGuest')
+        .lean();
+      if (userDoc && !userDoc.isGuest) {
+        const ratings = normalizeCategoryRatings(userDoc.ratings);
+        return {
+          ...verified,
+          username: sanitizeHandle(userDoc.username, verified.username || 'Player'),
+          avatar: typeof userDoc.avatar === 'string' ? userDoc.avatar : verified.avatar,
+          ratings,
+          eloRating: computeHeadlineElo(ratings),
+        };
+      }
+    } catch {
+      // Fallback to verified JWT claims if lookup temporarily fails
+    }
+  }
+  return verified;
+};
+
 export const buildSocketParticipant = (socket) => {
   const verified = socket?.data?.user;
   if (!verified?.id) return null;
+  const ratings = normalizeCategoryRatings(verified.ratings);
   return {
     id: verified.id,
     username: verified.username,
     avatar: verified.avatar || '',
-    eloRating: typeof verified.eloRating === 'number' ? verified.eloRating : 1200,
+    eloRating:
+      typeof verified.eloRating === 'number'
+        ? verified.eloRating
+        : computeHeadlineElo(ratings),
+    ratings,
     isGuest: Boolean(verified.isGuest),
     socketId: socket.id,
   };

@@ -1,4 +1,5 @@
 import type { RawRoomMove } from '@/lib/chess/moveTimeline';
+import type { RatingCategory } from '@/lib/constants/ratings';
 
 export interface HistoryMatchSummaryRow {
   matchId: string;
@@ -8,6 +9,9 @@ export interface HistoryMatchSummaryRow {
   status: string;
   reason: string;
   isRated: boolean;
+  category?: RatingCategory;
+  matchType?: 'quick' | 'private';
+  casualReason?: string;
   moveCount: number;
   durationSeconds: number;
   eloAfter: number;
@@ -17,6 +21,7 @@ export interface HistoryMatchSummaryRow {
     label: string;
     timeInSeconds: number;
     increment: number;
+    category?: RatingCategory;
   };
   opponent: {
     username: string;

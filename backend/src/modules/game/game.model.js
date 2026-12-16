@@ -6,8 +6,8 @@ const PlayerSnapshotSchema = new mongoose.Schema(
     participantKey: { type: String, default: '' },
     username: { type: String, required: true, trim: true, maxlength: 32 },
     avatar: { type: String, default: '' },
-    eloRating: { type: Number, default: 1200 },
-    eloAfter: { type: Number, default: 1200 },
+    eloRating: { type: Number, default: 800 },
+    eloAfter: { type: Number, default: 800 },
     eloDelta: { type: Number, default: 0 },
     isGuest: { type: Boolean, default: false },
     isBot: { type: Boolean, default: false },
@@ -42,7 +42,19 @@ const GameSchema = new mongoose.Schema(
       label: { type: String, default: '10 min' },
       timeInSeconds: { type: Number, default: 600 },
       increment: { type: Number, default: 0 },
+      category: { type: String, enum: ['bullet', 'blitz', 'rapid'], default: 'rapid' },
     },
+    category: {
+      type: String,
+      enum: ['bullet', 'blitz', 'rapid'],
+      default: 'rapid',
+    },
+    matchType: {
+      type: String,
+      enum: ['quick', 'private'],
+      default: 'quick',
+    },
+    casualReason: { type: String, default: '' },
     status: {
       type: String,
       enum: ['CHECKMATE', 'DRAW', 'STALEMATE', 'RESIGNED', 'TIMEOUT', 'ABANDONED'],
@@ -64,5 +76,6 @@ const GameSchema = new mongoose.Schema(
 // Primary compound index: fetches a player's history sorted newest-first without in-memory sort
 GameSchema.index({ participantIds: 1, createdAt: -1, _id: -1 });
 GameSchema.index({ participantIds: 1, winner: 1, createdAt: -1, _id: -1 });
+GameSchema.index({ participantIds: 1, category: 1, createdAt: -1, _id: -1 });
 
 export const Game = mongoose.models.Game || mongoose.model('Game', GameSchema);

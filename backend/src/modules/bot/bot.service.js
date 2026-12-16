@@ -1,7 +1,12 @@
 import { Chess } from 'chess.js';
 import { v4 as uuidv4 } from 'uuid';
 import { Worker } from 'node:worker_threads';
-import { GAME_STATUS } from '../../shared/constants/game.js';
+import {
+  GAME_STATUS,
+  RATING_FLOOR,
+  getDefaultRatingForCategory,
+  normalizeCategoryRatings,
+} from '../../shared/constants/game.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { RoomService, publicPlayerView } from '../rooms/room.service.js';
 import { GameService } from '../game/game.service.js';
@@ -203,14 +208,28 @@ const computeSearchBudgetMs = (room, botColor) => {
 };
 
 export const BotService = {
-  createBotPlayer: (avoidUsername = '') => ({
-    id: `p_${uuidv4().slice(0, 12)}`,
-    username: generateOpponentName(avoidUsername),
-    socketId: `s_${uuidv4().slice(0, 16)}`,
-    isGuest: true,
-    isBot: true,
-    connected: true,
-  }),
+  createBotPlayer: (avoidUsername = '', targetElo = null, category = 'blitz') => {
+    const fallbackElo = getDefaultRatingForCategory(category);
+    const baseElo =
+      typeof targetElo === 'number' && Number.isFinite(targetElo) ? targetElo : fallbackElo;
+    const spread = Math.floor(Math.random() * 131) - 65;
+    const eloRating = Math.max(RATING_FLOOR, Math.round(baseElo + spread));
+    const ratings = normalizeCategoryRatings({
+      bullet: category === 'bullet' ? eloRating : getDefaultRatingForCategory('bullet'),
+      blitz: category === 'blitz' ? eloRating : getDefaultRatingForCategory('blitz'),
+      rapid: category === 'rapid' ? eloRating : getDefaultRatingForCategory('rapid'),
+    });
+    return {
+      id: `p_${uuidv4().slice(0, 12)}`,
+      username: generateOpponentName(avoidUsername),
+      socketId: `s_${uuidv4().slice(0, 16)}`,
+      eloRating,
+      ratings,
+      isGuest: true,
+      isBot: true,
+      connected: true,
+    };
+  },
 
   getBotSeat: (room) => {
     if (!room) return null;

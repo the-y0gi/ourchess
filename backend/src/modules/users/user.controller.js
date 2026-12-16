@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { User, formatPublicUser } from './user.model.js';
 import { issueGuestSession } from '../auth/auth.service.js';
+import { computeHeadlineElo, normalizeCategoryRatings } from '../../shared/constants/game.js';
 import { sendSuccess, sendError } from '../../shared/utils/apiResponse.js';
 
 export const UserController = {
@@ -18,11 +19,13 @@ export const UserController = {
     try {
       const { id } = req.params;
       if (id.startsWith('guest_')) {
+        const guestRatings = normalizeCategoryRatings(null);
         return sendSuccess(res, 'Guest profile', {
           id,
           username: id,
           isGuest: true,
-          eloRating: 1200,
+          eloRating: computeHeadlineElo(guestRatings),
+          ratings: guestRatings,
         });
       }
 

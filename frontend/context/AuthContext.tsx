@@ -14,6 +14,7 @@ import { SessionProvider, signIn, signOut, useSession } from 'next-auth/react';
 import { BACKEND_URL, getSocket } from '@/lib/socket';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import type { AuthUserProfile } from '@/types/next-auth';
+import { RATING_CATEGORIES, normalizeCategoryRatings } from '@/lib/constants/ratings';
 
 const GUEST_SESSION_STORAGE_KEY = 'ourchess_guest_session_v1';
 const GUEST_CONFIRMED_STORAGE_KEY = 'ourchess_guest_confirmed_v1';
@@ -112,9 +113,24 @@ const writeCachedGuestSession = (session: GuestSessionState | null) => {
 
 const areUserStatsEqual = (a?: AuthUserProfile | null, b?: AuthUserProfile | null): boolean => {
   if (!a || !b) return false;
+  const aRatings = normalizeCategoryRatings(a.ratings);
+  const bRatings = normalizeCategoryRatings(b.ratings);
+  const ratingsMatch =
+    Boolean(a.ratings) === Boolean(b.ratings) &&
+    RATING_CATEGORIES.every(
+      (cat) =>
+        aRatings[cat].elo === bRatings[cat].elo &&
+        aRatings[cat].peakElo === bRatings[cat].peakElo &&
+        aRatings[cat].gamesPlayed === bRatings[cat].gamesPlayed &&
+        aRatings[cat].wins === bRatings[cat].wins &&
+        aRatings[cat].draws === bRatings[cat].draws &&
+        aRatings[cat].losses === bRatings[cat].losses
+    );
+
   return (
     a.username === b.username &&
     a.eloRating === b.eloRating &&
+    ratingsMatch &&
     (a.stats?.wins ?? 0) === (b.stats?.wins ?? 0) &&
     (a.stats?.losses ?? 0) === (b.stats?.losses ?? 0) &&
     (a.stats?.draws ?? 0) === (b.stats?.draws ?? 0) &&
