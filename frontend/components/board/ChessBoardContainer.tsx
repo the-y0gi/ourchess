@@ -62,6 +62,7 @@ interface ChessBoardContainerProps {
   lastMove?: { from: string; to: string } | null;
   isReviewing?: boolean;
   reviewLabel?: string;
+  reviewActionLabel?: string;
   onJumpToLive?: () => void;
   possibleMoves: string[];
   selectedSquare: Square | null;
@@ -93,6 +94,7 @@ export const ChessBoardContainer = ({
   lastMove = null,
   isReviewing = false,
   reviewLabel,
+  reviewActionLabel = 'Live',
   onJumpToLive,
   possibleMoves,
   selectedSquare,
@@ -241,7 +243,7 @@ export const ChessBoardContainer = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 text-[10px] font-black cursor-pointer transition-colors"
               >
                 <FastForward className="w-3 h-3 fill-current" />
-                <span>Live</span>
+                <span>{reviewActionLabel}</span>
               </button>
             )}
           </div>

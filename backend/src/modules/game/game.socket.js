@@ -1,4 +1,5 @@
 import { GameService } from './game.service.js';
+import { GameHistoryService } from './gameHistory.service.js';
 import { RoomService, formatRoomData } from '../rooms/room.service.js';
 import { CAPTURE_ANIMATION_PAUSE_MS, TimerService } from '../timer/timer.service.js';
 import { BotService } from '../bot/bot.service.js';
@@ -38,6 +39,7 @@ export const executeMoveAndBroadcast = (io, { roomId, from, to, promotion, socke
     TimerService.stopTimer(room);
     BotService.clearRoomBot(room);
     io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, gameOverInfo);
+    void GameHistoryService.recordFinishedGame(io, room, gameOverInfo);
   } else {
     BotService.scheduleMoveIfBotTurn(io, room, executeMoveAndBroadcast, pauseMs);
   }
@@ -89,6 +91,7 @@ export const registerGameHandlers = (io, socket) => {
       TimerService.stopTimer(result.room);
       BotService.clearRoomBot(result.room);
       io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
+      void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
     })
   );
 
@@ -125,6 +128,7 @@ export const registerGameHandlers = (io, socket) => {
       TimerService.stopTimer(result.room);
       BotService.clearRoomBot(result.room);
       io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
+      void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
     })
   );
 

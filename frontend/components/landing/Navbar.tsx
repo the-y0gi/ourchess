@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SoundToggle } from '@/components/ui/SoundToggle';
 import { OurChessLogo } from '@/components/ui/OurChessLogo';
@@ -10,9 +11,11 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
+  ArrowRight,
   Box,
   Check,
   Flame,
+  History,
   Layers,
   LogOut,
   Menu,
@@ -25,6 +28,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -245,7 +249,16 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
           </div>
 
           {isAuthenticated && user ? (
-            <div className="relative">
+            <div className="relative flex items-center gap-1.5">
+              <Link
+                href="/history"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-xs font-extrabold text-[var(--text)] shadow-sm transition-colors"
+                title="View Match History & Streaks"
+              >
+                <History className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+                <span>History</span>
+              </Link>
+
               <button
                 type="button"
                 onClick={handleToggleAccountMenu}
@@ -304,32 +317,60 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                     </span>
                   </div>
 
-                  {/* Account Stats Snapshot */}
-                  <div className="grid grid-cols-2 gap-2 my-3">
-                    <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3 py-2 flex items-center gap-2">
-                      <Trophy className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
-                          Record
-                        </p>
-                        <p className="text-[11px] font-extrabold text-[var(--text)]">
-                          {user.stats?.wins ?? 0}W · {user.stats?.draws ?? 0}D ·{' '}
-                          {user.stats?.losses ?? 0}L
-                        </p>
+                  {/* Account Stats & Streaks Snapshot */}
+                  <div className="my-3 space-y-2">
+                    <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Trophy className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
+                            Record
+                          </p>
+                          <p className="text-[11px] font-extrabold text-[var(--text)]">
+                            {user.stats?.wins ?? 0}W · {user.stats?.draws ?? 0}D ·{' '}
+                            {user.stats?.losses ?? 0}L
+                          </p>
+                        </div>
                       </div>
+                      <Link
+                        href="/history"
+                        onClick={() => setMenuOpen(false)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[10px] font-extrabold text-[var(--lime-text)] shrink-0 transition-colors"
+                      >
+                        <History className="w-3 h-3" />
+                        <span>History</span>
+                      </Link>
                     </div>
-                    <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3 py-2 flex items-center gap-2">
-                      <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
-                          Best Streak
-                        </p>
-                        <p className="text-[11px] font-extrabold text-[var(--text)]">
-                          {Math.max(
-                            user.streak?.bestWin ?? 0,
-                            user.streak?.bestPuzzle ?? 0
-                          )}
-                        </p>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-2.5 py-2 flex items-center gap-2">
+                        <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
+                            Win Streak
+                          </p>
+                          <p className="text-[11px] font-extrabold text-[var(--text)]">
+                            {user.streak?.currentWin ?? 0}{' '}
+                            <span className="text-[9px] font-semibold text-[var(--text-muted)]">
+                              (Best {user.streak?.bestWin ?? 0})
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-2.5 py-2 flex items-center gap-2">
+                        <Zap className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
+                            Puzzles
+                          </p>
+                          <p className="text-[11px] font-extrabold text-[var(--text)]">
+                            {user.streak?.currentPuzzle ?? 0}{' '}
+                            <span className="text-[9px] font-semibold text-[var(--text-muted)]">
+                              (Best {user.streak?.bestPuzzle ?? 0})
+                            </span>
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -562,17 +603,43 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between px-1 py-0.5">
-                <span className="text-[11px] font-bold text-[var(--text-muted)]">
-                  Signed in as <span className="text-[var(--text)]">{displayName}</span>
-                </span>
-                <span className="flex items-center gap-1.5 text-[10px] font-bold text-[var(--text-muted)]">
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'animate-pulse' : 'bg-rose-500'}`}
-                    style={isConnected ? { backgroundColor: 'var(--dot-live)' } : undefined}
-                  />
-                  {isConnected ? 'Arena Open' : 'Connecting...'}
-                </span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between px-1 py-0.5">
+                  <span className="text-[11px] font-bold text-[var(--text-muted)]">
+                    Signed in as <span className="text-[var(--text)]">{displayName}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[10px] font-bold text-[var(--text-muted)]">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'animate-pulse' : 'bg-rose-500'}`}
+                      style={isConnected ? { backgroundColor: 'var(--dot-live)' } : undefined}
+                    />
+                    {isConnected ? 'Arena Open' : 'Connecting...'}
+                  </span>
+                </div>
+
+                {user && (
+                  <Link
+                    href="/history"
+                    onClick={() => setMobileNavOpen(false)}
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/45 text-[var(--lime-text)] flex items-center justify-center shrink-0">
+                        <History className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                          Match History &amp; Streaks
+                        </p>
+                        <p className="text-[10px] font-semibold text-[var(--text-muted)] leading-tight mt-0.5 truncate">
+                          {user.stats?.wins ?? 0}W · {user.stats?.losses ?? 0}L · Win Streak{' '}
+                          {user.streak?.currentWin ?? 0}
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                  </Link>
+                )}
               </div>
             )}
 

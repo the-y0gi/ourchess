@@ -8,6 +8,7 @@ interface MobileMoveStripProps {
   activeMoveIndex: number | null;
   onSelectMove: (index: number) => void;
   onJumpToLive: () => void;
+  endLabel?: string;
 }
 
 /**
@@ -19,6 +20,7 @@ export const MobileMoveStrip = ({
   activeMoveIndex,
   onSelectMove,
   onJumpToLive,
+  endLabel = 'Live',
 }: MobileMoveStripProps) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
@@ -133,7 +135,7 @@ export const MobileMoveStrip = ({
             className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] text-[10px] font-black shadow-xs cursor-pointer active:scale-95"
           >
             <FastForward className="w-2.5 h-2.5 fill-current" />
-            <span>Live</span>
+            <span>{endLabel}</span>
           </button>
         )}
       </div>

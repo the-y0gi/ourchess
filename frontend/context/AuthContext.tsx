@@ -11,7 +11,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { SessionProvider, signIn, signOut, useSession } from 'next-auth/react';
-import { BACKEND_URL } from '@/lib/socket';
+import { BACKEND_URL, getSocket } from '@/lib/socket';
+import { SOCKET_EVENTS } from '@/lib/constants/events';
 import type { AuthUserProfile } from '@/types/next-auth';
 
 const GUEST_SESSION_STORAGE_KEY = 'ourchess_guest_session_v1';
@@ -39,6 +40,7 @@ interface AuthContextValue {
   clearAuthError: () => void;
   confirmGuestAccess: (preferredHandle?: string) => Promise<boolean>;
   recordPuzzleOutcome: (puzzleId: string, outcome: PuzzleOutcome) => Promise<void>;
+  applySyncedProfile: (nextUser: AuthUserProfile, options?: { persistCookie?: boolean }) => void;
   signInWithGoogle: (callbackUrl?: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   updateHandle: (nextHandle: string) => Promise<{ ok: boolean; error?: string }>;
@@ -108,6 +110,23 @@ const writeCachedGuestSession = (session: GuestSessionState | null) => {
   }
 };
 
+const areUserStatsEqual = (a?: AuthUserProfile | null, b?: AuthUserProfile | null): boolean => {
+  if (!a || !b) return false;
+  return (
+    a.username === b.username &&
+    a.eloRating === b.eloRating &&
+    (a.stats?.wins ?? 0) === (b.stats?.wins ?? 0) &&
+    (a.stats?.losses ?? 0) === (b.stats?.losses ?? 0) &&
+    (a.stats?.draws ?? 0) === (b.stats?.draws ?? 0) &&
+    (a.stats?.totalGames ?? 0) === (b.stats?.totalGames ?? 0) &&
+    (a.streak?.currentWin ?? 0) === (b.streak?.currentWin ?? 0) &&
+    (a.streak?.bestWin ?? 0) === (b.streak?.bestWin ?? 0) &&
+    (a.streak?.currentPuzzle ?? 0) === (b.streak?.currentPuzzle ?? 0) &&
+    (a.streak?.bestPuzzle ?? 0) === (b.streak?.bestPuzzle ?? 0) &&
+    (a.streak?.puzzlesSolved ?? 0) === (b.streak?.puzzlesSolved ?? 0)
+  );
+};
+
 function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const { data: nextAuthSession, status: sessionStatus, update } = useSession();
 
@@ -131,12 +150,12 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const puzzleSyncSeqRef = useRef(0);
   const puzzleQueueRef = useRef<Promise<void>>(Promise.resolve());
 
-  const isSessionResolved = sessionStatus !== 'loading';
   const isAuthenticated = Boolean(
-    sessionStatus === 'authenticated' &&
+    sessionStatus !== 'unauthenticated' &&
       nextAuthSession?.backendToken &&
       nextAuthSession?.backendUser
   );
+  const isSessionResolved = sessionStatus !== 'loading' || isAuthenticated;
 
   // Check whether Google OAuth env credentials are configured on Next.js server
   useEffect(() => {
@@ -256,6 +275,17 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   }, [sessionStatus, mintGuestSession]);
 
   const sessionBackendToken = nextAuthSession?.backendToken ?? null;
+  const sessionUserRef = useRef<AuthUserProfile | null>(null);
+  const syncedAuthedProfileRef = useRef<{
+    token: string;
+    user: AuthUserProfile;
+  } | null>(null);
+  useEffect(() => {
+    sessionUserRef.current = nextAuthSession?.backendUser ?? null;
+  }, [nextAuthSession?.backendUser]);
+  useEffect(() => {
+    syncedAuthedProfileRef.current = syncedAuthedProfile;
+  }, [syncedAuthedProfile]);
 
   // Keep Google account profile/stats fresh against MongoDB once per session token
   useEffect(() => {
@@ -278,13 +308,13 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
         ) => {
           if (!payload?.data?.user || puzzleSyncSeqRef.current !== startedPuzzleSeq) return;
           const nextUser = payload.data.user;
-          const nextToken = payload.data.token || token;
-          syncedProfileTokenRef.current = nextToken;
-          setSyncedAuthedProfile({ token: nextToken, user: nextUser });
-          await update({
-            backendToken: nextToken,
-            backendUser: nextUser,
-          });
+          if (!areUserStatsEqual(sessionUserRef.current, nextUser)) {
+            // Preserve existing backendToken so active WebSocket/WebRTC rooms never disconnect/rejoin
+            setSyncedAuthedProfile({ token, user: nextUser });
+            await update({
+              backendUser: nextUser,
+            });
+          }
         }
       )
       .catch(() => {});
@@ -343,6 +373,51 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     },
     [guestSession, mintGuestSession]
   );
+
+  const applySyncedProfile = useCallback(
+    (nextUser: AuthUserProfile, options: { persistCookie?: boolean } = {}) => {
+      if (!isAuthenticated || !sessionBackendToken || !nextUser || nextUser.isGuest) return;
+      const latestSynced = syncedAuthedProfileRef.current;
+      const currentSnapshot =
+        latestSynced && latestSynced.token === sessionBackendToken
+          ? latestSynced.user
+          : sessionUserRef.current;
+
+      if (areUserStatsEqual(currentSnapshot, nextUser)) {
+        return;
+      }
+
+      puzzleSyncSeqRef.current += 1;
+      setSyncedAuthedProfile({
+        token: sessionBackendToken,
+        user: nextUser,
+      });
+      if (options.persistCookie !== false) {
+        void update({
+          backendToken: sessionBackendToken,
+          backendUser: nextUser,
+        });
+      }
+    },
+    [isAuthenticated, sessionBackendToken, update]
+  );
+
+  // Listen once globally on singleton socket so completed matches update stats/streaks in real time
+  useEffect(() => {
+    if (!isAuthenticated || !sessionBackendToken || typeof window === 'undefined') return;
+    const socket = getSocket();
+
+    const onStatsUpdated = (payload: { user?: AuthUserProfile }) => {
+      if (payload?.user) {
+        applySyncedProfile(payload.user);
+      }
+    };
+
+    socket.on(SOCKET_EVENTS.USER_STATS_UPDATED, onStatsUpdated);
+    return () => {
+      socket.off(SOCKET_EVENTS.USER_STATS_UPDATED, onStatsUpdated);
+    };
+  }, [isAuthenticated, sessionBackendToken, applySyncedProfile]);
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
@@ -549,6 +624,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       clearAuthError,
       confirmGuestAccess,
       recordPuzzleOutcome,
+      applySyncedProfile,
       signInWithGoogle,
       signOutUser,
       updateHandle,
@@ -566,6 +642,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       clearAuthError,
       confirmGuestAccess,
       recordPuzzleOutcome,
+      applySyncedProfile,
       signInWithGoogle,
       signOutUser,
       updateHandle,

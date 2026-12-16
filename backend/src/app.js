@@ -7,6 +7,7 @@ import { errorHandler } from './shared/middlewares/errorHandler.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import userRoutes from './modules/users/user.routes.js';
 import roomRoutes from './modules/rooms/room.routes.js';
+import gameRoutes from './modules/game/game.routes.js';
 import webrtcRoutes from './modules/webrtc/webrtc.routes.js';
 
 const app = express();
@@ -45,6 +46,7 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/games', gameRoutes);
 app.use('/api/webrtc', webrtcRoutes);
 
 // Centralized Error Handling

@@ -104,6 +104,9 @@ export const RoomService = {
 
     const newRoom = {
       id: roomId,
+      matchId: uuidv4(),
+      startedAt: null,
+      resultPersisted: false,
       timeControl,
       chess: new Chess(),
       status: GAME_STATUS.WAITING,
@@ -245,6 +248,7 @@ export const RoomService = {
       }
       if (room.status === GAME_STATUS.WAITING) {
         room.status = GAME_STATUS.IN_PROGRESS;
+        room.startedAt = room.startedAt || new Date();
       }
       return { room, role: 'b', alreadyInSeat: false };
     }

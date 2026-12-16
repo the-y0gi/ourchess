@@ -1,6 +1,7 @@
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { GAME_STATUS } from '../../shared/constants/game.js';
 import { publicPlayerView } from '../rooms/room.service.js';
+import { GameHistoryService } from '../game/gameHistory.service.js';
 
 export const CAPTURE_ANIMATION_PAUSE_MS = 2850;
 
@@ -167,11 +168,14 @@ export const TimerService = {
       winnerUser,
     });
 
-    io.to(room.id).emit(SOCKET_EVENTS.GAME_OVER, {
+    const gameOverInfo = {
       status: GAME_STATUS.TIMEOUT,
       winner,
       winnerUser,
       reason: `${timedOutColor === 'w' ? 'White' : 'Black'} ran out of time!`,
-    });
+    };
+
+    io.to(room.id).emit(SOCKET_EVENTS.GAME_OVER, gameOverInfo);
+    void GameHistoryService.recordFinishedGame(io, room, gameOverInfo);
   },
 };

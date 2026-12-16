@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { ENV } from '../../shared/config/env.js';
 import { connectDB, isDbConnected } from '../../shared/config/db.js';
 import { User, formatPublicUser } from '../users/user.model.js';
+import { invalidateUserHistoryCache } from '../game/gameHistory.service.js';
 
 const TOKEN_ISSUER = 'ourchess-api';
 const HANDLE_REGEX = /^[\p{L}\p{N}_\-. ]{2,24}$/u;
@@ -279,6 +280,7 @@ export const updateRegisteredUserHandle = async (userId, rawHandle) => {
   }
 
   const user = formatPublicUser(updated);
+  invalidateUserHistoryCache(user.id);
   const token = signAuthToken(user);
   return { token, user };
 };
@@ -329,6 +331,7 @@ export const recordRegisteredUserPuzzleOutcome = async (
     userDoc.streak.lastPuzzleId = cleanPuzzleId;
     userDoc.streak.lastPlayedAt = new Date();
     await userDoc.save();
+    invalidateUserHistoryCache(userDoc._id);
     return { user: formatPublicUser(userDoc), duplicate: false };
   }
 
@@ -338,6 +341,7 @@ export const recordRegisteredUserPuzzleOutcome = async (
       userDoc.streak.lastPuzzleId = cleanPuzzleId;
       userDoc.streak.lastPlayedAt = new Date();
       await userDoc.save();
+      invalidateUserHistoryCache(userDoc._id);
     }
     return { user: formatPublicUser(userDoc), duplicate: lastPuzzleId === cleanPuzzleId };
   }
@@ -354,6 +358,7 @@ export const recordRegisteredUserPuzzleOutcome = async (
   userDoc.streak.lastPuzzleId = cleanPuzzleId;
   userDoc.streak.lastPlayedAt = new Date();
   await userDoc.save();
+  invalidateUserHistoryCache(userDoc._id);
 
   return { user: formatPublicUser(userDoc), duplicate: false };
 };
