@@ -1,6 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Chess } from 'chess.js';
-import { GAME_STATUS, TIME_CONTROLS } from '../../shared/constants/game.js';
+import {
+  GAME_STATUS,
+  TIME_CONTROLS,
+  getCategoryForTimeControl,
+  getCategoryRatingValue,
+  getDefaultRatingForCategory,
+  normalizeCategoryRatings,
+} from '../../shared/constants/game.js';
 
 /**
  * In-Memory Room Store
@@ -20,13 +27,53 @@ const sanitizeUsername = (name, fallback) => {
   return trimmed && trimmed !== 'Player' ? trimmed : fallback;
 };
 
-export const publicPlayerView = (player) => {
+const resolvePlayerCategoryElo = (player, category) => {
+  if (player?.isBot && typeof player.eloRating === 'number' && Number.isFinite(player.eloRating)) {
+    return Math.round(player.eloRating);
+  }
+  if (player?.ratings && !player?.isGuest) {
+    return getCategoryRatingValue(player, category);
+  }
+  if (player?.isGuest && player?.ratings?.[category]) {
+    return getCategoryRatingValue(player, category);
+  }
+  return getDefaultRatingForCategory(category);
+};
+
+const computeRoomRatingState = (room) => {
+  const category = room?.category || getCategoryForTimeControl(room?.timeControl);
+  const matchType = room?.matchType === 'quick' ? 'quick' : 'private';
+  if (matchType === 'quick') {
+    return { category, matchType, isRated: true, casualReason: null };
+  }
+  const whiteIsHumanGuest = Boolean(room?.white && room.white.isGuest && !room.white.isBot);
+  const blackIsHumanGuest = Boolean(room?.black && room.black.isGuest && !room.black.isBot);
+  if (whiteIsHumanGuest || blackIsHumanGuest) {
+    return { category, matchType, isRated: false, casualReason: 'vs Guest' };
+  }
+  return { category, matchType, isRated: true, casualReason: null };
+};
+
+const buildSeatedPlayer = (player, fallbackName, category) => ({
+  id: player.id || uuidv4(),
+  username: sanitizeUsername(player.username, fallbackName),
+  avatar: typeof player.avatar === 'string' ? player.avatar : '',
+  eloRating: resolvePlayerCategoryElo(player, category),
+  ratings: normalizeCategoryRatings(player.ratings),
+  socketId: player.socketId,
+  isGuest: !!player.isGuest,
+  isBot: Boolean(player.isBot),
+  connected: true,
+});
+
+export const publicPlayerView = (player, category = 'blitz') => {
   if (!player) return null;
+  const fallbackElo = getDefaultRatingForCategory(category);
   return {
     id: player.id,
     username: player.username,
     avatar: player.avatar || '',
-    eloRating: typeof player.eloRating === 'number' ? player.eloRating : 1200,
+    eloRating: typeof player.eloRating === 'number' ? player.eloRating : fallbackElo,
     socketId: player.socketId,
     isGuest: Boolean(player.isGuest),
     connected: Boolean(player.connected),
@@ -63,16 +110,21 @@ const clearRoomInternalTimers = (room) => {
 
 export const formatRoomData = (room) => {
   const isPaused = Boolean(room.timers?.pausedUntil && Date.now() < room.timers.pausedUntil);
+  const { category, matchType, isRated, casualReason } = computeRoomRatingState(room);
   return {
     id: room.id,
     status: room.status,
     timeControl: room.timeControl,
+    category,
+    matchType,
+    isRated,
+    casualReason,
     fen: room.chess.fen(),
     pgn: room.chess.pgn(),
     turn: room.chess.turn(),
     isCheck: room.chess.isCheck(),
-    white: publicPlayerView(room.white),
-    black: publicPlayerView(room.black),
+    white: publicPlayerView(room.white, category),
+    black: publicPlayerView(room.black, category),
     spectatorCount: room.spectators.length,
     timers: {
       whiteTime: room.timers.whiteTime,
@@ -98,15 +150,23 @@ export const RoomService = {
     if (room.spectators?.some((s) => s.socketId === socketId)) return 'spectator';
     return null;
   },
-  createRoom: ({ timeControlKey = 'RAPID_10', creator, customRoomId = null }) => {
+  createRoom: ({
+    timeControlKey = 'RAPID_10',
+    creator,
+    customRoomId = null,
+    matchType = 'private',
+  }) => {
     const roomId = customRoomId || uuidv4().substring(0, 8);
     const timeControl = TIME_CONTROLS[timeControlKey] || TIME_CONTROLS.RAPID_10;
+    const category = getCategoryForTimeControl(timeControl);
 
     const newRoom = {
       id: roomId,
       matchId: uuidv4(),
       startedAt: null,
       resultPersisted: false,
+      matchType: matchType === 'quick' ? 'quick' : 'private',
+      category,
       timeControl,
       chess: new Chess(),
       status: GAME_STATUS.WAITING,
@@ -142,16 +202,7 @@ export const RoomService = {
     };
 
     if (creator) {
-      newRoom.white = {
-        id: creator.id || uuidv4(),
-        username: sanitizeUsername(creator.username, 'Player 1'),
-        avatar: typeof creator.avatar === 'string' ? creator.avatar : '',
-        eloRating: typeof creator.eloRating === 'number' ? creator.eloRating : 1200,
-        socketId: creator.socketId,
-        isGuest: !!creator.isGuest,
-        isBot: Boolean(creator.isBot),
-        connected: true,
-      };
+      newRoom.white = buildSeatedPlayer(creator, 'Player 1', category);
       if (creator.socketId && !creator.isBot) {
         playerSocketMap.set(creator.socketId, roomId);
       }
@@ -190,6 +241,8 @@ export const RoomService = {
       return { room, role: 'b', alreadyInSeat: true };
     }
 
+    const roomCategory = room.category || getCategoryForTimeControl(room.timeControl);
+
     // 2. Reclaim seat by persistent player ID after page reload or reconnect
     if (player.id && room.white?.id === player.id) {
       if (room.white.socketId) playerSocketMap.delete(room.white.socketId);
@@ -197,7 +250,8 @@ export const RoomService = {
       room.white.connected = true;
       room.white.username = sanitizeUsername(player.username, room.white.username);
       if (typeof player.avatar === 'string') room.white.avatar = player.avatar;
-      if (typeof player.eloRating === 'number') room.white.eloRating = player.eloRating;
+      room.white.eloRating = resolvePlayerCategoryElo(player, roomCategory);
+      if (player.ratings) room.white.ratings = normalizeCategoryRatings(player.ratings);
       room.white.isGuest = Boolean(player.isGuest);
       playerSocketMap.set(player.socketId, roomId);
       return { room, role: 'w', alreadyInSeat: false };
@@ -208,7 +262,8 @@ export const RoomService = {
       room.black.connected = true;
       room.black.username = sanitizeUsername(player.username, room.black.username);
       if (typeof player.avatar === 'string') room.black.avatar = player.avatar;
-      if (typeof player.eloRating === 'number') room.black.eloRating = player.eloRating;
+      room.black.eloRating = resolvePlayerCategoryElo(player, roomCategory);
+      if (player.ratings) room.black.ratings = normalizeCategoryRatings(player.ratings);
       room.black.isGuest = Boolean(player.isGuest);
       playerSocketMap.set(player.socketId, roomId);
       return { room, role: 'b', alreadyInSeat: false };
@@ -216,16 +271,7 @@ export const RoomService = {
 
     // 3. Assign open White or Black seat
     if (!room.white) {
-      room.white = {
-        id: player.id || uuidv4(),
-        username: sanitizeUsername(player.username, 'Player 1'),
-        avatar: typeof player.avatar === 'string' ? player.avatar : '',
-        eloRating: typeof player.eloRating === 'number' ? player.eloRating : 1200,
-        socketId: player.socketId,
-        isGuest: !!player.isGuest,
-        isBot: Boolean(player.isBot),
-        connected: true,
-      };
+      room.white = buildSeatedPlayer(player, 'Player 1', roomCategory);
       if (player.socketId && !player.isBot) {
         playerSocketMap.set(player.socketId, roomId);
       }
@@ -233,16 +279,7 @@ export const RoomService = {
     }
 
     if (!room.black) {
-      room.black = {
-        id: player.id || uuidv4(),
-        username: sanitizeUsername(player.username, 'Player 2'),
-        avatar: typeof player.avatar === 'string' ? player.avatar : '',
-        eloRating: typeof player.eloRating === 'number' ? player.eloRating : 1200,
-        socketId: player.socketId,
-        isGuest: !!player.isGuest,
-        isBot: Boolean(player.isBot),
-        connected: true,
-      };
+      room.black = buildSeatedPlayer(player, 'Player 2', roomCategory);
       if (player.socketId && !player.isBot) {
         playerSocketMap.set(player.socketId, roomId);
       }

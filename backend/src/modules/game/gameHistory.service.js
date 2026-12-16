@@ -3,13 +3,28 @@ import { Game } from './game.model.js';
 import { User, formatPublicUser } from '../users/user.model.js';
 import { connectDB, isDbConnected } from '../../shared/config/db.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
+import {
+  RATING_CATEGORIES,
+  RATING_FLOOR,
+  computeHeadlineElo,
+  getCategoryForTimeControl,
+  getDefaultRatingForCategory,
+  getKFactorForGames,
+  normalizeCategoryRatings,
+  normalizeRatingCategory,
+} from '../../shared/constants/game.js';
 
 const HISTORY_CACHE_TTL_MS = 60 * 1000;
 const REPLAY_CACHE_TTL_MS = 120 * 1000;
 const MAX_HISTORY_CACHE_ENTRIES = 500;
 const MAX_REPLAY_CACHE_ENTRIES = 300;
 const MIN_RATED_PLIES = 2;
-const ELO_K_FACTOR = 24;
+
+const CATEGORY_TIME_CONTROL_IDS = Object.freeze({
+  bullet: ['bullet_1'],
+  blitz: ['blitz_3', 'blitz_5'],
+  rapid: ['rapid_10', 'rapid_15'],
+});
 
 // Per-user read-through RAM cache for <5ms repeat reads (invalidated immediately on write)
 const historyCache = new Map();
@@ -60,14 +75,46 @@ const isRegisteredPlayer = (player) =>
       mongoose.isValidObjectId(player.id)
   );
 
-const calculateEloDeltas = (whiteElo = 1200, blackElo = 1200, winner = 'draw') => {
+export const calculateCategoryEloDeltas = ({
+  whiteElo = 500,
+  blackElo = 500,
+  whiteGamesPlayed = 0,
+  blackGamesPlayed = 0,
+  winner = 'draw',
+}) => {
   const expectedWhite = 1 / (1 + 10 ** ((blackElo - whiteElo) / 400));
+  const expectedBlack = 1 - expectedWhite;
   const actualWhite = winner === 'w' ? 1 : winner === 'b' ? 0 : 0.5;
-  const deltaWhite = Math.round(ELO_K_FACTOR * (actualWhite - expectedWhite));
+  const actualBlack = 1 - actualWhite;
+  const kWhite = getKFactorForGames(whiteGamesPlayed);
+  const kBlack = getKFactorForGames(blackGamesPlayed);
   return {
-    whiteDelta: deltaWhite,
-    blackDelta: -deltaWhite,
+    whiteDelta: Math.round(kWhite * (actualWhite - expectedWhite)),
+    blackDelta: Math.round(kBlack * (actualBlack - expectedBlack)),
+    kWhite,
+    kBlack,
   };
+};
+
+export const evaluateMatchRatingEligibility = ({
+  matchType = 'quick',
+  whiteSeat = null,
+  blackSeat = null,
+  moveCount = 0,
+}) => {
+  const normalizedMatchType = matchType === 'quick' ? 'quick' : 'private';
+  const whiteIsHumanGuest = Boolean(whiteSeat && whiteSeat.isGuest && !whiteSeat.isBot);
+  const blackIsHumanGuest = Boolean(blackSeat && blackSeat.isGuest && !blackSeat.isBot);
+  const isPrivateVsGuest =
+    normalizedMatchType === 'private' && (whiteIsHumanGuest || blackIsHumanGuest);
+
+  if (moveCount < MIN_RATED_PLIES) {
+    return { isRated: false, casualReason: 'Too Short', matchType: normalizedMatchType };
+  }
+  if (isPrivateVsGuest) {
+    return { isRated: false, casualReason: 'vs Guest', matchType: normalizedMatchType };
+  }
+  return { isRated: true, casualReason: '', matchType: normalizedMatchType };
 };
 
 const normalizeWinnerKey = (gameOverInfo) => {
@@ -76,10 +123,16 @@ const normalizeWinnerKey = (gameOverInfo) => {
   return 'draw';
 };
 
-const applyMatchOutcomeToUserDoc = (userDoc, { outcome, eloDelta, endedAt }) => {
-  const currentElo = typeof userDoc.eloRating === 'number' ? userDoc.eloRating : 1200;
-  const nextElo = Math.max(100, currentElo + eloDelta);
-  userDoc.eloRating = nextElo;
+const applyMatchOutcomeToUserDoc = (userDoc, { category, outcome, eloDelta, endedAt }) => {
+  const safeCat = normalizeRatingCategory(category, 'blitz');
+  const ratings = normalizeCategoryRatings(userDoc.ratings);
+  const catBucket = ratings[safeCat];
+
+  const currentElo = catBucket.elo;
+  const nextElo = Math.max(RATING_FLOOR, currentElo + eloDelta);
+  catBucket.elo = nextElo;
+  catBucket.peakElo = Math.max(catBucket.peakElo, nextElo);
+  catBucket.gamesPlayed += 1;
 
   userDoc.stats = userDoc.stats || {};
   userDoc.stats.totalGames = (userDoc.stats.totalGames ?? 0) + 1;
@@ -89,17 +142,25 @@ const applyMatchOutcomeToUserDoc = (userDoc, { outcome, eloDelta, endedAt }) => 
   const prevBestWin = userDoc.streak.bestWin ?? 0;
 
   if (outcome === 'win') {
+    catBucket.wins += 1;
     userDoc.stats.wins = (userDoc.stats.wins ?? 0) + 1;
     const nextWin = prevWinStreak + 1;
     userDoc.streak.currentWin = nextWin;
     userDoc.streak.bestWin = Math.max(prevBestWin, nextWin);
   } else if (outcome === 'loss') {
+    catBucket.losses += 1;
     userDoc.stats.losses = (userDoc.stats.losses ?? 0) + 1;
     userDoc.streak.currentWin = 0;
   } else {
+    catBucket.draws += 1;
     userDoc.stats.draws = (userDoc.stats.draws ?? 0) + 1;
   }
 
+  userDoc.ratings = ratings;
+  userDoc.eloRating = computeHeadlineElo(ratings);
+  if (typeof userDoc.markModified === 'function') {
+    userDoc.markModified('ratings');
+  }
   userDoc.streak.lastPlayedAt = endedAt;
   return { eloBefore: currentElo, eloAfter: nextElo, eloDelta: nextElo - currentElo };
 };
@@ -127,29 +188,38 @@ const parseCursor = (rawCursor) => {
   };
 };
 
-const formatSummaryFromUser = (userDoc) => ({
-  eloRating: typeof userDoc?.eloRating === 'number' ? userDoc.eloRating : 1200,
-  stats: {
-    wins: userDoc?.stats?.wins ?? 0,
-    losses: userDoc?.stats?.losses ?? 0,
-    draws: userDoc?.stats?.draws ?? 0,
-    totalGames: userDoc?.stats?.totalGames ?? 0,
-  },
-  streak: {
-    currentWin: userDoc?.streak?.currentWin ?? 0,
-    bestWin: userDoc?.streak?.bestWin ?? 0,
-    currentPuzzle: userDoc?.streak?.currentPuzzle ?? 0,
-    bestPuzzle: userDoc?.streak?.bestPuzzle ?? 0,
-    puzzlesSolved: userDoc?.streak?.puzzlesSolved ?? 0,
-    lastPlayedAt: userDoc?.streak?.lastPlayedAt ?? null,
-  },
-});
+const formatSummaryFromUser = (userDoc) => {
+  const ratings = normalizeCategoryRatings(userDoc?.ratings);
+  return {
+    eloRating: computeHeadlineElo(ratings),
+    ratings,
+    stats: {
+      wins: userDoc?.stats?.wins ?? 0,
+      losses: userDoc?.stats?.losses ?? 0,
+      draws: userDoc?.stats?.draws ?? 0,
+      totalGames: userDoc?.stats?.totalGames ?? 0,
+    },
+    streak: {
+      currentWin: userDoc?.streak?.currentWin ?? 0,
+      bestWin: userDoc?.streak?.bestWin ?? 0,
+      currentPuzzle: userDoc?.streak?.currentPuzzle ?? 0,
+      bestPuzzle: userDoc?.streak?.bestPuzzle ?? 0,
+      puzzlesSolved: userDoc?.streak?.puzzlesSolved ?? 0,
+      lastPlayedAt: userDoc?.streak?.lastPlayedAt ?? null,
+    },
+  };
+};
 
 const mapGameRowForUser = (gameDoc, userIdStr) => {
   const isWhite = String(gameDoc.whitePlayer?.userId || '') === userIdStr;
   const perspective = isWhite ? 'w' : 'b';
   const mySide = isWhite ? gameDoc.whitePlayer : gameDoc.blackPlayer;
   const oppSide = isWhite ? gameDoc.blackPlayer : gameDoc.whitePlayer;
+  const category = normalizeRatingCategory(
+    gameDoc.category,
+    getCategoryForTimeControl(gameDoc.timeControl)
+  );
+  const defaultElo = getDefaultRatingForCategory(category);
 
   const userOutcome =
     gameDoc.winner === 'draw' ? 'draw' : gameDoc.winner === perspective ? 'win' : 'loss';
@@ -162,20 +232,24 @@ const mapGameRowForUser = (gameDoc, userIdStr) => {
     status: gameDoc.status,
     reason: gameDoc.reason || '',
     isRated: Boolean(gameDoc.isRated),
+    category,
+    matchType: gameDoc.matchType === 'private' ? 'private' : 'quick',
+    casualReason: gameDoc.casualReason || '',
     moveCount: gameDoc.moveCount ?? 0,
     durationSeconds: gameDoc.durationSeconds ?? 0,
-    eloAfter: mySide?.eloAfter ?? mySide?.eloRating ?? 1200,
+    eloAfter: mySide?.eloAfter ?? mySide?.eloRating ?? defaultElo,
     eloDelta: mySide?.eloDelta ?? 0,
     timeControl: {
       id: gameDoc.timeControl?.id || 'rapid_10',
       label: gameDoc.timeControl?.label || '10 min',
       timeInSeconds: gameDoc.timeControl?.timeInSeconds ?? 600,
       increment: gameDoc.timeControl?.increment ?? 0,
+      category,
     },
     opponent: {
       username: oppSide?.username || 'Opponent',
       avatar: oppSide?.avatar || '',
-      eloRating: oppSide?.eloRating ?? 1200,
+      eloRating: oppSide?.eloRating ?? defaultElo,
       isGuest: Boolean(oppSide?.isGuest),
       isBot: Boolean(oppSide?.isBot),
     },
@@ -213,24 +287,49 @@ export const GameHistoryService = {
     if (moveCount === 0) {
       return null;
     }
-    const isRated = moveCount >= MIN_RATED_PLIES;
+
+    const category = normalizeRatingCategory(
+      room.category,
+      getCategoryForTimeControl(room.timeControl)
+    );
+    const { isRated, casualReason, matchType } = evaluateMatchRatingEligibility({
+      matchType: room.matchType,
+      whiteSeat,
+      blackSeat,
+      moveCount,
+    });
+    const defaultCategoryElo = getDefaultRatingForCategory(category);
 
     const [whiteUserDoc, blackUserDoc] = await Promise.all([
       whiteRegistered ? User.findOne({ _id: whiteSeat.id, isGuest: false }) : Promise.resolve(null),
       blackRegistered ? User.findOne({ _id: blackSeat.id, isGuest: false }) : Promise.resolve(null),
     ]);
 
-    const whiteStartElo =
-      typeof whiteUserDoc?.eloRating === 'number'
-        ? whiteUserDoc.eloRating
-        : whiteSeat?.eloRating ?? 1200;
-    const blackStartElo =
-      typeof blackUserDoc?.eloRating === 'number'
-        ? blackUserDoc.eloRating
-        : blackSeat?.eloRating ?? 1200;
+    const whiteRatings = whiteUserDoc ? normalizeCategoryRatings(whiteUserDoc.ratings) : null;
+    const blackRatings = blackUserDoc ? normalizeCategoryRatings(blackUserDoc.ratings) : null;
+
+    const whiteStartElo = whiteRatings
+      ? whiteRatings[category].elo
+      : typeof whiteSeat?.eloRating === 'number'
+        ? whiteSeat.eloRating
+        : defaultCategoryElo;
+    const blackStartElo = blackRatings
+      ? blackRatings[category].elo
+      : typeof blackSeat?.eloRating === 'number'
+        ? blackSeat.eloRating
+        : defaultCategoryElo;
+
+    const whiteGamesPlayed = whiteRatings ? whiteRatings[category].gamesPlayed : 0;
+    const blackGamesPlayed = blackRatings ? blackRatings[category].gamesPlayed : 0;
 
     const { whiteDelta, blackDelta } = isRated
-      ? calculateEloDeltas(whiteStartElo, blackStartElo, winner)
+      ? calculateCategoryEloDeltas({
+          whiteElo: whiteStartElo,
+          blackElo: blackStartElo,
+          whiteGamesPlayed,
+          blackGamesPlayed,
+          winner,
+        })
       : { whiteDelta: 0, blackDelta: 0 };
 
     let whiteMetrics = { eloBefore: whiteStartElo, eloAfter: whiteStartElo, eloDelta: 0 };
@@ -243,11 +342,13 @@ export const GameHistoryService = {
       if (isRated) {
         const outcome = winner === 'w' ? 'win' : winner === 'b' ? 'loss' : 'draw';
         whiteMetrics = applyMatchOutcomeToUserDoc(whiteUserDoc, {
+          category,
           outcome,
           eloDelta: whiteDelta,
           endedAt,
         });
         whiteSeat.eloRating = whiteMetrics.eloAfter;
+        whiteSeat.ratings = normalizeCategoryRatings(whiteUserDoc.ratings);
         updatePromises.push(whiteUserDoc.save());
         updatedUsersToEmit.push({ seat: whiteSeat, doc: whiteUserDoc });
       }
@@ -257,11 +358,13 @@ export const GameHistoryService = {
       if (isRated) {
         const outcome = winner === 'b' ? 'win' : winner === 'w' ? 'loss' : 'draw';
         blackMetrics = applyMatchOutcomeToUserDoc(blackUserDoc, {
+          category,
           outcome,
           eloDelta: blackDelta,
           endedAt,
         });
         blackSeat.eloRating = blackMetrics.eloAfter;
+        blackSeat.ratings = normalizeCategoryRatings(blackUserDoc.ratings);
         updatePromises.push(blackUserDoc.save());
         updatedUsersToEmit.push({ seat: blackSeat, doc: blackUserDoc });
       }
@@ -303,7 +406,11 @@ export const GameHistoryService = {
         label: room.timeControl?.label || '10 min',
         timeInSeconds: room.timeControl?.timeInSeconds ?? 600,
         increment: room.timeControl?.increment ?? 0,
+        category,
       },
+      category,
+      matchType,
+      casualReason,
       status: gameOverInfo?.status || room.status || 'DRAW',
       winner,
       reason: gameOverInfo?.reason || '',
@@ -334,10 +441,9 @@ export const GameHistoryService = {
             // Update active socket participant snapshot so Match #2 reads latest ELO without reconnect
             const liveSocket = io.sockets?.sockets?.get(seat.socketId);
             if (liveSocket?.data?.user) {
-              liveSocket.data.user.eloRating =
-                typeof doc.eloRating === 'number'
-                  ? doc.eloRating
-                  : liveSocket.data.user.eloRating;
+              const latestRatings = normalizeCategoryRatings(doc.ratings);
+              liveSocket.data.user.ratings = latestRatings;
+              liveSocket.data.user.eloRating = computeHeadlineElo(latestRatings);
               if (doc.username) {
                 liveSocket.data.user.username = doc.username;
               }
@@ -363,7 +469,7 @@ export const GameHistoryService = {
    */
   getUserMatchHistory: async (
     userId,
-    { result = 'all', cursor = '', limit = 15, includeSummary = true } = {}
+    { result = 'all', category = 'all', cursor = '', limit = 15, includeSummary = true } = {}
   ) => {
     if (!mongoose.isValidObjectId(userId)) {
       const err = new Error('Invalid user ID');
@@ -373,9 +479,13 @@ export const GameHistoryService = {
 
     const normalizedResult =
       result === 'win' || result === 'loss' || result === 'draw' ? result : 'all';
+    const normalizedCategory =
+      typeof category === 'string' && RATING_CATEGORIES.includes(category.trim().toLowerCase())
+        ? category.trim().toLowerCase()
+        : 'all';
     const clampedLimit = Math.max(1, Math.min(30, Number(limit) || 15));
     const uidStr = String(userId);
-    const cacheKey = `${uidStr}:${normalizedResult}:${cursor || 'first'}:${clampedLimit}:${
+    const cacheKey = `${uidStr}:${normalizedResult}:${normalizedCategory}:${cursor || 'first'}:${clampedLimit}:${
       includeSummary ? '1' : '0'
     }`;
 
@@ -414,6 +524,18 @@ export const GameHistoryService = {
       andClauses.push({ winner: 'draw' });
     }
 
+    if (normalizedCategory !== 'all') {
+      andClauses.push({
+        $or: [
+          { category: normalizedCategory },
+          {
+            category: { $exists: false },
+            'timeControl.id': { $in: CATEGORY_TIME_CONTROL_IDS[normalizedCategory] },
+          },
+        ],
+      });
+    }
+
     const parsedCursor = parseCursor(cursor);
     if (parsedCursor) {
       andClauses.push({
@@ -434,7 +556,7 @@ export const GameHistoryService = {
         .lean(),
       includeSummary
         ? User.findById(userObjectId)
-            .select('username displayName avatar eloRating stats streak')
+            .select('username displayName avatar eloRating ratings stats streak')
             .lean()
         : Promise.resolve(null),
     ]);
@@ -503,14 +625,20 @@ export const GameHistoryService = {
       fen: doc.fen || '',
       whitePlayer: {
         username: doc.whitePlayer?.username || 'White',
-        eloRating: doc.whitePlayer?.eloRating ?? 1200,
-        eloAfter: doc.whitePlayer?.eloAfter ?? doc.whitePlayer?.eloRating ?? 1200,
+        eloRating: doc.whitePlayer?.eloRating ?? getDefaultRatingForCategory(baseRow.category),
+        eloAfter:
+          doc.whitePlayer?.eloAfter ??
+          doc.whitePlayer?.eloRating ??
+          getDefaultRatingForCategory(baseRow.category),
         eloDelta: doc.whitePlayer?.eloDelta ?? 0,
       },
       blackPlayer: {
         username: doc.blackPlayer?.username || 'Black',
-        eloRating: doc.blackPlayer?.eloRating ?? 1200,
-        eloAfter: doc.blackPlayer?.eloAfter ?? doc.blackPlayer?.eloRating ?? 1200,
+        eloRating: doc.blackPlayer?.eloRating ?? getDefaultRatingForCategory(baseRow.category),
+        eloAfter:
+          doc.blackPlayer?.eloAfter ??
+          doc.blackPlayer?.eloRating ??
+          getDefaultRatingForCategory(baseRow.category),
         eloDelta: doc.blackPlayer?.eloDelta ?? 0,
       },
       moves: (doc.moves || []).map((m) => ({

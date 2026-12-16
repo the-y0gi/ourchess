@@ -1,6 +1,6 @@
 import { Server } from 'socket.io';
 import { getAllowedOrigins } from '../config/env.js';
-import { verifyAuthToken } from '../../modules/auth/auth.service.js';
+import { resolveSocketAuthUser } from '../../modules/auth/auth.service.js';
 import { SOCKET_EVENTS } from '../constants/events.js';
 import { createSocketRateLimiter } from './socketRateLimiter.js';
 import { registerRoomHandlers } from '../../modules/rooms/room.socket.js';
@@ -38,9 +38,9 @@ export const initializeSocketServer = (httpServer) => {
   });
 
   // Authenticate every Socket.IO handshake using verified Google JWT or signed Guest token
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = extractSocketToken(socket);
-    const verifiedUser = verifyAuthToken(token);
+    const verifiedUser = await resolveSocketAuthUser(token);
     if (!verifiedUser) {
       const err = new Error('AUTH_REQUIRED');
       err.data = { code: 'AUTH_REQUIRED', message: 'Valid session token required' };

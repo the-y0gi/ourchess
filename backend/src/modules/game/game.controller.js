@@ -4,11 +4,17 @@ import { sendSuccess, sendError } from '../../shared/utils/apiResponse.js';
 export const GameController = {
   getHistory: async (req, res) => {
     try {
-      const { result = 'all', cursor = '', limit = '15', includeSummary = 'true' } =
-        req.query || {};
+      const {
+        result = 'all',
+        category = 'all',
+        cursor = '',
+        limit = '15',
+        includeSummary = 'true',
+      } = req.query || {};
 
       const payload = await GameHistoryService.getUserMatchHistory(req.user.id, {
         result: String(result),
+        category: String(category),
         cursor: String(cursor),
         limit: Number(limit),
         includeSummary: String(includeSummary) !== 'false',

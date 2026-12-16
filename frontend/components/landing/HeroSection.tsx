@@ -19,6 +19,11 @@ import {
 import { LiveHeroShowcase } from './LiveHeroShowcase';
 import { KnightBoardLoader } from '@/components/ui/MatchRoomLoader';
 import { useAuth } from '@/context/AuthContext';
+import {
+  RATING_CATEGORY_META,
+  getCategoryForTimeControl,
+  getCategoryRatingValue,
+} from '@/lib/constants/ratings';
 
 export const TIME_PRESETS = [
   { key: 'BULLET_1', label: '1 min', sub: 'Bullet', Icon: Zap },
@@ -57,11 +62,14 @@ export const HeroSection = ({
 }: HeroSectionProps) => {
   const [activeTab, setActiveTab] = useState<PlayTab>('matchmaking');
   const [roomCode, setRoomCode] = useState('');
-  const { isAuthenticated, hasConfirmedGuest } = useAuth();
+  const { isAuthenticated, hasConfirmedGuest, user } = useAuth();
   const needsPlayGate = !isAuthenticated && !hasConfirmedGuest;
 
   const activePreset =
     TIME_PRESETS.find((preset) => preset.key === selectedTimeControl) || TIME_PRESETS[3];
+  const activeCategory = getCategoryForTimeControl(selectedTimeControl);
+  const activeCategoryMeta = RATING_CATEGORY_META[activeCategory];
+  const activeCategoryElo = getCategoryRatingValue(user, activeCategory);
 
   const handleTabSwitch = (nextTab: PlayTab) => {
     if (nextTab !== 'matchmaking' && isSearchingMatch) {
@@ -179,7 +187,9 @@ export const HeroSection = ({
                     <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--lime-text)]" /> Choose Time Control
                   </span>
                   <span className="text-[10px] sm:text-[11px] font-bold text-[var(--lime-text)]">
-                    1v1 & Spectate Ready
+                    {isAuthenticated && user
+                      ? `${activeCategoryMeta.label} · ${activeCategoryElo} ELO`
+                      : '1v1 & Spectate Ready'}
                   </span>
                 </div>
 

@@ -236,10 +236,17 @@ export const GameService = {
       return null;
     }
 
-    // Swap colors for rematch
+    // Swap colors for rematch and refresh each player's active category rating
     const temp = room.white;
     room.white = room.black;
     room.black = temp;
+    const category = room.category || (room.timeControl?.category ?? 'blitz');
+    if (room.white?.ratings?.[category]?.elo && !room.white?.isBot) {
+      room.white.eloRating = room.white.ratings[category].elo;
+    }
+    if (room.black?.ratings?.[category]?.elo && !room.black?.isBot) {
+      room.black.eloRating = room.black.ratings[category].elo;
+    }
 
     // Reset chess board, match identity & timers
     room.matchId = uuidv4();

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { computeHeadlineElo, normalizeCategoryRatings } from '../../shared/constants/game.js';
 
 const UserSchema = new mongoose.Schema(
   {
@@ -8,7 +9,33 @@ const UserSchema = new mongoose.Schema(
     avatar: { type: String, default: '' },
     googleId: { type: String, sparse: true, unique: true },
     isGuest: { type: Boolean, default: false },
-    eloRating: { type: Number, default: 1200 },
+    eloRating: { type: Number, default: 800 },
+    ratings: {
+      bullet: {
+        elo: { type: Number, default: 300 },
+        peakElo: { type: Number, default: 300 },
+        gamesPlayed: { type: Number, default: 0 },
+        wins: { type: Number, default: 0 },
+        draws: { type: Number, default: 0 },
+        losses: { type: Number, default: 0 },
+      },
+      blitz: {
+        elo: { type: Number, default: 500 },
+        peakElo: { type: Number, default: 500 },
+        gamesPlayed: { type: Number, default: 0 },
+        wins: { type: Number, default: 0 },
+        draws: { type: Number, default: 0 },
+        losses: { type: Number, default: 0 },
+      },
+      rapid: {
+        elo: { type: Number, default: 800 },
+        peakElo: { type: Number, default: 800 },
+        gamesPlayed: { type: Number, default: 0 },
+        wins: { type: Number, default: 0 },
+        draws: { type: Number, default: 0 },
+        losses: { type: Number, default: 0 },
+      },
+    },
     stats: {
       wins: { type: Number, default: 0 },
       losses: { type: Number, default: 0 },
@@ -33,6 +60,8 @@ export const User = mongoose.models.User || mongoose.model('User', UserSchema);
 
 export const formatPublicUser = (userDoc) => {
   if (!userDoc) return null;
+  const ratings = normalizeCategoryRatings(userDoc.ratings);
+  const headlineElo = computeHeadlineElo(ratings);
   return {
     id: String(userDoc._id),
     username: userDoc.username,
@@ -40,7 +69,8 @@ export const formatPublicUser = (userDoc) => {
     email: userDoc.email || '',
     avatar: userDoc.avatar || '',
     isGuest: Boolean(userDoc.isGuest),
-    eloRating: typeof userDoc.eloRating === 'number' ? userDoc.eloRating : 1200,
+    eloRating: headlineElo,
+    ratings,
     stats: {
       wins: userDoc.stats?.wins ?? 0,
       losses: userDoc.stats?.losses ?? 0,

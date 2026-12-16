@@ -19,6 +19,10 @@ import { BACKEND_URL } from '@/lib/socket';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import type { MatchReplayDetail } from '@/lib/history/types';
 import {
+  RATING_CATEGORY_META,
+  getCategoryForTimeControl,
+} from '@/lib/constants/ratings';
+import {
   STARTING_FEN,
   buildReplayStepSnapshots,
   buildTimelineFromMoves,
@@ -439,6 +443,14 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
                 className={`text-[10px] sm:text-xs font-black uppercase px-2 sm:px-2.5 py-0.5 rounded-full border shrink-0 ${outcomeBadge.cls}`}
               >
                 {outcomeBadge.label}
+              </span>
+              <span className="max-sm:hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text-muted)] shrink-0">
+                {
+                  RATING_CATEGORY_META[
+                    replay.category || getCategoryForTimeControl(replay.timeControl)
+                  ].label
+                }{' '}
+                · {replay.isRated ? 'Rated' : replay.casualReason === 'vs Guest' ? 'Casual' : 'Unrated'}
               </span>
             </div>
           </div>
