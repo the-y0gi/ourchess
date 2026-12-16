@@ -1,0 +1,36 @@
+import { GameHistoryService } from './gameHistory.service.js';
+import { sendSuccess, sendError } from '../../shared/utils/apiResponse.js';
+
+export const GameController = {
+  getHistory: async (req, res) => {
+    try {
+      const { result = 'all', cursor = '', limit = '15', includeSummary = 'true' } =
+        req.query || {};
+
+      const payload = await GameHistoryService.getUserMatchHistory(req.user.id, {
+        result: String(result),
+        cursor: String(cursor),
+        limit: Number(limit),
+        includeSummary: String(includeSummary) !== 'false',
+      });
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      return sendSuccess(res, 'Match history retrieved', payload);
+    } catch (error) {
+      const status = error?.statusCode || 500;
+      return sendError(res, error?.message || 'Could not load match history', null, status);
+    }
+  },
+
+  getReplay: async (req, res) => {
+    try {
+      const { matchId } = req.params;
+      const replay = await GameHistoryService.getMatchReplay(req.user.id, matchId);
+      res.setHeader('Cache-Control', 'private, max-age=120');
+      return sendSuccess(res, 'Match replay retrieved', replay);
+    } catch (error) {
+      const status = error?.statusCode || 500;
+      return sendError(res, error?.message || 'Could not load match replay', null, status);
+    }
+  },
+};

@@ -43,6 +43,9 @@ export const SOCKET_EVENTS = {
   MATCHMAKING_LEAVE: 'matchmaking:leave',
   MATCHMAKING_FOUND: 'matchmaking:found',
 
+  // Account / Stats Live Sync
+  USER_STATS_UPDATED: 'user:stats_updated',
+
   // Chat & Emotes
   CHAT_MESSAGE: 'chat:message',
   CHAT_EMOTE: 'chat:emote',

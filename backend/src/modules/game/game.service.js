@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid';
 import { RoomService, publicPlayerView } from '../rooms/room.service.js';
 import { GAME_STATUS } from '../../shared/constants/game.js';
 
@@ -240,7 +241,10 @@ export const GameService = {
     room.white = room.black;
     room.black = temp;
 
-    // Reset chess board & timers
+    // Reset chess board, match identity & timers
+    room.matchId = uuidv4();
+    room.startedAt = new Date();
+    room.resultPersisted = false;
     room.chess.reset();
     room.status = GAME_STATUS.IN_PROGRESS;
     room.moves = [];

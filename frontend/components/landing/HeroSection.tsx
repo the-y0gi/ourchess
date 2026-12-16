@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
   Swords,
@@ -307,11 +308,22 @@ export const HeroSection = ({
                   className="w-2 h-2 rounded-full"
                   style={{ backgroundColor: 'var(--dot-live)' }}
                 />
-                {isAuthenticated
-                  ? `Signed in as ${username}`
-                  : hasConfirmedGuest
-                  ? 'Playing as Guest · Session only'
-                  : 'Google Sign-in or Instant Guest'}
+                {isAuthenticated ? (
+                  <>
+                    <span>Signed in as {username}</span>
+                    <Link
+                      href="/history"
+                      className="ml-1 inline-flex items-center gap-0.5 font-extrabold text-[var(--lime-text)] hover:underline"
+                    >
+                      History
+                      <ArrowRight className="w-2.5 h-2.5" />
+                    </Link>
+                  </>
+                ) : hasConfirmedGuest ? (
+                  'Playing as Guest · Session only'
+                ) : (
+                  'Google Sign-in or Instant Guest'
+                )}
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border)]">
                 <Mic className="w-3 h-3 text-[var(--lime-text)]" /> Live Voice & Spectators Included

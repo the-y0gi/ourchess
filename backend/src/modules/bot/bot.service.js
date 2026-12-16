@@ -5,6 +5,7 @@ import { GAME_STATUS } from '../../shared/constants/game.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { RoomService, publicPlayerView } from '../rooms/room.service.js';
 import { GameService } from '../game/game.service.js';
+import { GameHistoryService } from '../game/gameHistory.service.js';
 import { TimerService } from '../timer/timer.service.js';
 import { analyzePosition } from './botEngine.js';
 
@@ -523,6 +524,7 @@ export const BotService = {
           TimerService.stopTimer(result.room);
           BotService.clearRoomBot(result.room);
           io.to(afterRoom.id).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
+          void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
         }
       } else {
         const result = GameService.declineDraw({

@@ -10,6 +10,7 @@ export interface MoveNavToolbarProps {
   onForward: () => void;
   onLive: () => void;
   variant?: 'mobile' | 'desktop';
+  endLabel?: string;
 }
 
 export const MoveNavToolbar = ({
@@ -20,6 +21,7 @@ export const MoveNavToolbar = ({
   onForward,
   onLive,
   variant = 'mobile',
+  endLabel = 'Live',
 }: MoveNavToolbarProps) => {
   const currentPly =
     totalMoves === 0 ? -1 : activeMoveIndex === null ? totalMoves - 1 : activeMoveIndex;
@@ -34,7 +36,7 @@ export const MoveNavToolbar = ({
     totalMoves === 0
       ? 'Ready'
       : isAtLive
-        ? 'Live'
+        ? endLabel
         : currentPly === -1
           ? 'Start'
           : `${currentPly + 1}/${totalMoves}`;

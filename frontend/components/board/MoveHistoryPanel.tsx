@@ -15,6 +15,8 @@ interface MoveHistoryPanelProps {
   onBack: () => void;
   onForward: () => void;
   onLive: () => void;
+  endLabel?: string;
+  customStatusText?: string;
 }
 
 interface PairedMoveRow {
@@ -36,6 +38,8 @@ export const MoveHistoryPanel = ({
   onBack,
   onForward,
   onLive,
+  endLabel = 'Live',
+  customStatusText,
 }: MoveHistoryPanelProps) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const activeMoveBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -66,7 +70,8 @@ export const MoveHistoryPanel = ({
   }, [moves.length, activeMoveIndex]);
 
   const statusText =
-    gameStatus === 'WAITING'
+    customStatusText ??
+    (gameStatus === 'WAITING'
       ? 'Waiting for opponent'
       : gameStatus !== 'IN_PROGRESS'
       ? gameStatus
@@ -74,7 +79,7 @@ export const MoveHistoryPanel = ({
       ? `${activePlayerColor === 'w' ? 'White' : 'Black'} to move`
       : activePlayerColor === userRole
       ? 'Your Turn'
-      : "Opponent's Turn";
+      : "Opponent's Turn");
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -175,6 +180,7 @@ export const MoveHistoryPanel = ({
         onForward={onForward}
         onLive={onLive}
         variant="desktop"
+        endLabel={endLabel}
       />
     </div>
   );

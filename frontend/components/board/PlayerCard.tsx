@@ -25,6 +25,10 @@ interface PlayerCardProps {
   captured?: Array<{ type: string; color: string }>;
   opponentCaptured?: Array<{ type: string; color: string }>;
   reaction?: PlayerReactionState | null;
+  isReplay?: boolean;
+  replaySubtext?: string;
+  eloDelta?: number | null;
+  replayRightBadge?: string | null;
 }
 
 export const PlayerCard = ({
@@ -45,6 +49,10 @@ export const PlayerCard = ({
   captured = [],
   opponentCaptured = [],
   reaction = null,
+  isReplay = false,
+  replaySubtext,
+  eloDelta = null,
+  replayRightBadge = null,
 }: PlayerCardProps) => {
   const isVoiceLive = !isWaiting && hasVoice && !isMuted;
   const speakingNow = isVoiceLive && isSpeaking;
@@ -94,7 +102,11 @@ export const PlayerCard = ({
           </div>
 
           <div className="flex items-center gap-2 mt-0.5 min-h-5 min-w-0">
-            {isWaiting ? (
+            {isReplay ? (
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--text-muted)] truncate shrink-0">
+                {replaySubtext || (color === 'w' ? 'White Pieces' : 'Black Pieces')}
+              </span>
+            ) : isWaiting ? (
               <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--lime-text)] truncate shrink-0">
                 Share link to start
               </span>
@@ -135,6 +147,30 @@ export const PlayerCard = ({
           {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
           <span>{copiedLink ? 'Copied!' : 'Invite'}</span>
         </button>
+      ) : isReplay ? (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isInCheck && (
+            <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider shadow-xs">
+              Check
+            </span>
+          )}
+          {typeof eloDelta === 'number' && eloDelta !== 0 && (
+            <span
+              className={`px-2 py-0.5 rounded-lg font-mono text-[10px] sm:text-[11px] font-extrabold border ${
+                eloDelta > 0
+                  ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/35'
+                  : 'bg-rose-500/15 text-rose-500 border-rose-500/35'
+              }`}
+            >
+              {eloDelta > 0 ? `+${eloDelta}` : eloDelta}
+            </span>
+          )}
+          {replayRightBadge && (
+            <span className="px-2 py-1 rounded-lg bg-[var(--surface-hover)] border border-[var(--border)] text-[10px] font-extrabold text-[var(--text)]">
+              {replayRightBadge}
+            </span>
+          )}
+        </div>
       ) : (
         <div className="flex items-center gap-1.5 shrink-0">
           {isInCheck && (
