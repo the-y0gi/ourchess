@@ -190,6 +190,7 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
 
   const streak = isAuthenticated ? (user?.streak?.currentPuzzle ?? 0) : 0;
   const bestStreak = isAuthenticated ? (user?.streak?.bestPuzzle ?? 0) : 0;
+  const totalPuzzlesSolved = isAuthenticated ? (user?.streak?.puzzlesSolved ?? 0) : 0;
 
   const startupPuzzle = useSyncExternalStore(
     emptySubscribe,
@@ -345,13 +346,14 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
       if (!isAuthenticated || attemptSolvedRef.current) return;
       attemptSolvedRef.current = true;
 
-      const isAlreadyCountedClean = lastRewardedPuzzleIdRef.current === activePuzzle.id;
-      if (wasCleanSolve && !isAlreadyCountedClean) {
-        lastRewardedPuzzleIdRef.current = activePuzzle.id;
-        void recordPuzzleOutcome(activePuzzle.id, 'solved_clean');
-      } else {
-        void recordPuzzleOutcome(activePuzzle.id, 'solved_assisted');
+      if (lastRewardedPuzzleIdRef.current === activePuzzle.id) {
+        return;
       }
+      lastRewardedPuzzleIdRef.current = activePuzzle.id;
+      void recordPuzzleOutcome(
+        activePuzzle.id,
+        wasCleanSolve ? 'solved_clean' : 'solved_assisted'
+      );
     },
     [sounds, isAuthenticated, activePuzzle.id, recordPuzzleOutcome]
   );
@@ -898,8 +900,8 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
                     </span>
                     <span className="text-[10px] text-zinc-300 block truncate">
                       {isAuthenticated
-                        ? `${activePuzzle.theme} • Streak ${streak}`
-                        : activePuzzle.theme}
+                        ? `${activePuzzle.theme} • ${totalPuzzlesSolved} solved • Streak ${streak}`
+                        : `${activePuzzle.theme} • Sign in to save streak`}
                     </span>
                   </div>
                 </div>

@@ -518,7 +518,23 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
             },
             body: JSON.stringify({ puzzleId, outcome }),
           });
-          if (!res.ok) return;
+          if (!res.ok) {
+            // Re-sync cleanly from server if backend rejected/errored instead of keeping stale optimistic numbers
+            const meRes = await fetch(`${BACKEND_URL}/api/auth/me`, {
+              headers: { Authorization: `Bearer ${sessionBackendToken}` },
+              cache: 'no-store',
+            });
+            if (meRes.ok) {
+              const meJson = (await meRes.json()) as { data?: { user?: AuthUserProfile } };
+              if (meJson?.data?.user && puzzleSyncSeqRef.current === seq) {
+                setSyncedAuthedProfile({
+                  token: sessionBackendToken,
+                  user: meJson.data.user,
+                });
+              }
+            }
+            return;
+          }
 
           const json = (await res.json()) as {
             data?: { user?: AuthUserProfile };
