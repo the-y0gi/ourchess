@@ -214,7 +214,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
       <header
         ref={headerRef}
         className={`sticky top-0 z-50 w-full transition-colors duration-200 ${
-          mobileNavOpen
+          mobileNavOpen || menuOpen
             ? 'border-b border-[var(--border)] bg-[var(--surface)] py-2.5 sm:py-3'
             : scrolled
             ? 'border-b border-[var(--border)] bg-[var(--surface)]/85 backdrop-blur-xl py-2.5 sm:py-3 shadow-lg shadow-black/5'
@@ -254,7 +254,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
           </div>
 
           {isAuthenticated && user ? (
-            <div className="relative flex items-center gap-1.5">
+            <div className="sm:relative flex items-center gap-1.5">
               <Link
                 href="/history"
                 className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-xs font-extrabold text-[var(--text)] shadow-sm transition-colors"
@@ -291,10 +291,10 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
               {menuOpen && (
                 <div
                   data-nav-modal="true"
-                  className="absolute right-0 mt-2.5 w-[min(calc(100vw-1.5rem),18.5rem)] rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-3.5 z-50"
+                  className="absolute top-full right-0 mt-3 w-[min(calc(100vw-1.5rem),19rem)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto no-scrollbar rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-3.5 z-50"
                   style={{ boxShadow: 'var(--card-shadow)' }}
                 >
-                  <div className="flex items-center gap-2.5 pb-3 border-b border-[var(--border)]">
+                  <div className="flex items-center gap-2.5 pb-2.5 border-b border-[var(--border)]">
                     {showAvatarImg ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -323,7 +323,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                   </div>
 
                   {/* Account Stats, Speed Ratings & Streaks Snapshot */}
-                  <div className="my-3 space-y-2">
+                  <div className="my-2.5 space-y-2">
                     <div className="grid grid-cols-3 gap-1.5">
                       {RATING_CATEGORIES.map((cat) => {
                         const catRating = normalizeCategoryRatings(user.ratings)[cat];
