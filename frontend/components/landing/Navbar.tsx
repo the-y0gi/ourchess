@@ -391,11 +391,14 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                           <p className="text-[9px] uppercase tracking-wider font-bold text-[var(--text-muted)]">
                             Puzzles
                           </p>
-                          <p className="text-[11px] font-extrabold text-[var(--text)]">
+                          <p className="text-[11px] font-extrabold text-[var(--text)] leading-tight">
                             {user.streak?.currentPuzzle ?? 0}{' '}
                             <span className="text-[9px] font-semibold text-[var(--text-muted)]">
                               (Best {user.streak?.bestPuzzle ?? 0})
                             </span>
+                          </p>
+                          <p className="text-[9px] font-semibold text-[var(--text-muted)] leading-tight mt-0.5">
+                            {user.streak?.puzzlesSolved ?? 0} solved
                           </p>
                         </div>
                       </div>

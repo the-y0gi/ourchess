@@ -347,15 +347,17 @@ export const recordRegisteredUserPuzzleOutcome = async (
     throw err;
   }
 
-  const currentPuzzle = userDoc.streak?.currentPuzzle ?? 0;
-  const bestPuzzle = userDoc.streak?.bestPuzzle ?? 0;
-  const puzzlesSolved = userDoc.streak?.puzzlesSolved ?? 0;
-  const lastPuzzleId = userDoc.streak?.lastPuzzleId || '';
+  userDoc.streak = userDoc.streak || {};
+  const currentPuzzle = userDoc.streak.currentPuzzle ?? 0;
+  const bestPuzzle = userDoc.streak.bestPuzzle ?? 0;
+  const puzzlesSolved = userDoc.streak.puzzlesSolved ?? 0;
+  const lastPuzzleId = userDoc.streak.lastPuzzleId || '';
 
   if (outcome === 'failed') {
+    // Only reset active streak; do not write lastPuzzleId so finishing this puzzle still records as solved
     userDoc.streak.currentPuzzle = 0;
-    userDoc.streak.lastPuzzleId = cleanPuzzleId;
     userDoc.streak.lastPlayedAt = new Date();
+    userDoc.markModified('streak');
     await userDoc.save();
     invalidateUserHistoryCache(userDoc._id);
     return { user: formatPublicUser(userDoc), duplicate: false };
@@ -366,6 +368,7 @@ export const recordRegisteredUserPuzzleOutcome = async (
       userDoc.streak.puzzlesSolved = puzzlesSolved + 1;
       userDoc.streak.lastPuzzleId = cleanPuzzleId;
       userDoc.streak.lastPlayedAt = new Date();
+      userDoc.markModified('streak');
       await userDoc.save();
       invalidateUserHistoryCache(userDoc._id);
     }
@@ -383,6 +386,7 @@ export const recordRegisteredUserPuzzleOutcome = async (
   userDoc.streak.puzzlesSolved = puzzlesSolved + 1;
   userDoc.streak.lastPuzzleId = cleanPuzzleId;
   userDoc.streak.lastPlayedAt = new Date();
+  userDoc.markModified('streak');
   await userDoc.save();
   invalidateUserHistoryCache(userDoc._id);
 
