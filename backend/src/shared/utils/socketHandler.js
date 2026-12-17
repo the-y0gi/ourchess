@@ -11,7 +11,13 @@ export const asSafePayload = (payload) =>
  */
 export const safeSocketHandler = (handler) => (payload, ...rest) => {
   try {
-    return handler(asSafePayload(payload), ...rest);
+    const result = handler(asSafePayload(payload), ...rest);
+    if (result && typeof result.catch === 'function') {
+      result.catch((error) => {
+        console.error('[Socket Async Handler Error]:', error);
+      });
+    }
+    return result;
   } catch (error) {
     console.error('[Socket Handler Error]:', error);
     return undefined;

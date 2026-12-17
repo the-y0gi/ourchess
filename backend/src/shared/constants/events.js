@@ -20,6 +20,11 @@ export const SOCKET_EVENTS = {
   DRAW_DECLINE: 'game:draw_decline',
   REMATCH_OFFER: 'game:rematch_offer',
   REMATCH_ACCEPT: 'game:rematch_accept',
+  PAUSE_OFFER: 'game:pause_offer',
+  PAUSE_ACCEPT: 'game:pause_accept',
+  PAUSE_DECLINE: 'game:pause_decline',
+  GAME_PAUSED: 'game:paused',
+  PAUSED_GAMES_UPDATED: 'game:paused_updated',
 
   // Clocks / Timers
   TIMER_TICK: 'timer:tick',
@@ -59,6 +64,11 @@ export const SOCKET_EVENTS = {
   FRIEND_CHALLENGE_RESPOND: 'friend:challenge_respond',
   FRIEND_CHALLENGE_ACCEPTED: 'friend:challenge_accepted',
   FRIEND_CHALLENGE_DECLINED: 'friend:challenge_declined',
+  FRIEND_RESUME_SEND: 'friend:resume_send',
+  FRIEND_RESUME_RECEIVED: 'friend:resume_received',
+  FRIEND_RESUME_RESPOND: 'friend:resume_respond',
+  FRIEND_RESUME_ACCEPTED: 'friend:resume_accepted',
+  FRIEND_RESUME_DECLINED: 'friend:resume_declined',
 
   // Chat & Emotes
   CHAT_MESSAGE: 'chat:message',

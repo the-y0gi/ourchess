@@ -141,7 +141,13 @@ export const TimerService = {
   },
 
   stopTimer: (room) => {
+    if (!room) return;
     clearPauseState(room);
+    if (room.pauseOfferTimeout) {
+      clearTimeout(room.pauseOfferTimeout);
+      room.pauseOfferTimeout = null;
+    }
+    room.pauseOfferFrom = null;
     if (room.timers.timerInterval) {
       clearInterval(room.timers.timerInterval);
       room.timers.timerInterval = null;

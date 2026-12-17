@@ -102,8 +102,13 @@ export const registerRoomHandlers = (io, socket) => {
           }
         }
 
-        // If both players joined, start timer and game!
-        if (room.white && room.black && room.status === 'IN_PROGRESS' && !room.timers.timerInterval) {
+        // If both players are connected & match is active, start timer and game!
+        if (
+          room.white?.connected &&
+          room.black?.connected &&
+          room.status === 'IN_PROGRESS' &&
+          !room.timers.timerInterval
+        ) {
           TimerService.startTimer(io, room);
           io.to(roomId).emit(SOCKET_EVENTS.GAME_START, {
             room: formatRoomData(room),

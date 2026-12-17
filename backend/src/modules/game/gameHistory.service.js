@@ -3,7 +3,10 @@ import { Game } from './game.model.js';
 import { User, formatPublicUser } from '../users/user.model.js';
 import { connectDB, isDbConnected } from '../../shared/config/db.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
+import { RoomService } from '../rooms/room.service.js';
+import { PresenceService } from '../friends/presence.service.js';
 import {
+  GAME_STATUS,
   RATING_CATEGORIES,
   RATING_FLOOR,
   computeHeadlineElo,
@@ -66,7 +69,7 @@ export const invalidateUserHistoryCache = (userId) => {
   }
 };
 
-const isRegisteredPlayer = (player) =>
+export const isRegisteredPlayer = (player) =>
   Boolean(
     player &&
       !player.isGuest &&
@@ -74,6 +77,18 @@ const isRegisteredPlayer = (player) =>
       typeof player.id === 'string' &&
       mongoose.isValidObjectId(player.id)
   );
+
+export const serializeCompactMoves = (moves = [], fallbackTimestamp = new Date()) =>
+  (Array.isArray(moves) ? moves : []).map((m) => ({
+    from: m.from,
+    to: m.to,
+    san: m.san,
+    piece: m.piece || '',
+    color: m.color,
+    captured: m.captured || null,
+    fen: m.fen || '',
+    timestamp: m.timestamp || fallbackTimestamp,
+  }));
 
 export const calculateCategoryEloDeltas = ({
   whiteElo = 500,
@@ -165,7 +180,7 @@ const applyMatchOutcomeToUserDoc = (userDoc, { category, outcome, eloDelta, ende
   return { eloBefore: currentElo, eloAfter: nextElo, eloDelta: nextElo - currentElo };
 };
 
-const buildPlayerSnapshot = (playerSeat, { eloBefore, eloAfter, eloDelta }) => ({
+export const buildPlayerSnapshot = (playerSeat, { eloBefore, eloAfter, eloDelta }) => ({
   userId: isRegisteredPlayer(playerSeat) ? new mongoose.Types.ObjectId(playerSeat.id) : null,
   participantKey: playerSeat?.id ? String(playerSeat.id) : '',
   username: playerSeat?.username || 'Player',
@@ -286,7 +301,8 @@ export const GameHistoryService = {
     const endedAt = new Date();
     const winner = normalizeWinnerKey(gameOverInfo);
     const moveCount = Array.isArray(room.moves) ? room.moves.length : 0;
-    if (moveCount === 0) {
+    if (moveCount === 0 && !room.resumedFromPaused) {
+      RoomService.releaseResumedMatch(room.matchId);
       return null;
     }
 
@@ -382,20 +398,12 @@ export const GameHistoryService = {
       return null;
     }
 
-    const durationSeconds = room.startedAt
+    const elapsedSinceStart = room.startedAt
       ? Math.max(0, Math.round((endedAt.getTime() - new Date(room.startedAt).getTime()) / 1000))
       : 0;
+    const durationSeconds = Math.max(0, Number(room.durationBeforePause) || 0) + elapsedSinceStart;
 
-    const compactMoves = (room.moves || []).map((m) => ({
-      from: m.from,
-      to: m.to,
-      san: m.san,
-      piece: m.piece || '',
-      color: m.color,
-      captured: m.captured || null,
-      fen: m.fen || '',
-      timestamp: m.timestamp || endedAt,
-    }));
+    const compactMoves = serializeCompactMoves(room.moves, endedAt);
 
     const gamePayload = {
       matchId: room.matchId || `${room.id}_${endedAt.getTime()}`,
@@ -422,19 +430,33 @@ export const GameHistoryService = {
       endedAt,
       pgn: room.chess?.pgn ? room.chess.pgn() : '',
       fen: room.chess?.fen ? room.chess.fen() : '',
+      pauseState: null,
       moves: compactMoves,
     };
 
     try {
-      await Promise.all([
-        Game.create(gamePayload).catch((err) => {
-          if (err?.code !== 11000) throw err;
-        }),
-        ...updatePromises,
-      ]);
+      const saveGamePromise = (async () => {
+        const existing = await Game.findOne({ matchId: gamePayload.matchId })
+          .select('_id status')
+          .lean();
+        if (existing && existing.status !== GAME_STATUS.PAUSED) {
+          return existing;
+        }
+        return Game.findOneAndUpdate(
+          { matchId: gamePayload.matchId },
+          { $set: gamePayload },
+          { upsert: true, new: true }
+        );
+      })();
 
+      await Promise.all([saveGamePromise, ...updatePromises]);
+
+      RoomService.releaseResumedMatch(gamePayload.matchId);
       for (const pid of participantIds) {
         invalidateUserHistoryCache(pid);
+        if (room.resumedFromPaused) {
+          PresenceService.emitToUser(io, String(pid), SOCKET_EVENTS.PAUSED_GAMES_UPDATED, {});
+        }
       }
 
       if (io) {
@@ -506,7 +528,10 @@ export const GameHistoryService = {
     }
 
     const userObjectId = new mongoose.Types.ObjectId(uidStr);
-    const andClauses = [{ participantIds: userObjectId }];
+    const andClauses = [
+      { participantIds: userObjectId },
+      { status: { $ne: GAME_STATUS.PAUSED } },
+    ];
 
     if (normalizedResult === 'win') {
       andClauses.push({
@@ -612,6 +637,7 @@ export const GameHistoryService = {
     const doc = await Game.findOne({
       matchId: cleanMatchId,
       participantIds: new mongoose.Types.ObjectId(uidStr),
+      status: { $ne: GAME_STATUS.PAUSED },
     }).lean();
 
     if (!doc) {

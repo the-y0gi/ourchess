@@ -36,6 +36,7 @@ import { GoogleMark } from '@/components/ui/GoogleMark';
 import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
 import { NeoKing } from '@/components/board/NeoChessPieces';
 import { FriendActionPill } from '@/components/friends/FriendActionPill';
+import { PausedMatchesSection } from '@/components/friends/PausedMatchesSection';
 
 type ResultFilter = 'all' | 'win' | 'loss' | 'draw';
 type SpeedFilter = 'all' | RatingCategory;
@@ -573,11 +574,14 @@ export default function HistoryPage() {
             </section>
           </aside>
 
-          {/* RIGHT ARCHIVE PANEL (8 Cols on Laptop): Filter Bar + Crisp Horizontal Table Rows */}
-          <section
-            className="lg:col-span-8 rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-4 sm:p-6 space-y-4"
-            style={{ boxShadow: 'var(--card-shadow)' }}
-          >
+          {/* RIGHT ARCHIVE PANEL (8 Cols on Laptop): Paused Matches + Filter Bar + Crisp Horizontal Table Rows */}
+          <div className="lg:col-span-8 space-y-4">
+            <PausedMatchesSection hideWhenEmpty />
+
+            <section
+              className="rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-4 sm:p-6 space-y-4"
+              style={{ boxShadow: 'var(--card-shadow)' }}
+            >
             {/* Header & Filter Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[var(--border)]">
               <div className="flex flex-wrap items-center gap-3">
@@ -876,6 +880,7 @@ export default function HistoryPage() {
               </div>
             )}
           </section>
+          </div>
         </div>
       </main>
     </div>
