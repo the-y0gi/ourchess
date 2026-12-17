@@ -28,6 +28,7 @@ import { OurChessLogo } from '@/components/ui/OurChessLogo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { GoogleMark } from '@/components/ui/GoogleMark';
 import { KnightBoardLoader } from '@/components/ui/MatchRoomLoader';
+import { PausedMatchesSection } from '@/components/friends/PausedMatchesSection';
 
 const CHALLENGE_CONTROLS = [
   { key: 'BULLET_1', label: '1 min', speed: 'Bullet' },
@@ -108,6 +109,7 @@ export default function FriendsPage() {
     loading,
     incomingChallenges,
     refreshFriends,
+    refreshPausedGames,
     searchPlayers,
     sendFriendRequest,
     respondToRequest,
@@ -215,7 +217,10 @@ export default function FriendsPage() {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => void refreshFriends()}
+                  onClick={() => {
+                    void refreshFriends();
+                    void refreshPausedGames();
+                  }}
                   disabled={loading}
                   title="Refresh Friends & Status"
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-muted)] transition-colors hover:border-[var(--lime-btn-border)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer"
@@ -432,8 +437,10 @@ export default function FriendsPage() {
               </div>
             </aside>
 
-            {/* RIGHT MAIN COLUMN: Live Challenges + Friends / Requests / Sent */}
+            {/* RIGHT MAIN COLUMN: Live Challenges + Paused Matches + Friends / Requests / Sent */}
             <section className="space-y-4 lg:col-span-8">
+              <PausedMatchesSection hideWhenEmpty />
+
               {/* Live Incoming Direct Match Challenges */}
               {incomingChallenges.length > 0 && (
                 <div className="space-y-2.5 rounded-3xl border border-[var(--lime-btn-border)]/65 bg-[var(--surface)] p-4 shadow-xl sm:p-5">

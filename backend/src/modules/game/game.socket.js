@@ -1,5 +1,7 @@
 import { GameService } from './game.service.js';
 import { GameHistoryService } from './gameHistory.service.js';
+import { GamePauseService } from './gamePause.service.js';
+import { PresenceService } from '../friends/presence.service.js';
 import { RoomService, formatRoomData, notifyLiveRoomsWatchers } from '../rooms/room.service.js';
 import { CAPTURE_ANIMATION_PAUSE_MS, TimerService } from '../timer/timer.service.js';
 import { BotService } from '../bot/bot.service.js';
@@ -192,6 +194,164 @@ export const registerGameHandlers = (io, socket) => {
       });
       notifyLiveRoomsWatchers(io);
       notifyRoomPlayersPresence(io, room);
+    })
+  );
+
+  // Mutual Friend Pause Offer (verified accepted friends only)
+  socket.on(
+    SOCKET_EVENTS.PAUSE_OFFER,
+    safeSocketHandler(async ({ roomId } = {}, ack) => {
+      const reply = (res) => {
+        if (typeof ack === 'function') ack(res);
+      };
+
+      if (typeof roomId !== 'string') {
+        return reply({ ok: false, error: 'Invalid room ID.' });
+      }
+      const room = RoomService.getRoom(roomId);
+      if (!room) {
+        return reply({ ok: false, error: 'Room not found.' });
+      }
+
+      const fromColor = GameService.getPlayerColor(room, socket.id);
+      if (!fromColor) {
+        return reply({ ok: false, error: 'Only seated players can request pause.' });
+      }
+
+      const eligibility = await GamePauseService.assertCanPauseRoom(room);
+      if (!eligibility.ok) {
+        socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: eligibility.error });
+        return reply({ ok: false, error: eligibility.error });
+      }
+
+      if (room.pauseOfferFrom) {
+        const msg = 'A pause request is already waiting for a response.';
+        socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: msg });
+        return reply({ ok: false, error: msg });
+      }
+
+      room.pauseOfferFrom = fromColor;
+      if (room.pauseOfferTimeout) {
+        clearTimeout(room.pauseOfferTimeout);
+      }
+
+      const senderSeat = fromColor === 'w' ? room.white : room.black;
+      const opponentSeat = GameService.getOpponentSeat(room, fromColor);
+      const targetSocketId = GameService.getOpponentSocketId(room, fromColor);
+      const recipientSockets = new Set();
+      if (targetSocketId && targetSocketId !== socket.id) {
+        recipientSockets.add(targetSocketId);
+      }
+      for (const sid of PresenceService.getUserSocketIds(opponentSeat?.id)) {
+        if (sid !== socket.id) {
+          recipientSockets.add(sid);
+        }
+      }
+
+      if (recipientSockets.size === 0) {
+        room.pauseOfferFrom = null;
+        const msg = 'Your friend is currently disconnected from the room.';
+        socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: msg });
+        return reply({ ok: false, error: msg });
+      }
+
+      room.pauseOfferTimeout = setTimeout(() => {
+        const liveRoom = RoomService.getRoom(roomId);
+        if (!liveRoom || liveRoom.pauseOfferFrom !== fromColor) return;
+        liveRoom.pauseOfferFrom = null;
+        liveRoom.pauseOfferTimeout = null;
+        const initiatorSeat = fromColor === 'w' ? liveRoom.white : liveRoom.black;
+        const timeoutPayload = { roomId, reason: 'Pause request timed out.' };
+        if (initiatorSeat?.socketId) {
+          io.to(initiatorSeat.socketId).emit(SOCKET_EVENTS.PAUSE_DECLINE, timeoutPayload);
+        }
+        if (initiatorSeat?.id) {
+          PresenceService.emitToUser(io, initiatorSeat.id, SOCKET_EVENTS.PAUSE_DECLINE, timeoutPayload);
+        }
+      }, 30_000);
+
+      const offerPayload = {
+        roomId,
+        fromColor,
+        fromUsername: senderSeat?.username || 'Your friend',
+      };
+      for (const sid of recipientSockets) {
+        io.to(sid).emit(SOCKET_EVENTS.PAUSE_OFFER, offerPayload);
+      }
+      return reply({ ok: true });
+    })
+  );
+
+  // Mutual Friend Pause Accept -> freezes clocks, saves PAUSED snapshot to MongoDB
+  socket.on(
+    SOCKET_EVENTS.PAUSE_ACCEPT,
+    safeSocketHandler(async ({ roomId } = {}) => {
+      if (typeof roomId !== 'string') return;
+      const room = RoomService.getRoom(roomId);
+      if (!room || !room.pauseOfferFrom) return;
+
+      const accepterColor = GameService.getPlayerColor(room, socket.id);
+      if (!accepterColor || accepterColor === room.pauseOfferFrom) return;
+
+      if (room.pauseOfferTimeout) {
+        clearTimeout(room.pauseOfferTimeout);
+        room.pauseOfferTimeout = null;
+      }
+
+      const saved = await GamePauseService.savePausedGame(io, room, socket.data?.user?.id);
+      if (saved?.error) {
+        room.pauseOfferFrom = null;
+        return io.to(roomId).emit(SOCKET_EVENTS.ROOM_ERROR, { message: saved.error });
+      }
+
+      if (room.cleanupTimeout) {
+        clearTimeout(room.cleanupTimeout);
+      }
+      room.cleanupTimeout = setTimeout(() => {
+        const live = RoomService.getRoom(roomId);
+        if (live && live.status === 'PAUSED') {
+          RoomService.deleteRoom(roomId);
+        }
+      }, 15_000);
+    })
+  );
+
+  // Mutual Friend Pause Decline
+  socket.on(
+    SOCKET_EVENTS.PAUSE_DECLINE,
+    safeSocketHandler(({ roomId } = {}) => {
+      if (typeof roomId !== 'string') return;
+      const room = RoomService.getRoom(roomId);
+      if (!room || !room.pauseOfferFrom) return;
+
+      const declinerColor = GameService.getPlayerColor(room, socket.id);
+      if (!declinerColor || declinerColor === room.pauseOfferFrom) return;
+
+      if (room.pauseOfferTimeout) {
+        clearTimeout(room.pauseOfferTimeout);
+        room.pauseOfferTimeout = null;
+      }
+      room.pauseOfferFrom = null;
+
+      const opponentSeat = GameService.getOpponentSeat(room, declinerColor);
+      const targetSocketId = GameService.getOpponentSocketId(room, declinerColor);
+      const sentSockets = new Set();
+      const declinePayload = {
+        roomId,
+        bySocketId: socket.id,
+        reason: 'Pause request declined.',
+      };
+      if (targetSocketId && targetSocketId !== socket.id) {
+        sentSockets.add(targetSocketId);
+      }
+      for (const sid of PresenceService.getUserSocketIds(opponentSeat?.id)) {
+        if (sid !== socket.id) {
+          sentSockets.add(sid);
+        }
+      }
+      for (const sid of sentSockets) {
+        io.to(sid).emit(SOCKET_EVENTS.PAUSE_DECLINE, declinePayload);
+      }
     })
   );
 };

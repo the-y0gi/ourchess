@@ -5,6 +5,8 @@ import { requireRegisteredUser } from '../../shared/middlewares/authMiddleware.j
 const router = Router();
 
 router.get('/history', requireRegisteredUser, GameController.getHistory);
+router.get('/paused', requireRegisteredUser, GameController.getPausedGames);
+router.delete('/paused/:matchId', requireRegisteredUser, GameController.discardPausedGame);
 router.get('/:matchId', requireRegisteredUser, GameController.getReplay);
 
 export default router;

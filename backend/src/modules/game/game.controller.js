@@ -1,4 +1,5 @@
 import { GameHistoryService } from './gameHistory.service.js';
+import { GamePauseService } from './gamePause.service.js';
 import { sendSuccess, sendError } from '../../shared/utils/apiResponse.js';
 
 export const GameController = {
@@ -37,6 +38,28 @@ export const GameController = {
     } catch (error) {
       const status = error?.statusCode || 500;
       return sendError(res, error?.message || 'Could not load match replay', null, status);
+    }
+  },
+
+  getPausedGames: async (req, res) => {
+    try {
+      const pausedGames = await GamePauseService.getPausedGamesForUser(req.user.id);
+      res.setHeader('Cache-Control', 'private, no-store');
+      return sendSuccess(res, 'Paused games retrieved', { pausedGames });
+    } catch (error) {
+      const status = error?.statusCode || 500;
+      return sendError(res, error?.message || 'Could not load paused games', null, status);
+    }
+  },
+
+  discardPausedGame: async (req, res) => {
+    try {
+      const { matchId } = req.params;
+      const result = await GamePauseService.discardPausedGame(req.user.id, matchId);
+      return sendSuccess(res, 'Paused game discarded', result);
+    } catch (error) {
+      const status = error?.statusCode || 400;
+      return sendError(res, error?.message || 'Could not discard paused game', null, status);
     }
   },
 };

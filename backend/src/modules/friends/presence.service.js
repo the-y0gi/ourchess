@@ -46,6 +46,8 @@ export const PresenceService = {
 
   getUserIdBySocketId: (socketId) => socketToUser.get(socketId) || null,
 
+  getUserSocketIds: (userId) => Array.from(onlineSocketsByUser.get(String(userId || '')) || []),
+
   getUserPresence: (userId) => {
     const uid = String(userId || '');
     const set = onlineSocketsByUser.get(uid);

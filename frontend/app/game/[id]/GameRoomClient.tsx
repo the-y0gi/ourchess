@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { ArrowLeft, ArrowUpDown, Eye, Share2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { ArrowLeft, ArrowUpDown, Eye, History, PauseCircle, Share2, Users } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
 import { useAuth } from '@/context/AuthContext';
+import { useFriends } from '@/context/FriendsContext';
 import { useChessGame } from '@/hooks/useChessGame';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import { useCapture3DPreference } from '@/hooks/useCapture3DPreference';
+import { PauseOfferToast } from '@/components/friends/FriendToasts';
 import { PlayAccessModal } from '@/components/auth/PlayAccessModal';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
@@ -84,6 +88,8 @@ interface RoomPayload {
   black: RoomPlayer | null;
   status: string;
   fen: string;
+  resumedFromPaused?: boolean;
+  pauseOfferFrom?: 'w' | 'b' | null;
   spectatorCount?: number;
   spectators?: SpectatorViewer[];
   category?: RatingCategory;
@@ -208,8 +214,20 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [rematchState, setRematchState] = useState<'idle' | 'sent' | 'received'>('idle');
   const [roomError, setRoomError] = useState<string | null>(null);
 
-  // Draw Offer notification
+  const { canUseFriends, relationForUser } = useFriends();
+
+  // Draw & Pause Offer notifications
   const [incomingDrawOffer, setIncomingDrawOffer] = useState(false);
+  const [incomingPauseOffer, setIncomingPauseOffer] = useState<{ fromUsername?: string } | null>(
+    null
+  );
+  const [pauseOfferSent, setPauseOfferSent] = useState(false);
+  const [pausedSummary, setPausedSummary] = useState<{
+    message?: string;
+    moveCount?: number;
+    whiteTime?: number;
+    blackTime?: number;
+  } | null>(null);
 
   // Stable refs prevent socket listeners & ROOM_JOIN from re-running on timer ticks or sound toggles
   const roleRef = useRef<'w' | 'b' | 'spectator'>(role);
@@ -446,6 +464,20 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         ? { from: latestEntry.from, to: latestEntry.to }
         : null;
       syncFen(room.fen);
+      if (room.pauseOfferFrom && assignedRole !== 'spectator' && room.pauseOfferFrom !== assignedRole) {
+        const fromSeat = room.pauseOfferFrom === 'w' ? room.white : room.black;
+        setIncomingPauseOffer({ fromUsername: fromSeat?.username || 'Your friend' });
+      } else {
+        setIncomingPauseOffer(null);
+      }
+      if (room.status === 'PAUSED') {
+        setPausedSummary({
+          message: 'This match is paused and saved.',
+          moveCount: room.moves?.length ?? 0,
+          whiteTime: room.timers?.whiteTime,
+          blackTime: room.timers?.blackTime,
+        });
+      }
       setHasJoinedRoom(true);
 
       if (room.timers?.isPaused && !capture3DEnabledRef.current) {
@@ -566,18 +598,28 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setIsTimerPaused(false);
       setActiveCapture(null);
       setActiveCheckmate(null);
-      lastMoveRef.current = null;
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
-      setMoveTimeline([]);
+      const hydratedTimeline = buildTimelineFromMoves(room.moves || []);
+      setMoveTimeline(hydratedTimeline);
+      const latestEntry = hydratedTimeline[hydratedTimeline.length - 1];
+      lastMoveRef.current = latestEntry
+        ? { from: latestEntry.from, to: latestEntry.to }
+        : null;
       setOptimisticLastMove(null);
       setReviewMoveIndex(null);
       setGameOverResult(null);
       setShowGameOverCard(false);
       setIsInspectingBoard(false);
       setRematchState('idle');
+      setIncomingPauseOffer(null);
+      setPauseOfferSent(false);
+      setPausedSummary(null);
       setRoomError(null);
       syncFen(room.fen);
       soundsRef.current.playMove();
+      if (room.resumedFromPaused) {
+        toast.success('Match resumed from exact position & clock!');
+      }
     };
 
     const handleMoveMade = ({
@@ -685,6 +727,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       gameStatusRef.current = result.status;
       setActiveCapture(null);
       setIsTimerPaused(false);
+      setIncomingPauseOffer(null);
+      setPauseOfferSent(false);
       setGameStatus(result.status);
       setGameOverResult(result);
       setIsInspectingBoard(false);
@@ -731,6 +775,75 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     const handleDrawDecline = () => {
       setRoomError('Draw offer declined.');
       setTimeout(() => setRoomError(null), 3000);
+    };
+
+    const handlePauseOffer = ({
+      fromColor,
+      fromUsername,
+      roomId: offerRoomId,
+    }: {
+      fromColor?: 'w' | 'b';
+      fromUsername?: string;
+      roomId?: string;
+    }) => {
+      if (offerRoomId && offerRoomId !== roomId) return;
+      if (roleRef.current === 'spectator') return;
+      if (fromColor && fromColor === roleRef.current) return;
+
+      const senderLabel = fromUsername || 'Your friend';
+      setIncomingPauseOffer({ fromUsername: senderLabel });
+      soundsRef.current.playReaction(false);
+
+      const toastId = `pause-offer-${roomId}`;
+      toast.custom(
+        (t) => (
+          <PauseOfferToast
+            t={t}
+            fromUsername={senderLabel}
+            onAccept={() => {
+              toast.dismiss(toastId);
+              socket.emit(SOCKET_EVENTS.PAUSE_ACCEPT, { roomId });
+              setIncomingPauseOffer(null);
+            }}
+            onDecline={() => {
+              toast.dismiss(toastId);
+              socket.emit(SOCKET_EVENTS.PAUSE_DECLINE, { roomId });
+              setIncomingPauseOffer(null);
+            }}
+          />
+        ),
+        { id: toastId, duration: 30000 }
+      );
+    };
+
+    const handlePauseDecline = ({ reason }: { reason?: string }) => {
+      toast.dismiss(`pause-offer-${roomId}`);
+      setPauseOfferSent(false);
+      toast(reason || 'Pause request declined.');
+    };
+
+    const handleGamePaused = (payload: {
+      message?: string;
+      moveCount?: number;
+      whiteTime?: number;
+      blackTime?: number;
+    }) => {
+      toast.dismiss(`pause-offer-${roomId}`);
+      gameStatusRef.current = 'PAUSED';
+      setGameStatus('PAUSED');
+      setIsTimerPaused(true);
+      if (typeof payload?.whiteTime === 'number') setWhiteTime(payload.whiteTime);
+      if (typeof payload?.blackTime === 'number') setBlackTime(payload.blackTime);
+      setIncomingPauseOffer(null);
+      setIncomingDrawOffer(false);
+      setPauseOfferSent(false);
+      setPausedSummary({
+        message: payload?.message || 'Match paused mutually and saved!',
+        moveCount: payload?.moveCount,
+        whiteTime: payload?.whiteTime,
+        blackTime: payload?.blackTime,
+      });
+      toast.success('Match paused & saved!');
     };
 
     const handleRematchOffer = () => {
@@ -803,6 +916,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
     const handleRoomError = ({ message }: { message?: string }) => {
       setOptimisticLastMove(null);
+      setPauseOfferSent(false);
       syncFen(lastConfirmedFenRef.current);
       if (message) {
         const isNotFound = message.toLowerCase().includes('not found');
@@ -810,6 +924,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           setHasJoinedRoom(true);
         }
         setRoomError(message);
+        toast.error(message);
         if (!isNotFound) {
           setTimeout(() => setRoomError(null), 4000);
         }
@@ -826,6 +941,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket.on(SOCKET_EVENTS.GAME_OVER, handleGameOver);
     socket.on(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
     socket.on(SOCKET_EVENTS.DRAW_DECLINE, handleDrawDecline);
+    socket.on(SOCKET_EVENTS.PAUSE_OFFER, handlePauseOffer);
+    socket.on(SOCKET_EVENTS.PAUSE_DECLINE, handlePauseDecline);
+    socket.on(SOCKET_EVENTS.GAME_PAUSED, handleGamePaused);
     socket.on(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
     socket.on(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
     socket.on(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
@@ -860,6 +978,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off(SOCKET_EVENTS.GAME_OVER, handleGameOver);
       socket.off(SOCKET_EVENTS.DRAW_OFFER, handleDrawOffer);
       socket.off(SOCKET_EVENTS.DRAW_DECLINE, handleDrawDecline);
+      socket.off(SOCKET_EVENTS.PAUSE_OFFER, handlePauseOffer);
+      socket.off(SOCKET_EVENTS.PAUSE_DECLINE, handlePauseDecline);
+      socket.off(SOCKET_EVENTS.GAME_PAUSED, handleGamePaused);
       socket.off(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
       socket.off(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
       socket.off(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
@@ -885,6 +1006,51 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const handleDeclineDraw = () => {
     socket?.emit(SOCKET_EVENTS.DRAW_DECLINE, { roomId });
     setIncomingDrawOffer(false);
+  };
+
+  const handleOfferPause = () => {
+    if (!socket || pauseOfferSent) return;
+    if (!socket.connected) {
+      toast.error('Reconnecting to server, please try again.');
+      return;
+    }
+
+    setPauseOfferSent(true);
+    let settled = false;
+    const ackTimer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setPauseOfferSent(false);
+      toast.error('No server confirmation received. Please restart backend / refresh page and retry.');
+    }, 4000);
+
+    socket.emit(
+      SOCKET_EVENTS.PAUSE_OFFER,
+      { roomId },
+      (ack?: { ok?: boolean; error?: string }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(ackTimer);
+        if (ack && ack.ok === false) {
+          setPauseOfferSent(false);
+          if (ack.error) toast.error(ack.error);
+          return;
+        }
+        toast.success('Pause request sent to your friend!');
+      }
+    );
+  };
+
+  const handleAcceptPause = () => {
+    toast.dismiss(`pause-offer-${roomId}`);
+    socket?.emit(SOCKET_EVENTS.PAUSE_ACCEPT, { roomId });
+    setIncomingPauseOffer(null);
+  };
+
+  const handleDeclinePause = () => {
+    toast.dismiss(`pause-offer-${roomId}`);
+    socket?.emit(SOCKET_EVENTS.PAUSE_DECLINE, { roomId });
+    setIncomingPauseOffer(null);
   };
 
   const handleRematch = () => {
@@ -925,6 +1091,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const bottomColor = isUserWhite ? 'w' : 'b';
   const topTime = isUserWhite ? blackTime : whiteTime;
   const bottomTime = isUserWhite ? whiteTime : blackTime;
+  const canPauseWithFriend =
+    role !== 'spectator' &&
+    gameStatus === 'IN_PROGRESS' &&
+    canUseFriends &&
+    Boolean(topPlayer?.canFriend && topPlayer?.id) &&
+    relationForUser(topPlayer?.id).status === 'friends';
 
   const handleCaptureComplete = useCallback(() => {
     setActiveCapture(null);
@@ -1428,6 +1600,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                   <GameControls
                     onResign={handleResign}
                     onOfferDraw={handleOfferDraw}
+                    canPause={canPauseWithFriend}
+                    onOfferPause={handleOfferPause}
+                    pauseOfferSent={pauseOfferSent}
                     onRematch={rematchState === 'received' ? handleAcceptRematch : handleRematch}
                     rematchState={rematchState}
                     isGameOver={
@@ -1538,6 +1713,112 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               >
                 Decline
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Incoming Pause Offer Modal */}
+      {incomingPauseOffer && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div
+            className="bg-[var(--surface)] border border-[var(--lime-btn-border)]/60 p-6 rounded-2xl max-w-sm w-full text-center"
+            style={{ boxShadow: 'var(--card-shadow)' }}
+          >
+            <div className="w-11 h-11 rounded-2xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/50 text-[var(--lime-text)] flex items-center justify-center mx-auto mb-3">
+              <PauseCircle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-extrabold text-[var(--text)] mb-1.5">
+              Pause &amp; Save Match?
+            </h3>
+            <p className="text-xs text-[var(--text-muted)] mb-5 leading-relaxed">
+              <span className="font-bold text-[var(--text)]">
+                {incomingPauseOffer.fromUsername || 'Your friend'}
+              </span>{' '}
+              wants to pause this match. Exact board position and remaining clocks will be saved to
+              resume anytime later.
+            </p>
+            <div className="flex gap-2.5 justify-center">
+              <button
+                type="button"
+                onClick={handleAcceptPause}
+                className="px-4 py-2 bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] font-extrabold text-xs rounded-xl cursor-pointer transition-colors"
+              >
+                Accept &amp; Pause
+              </button>
+              <button
+                type="button"
+                onClick={handleDeclinePause}
+                className="px-4 py-2 bg-[var(--surface-hover)] hover:bg-[var(--border)] text-[var(--text)] border border-[var(--border)] font-bold text-xs rounded-xl cursor-pointer transition-colors"
+              >
+                Keep Playing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Match Paused & Saved Confirmation Overlay */}
+      {gameStatus === 'PAUSED' && pausedSummary && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div
+            className="bg-[var(--surface)] border border-[var(--lime-btn-border)]/60 p-6 rounded-3xl max-w-sm w-full text-center space-y-4"
+            style={{ boxShadow: 'var(--card-shadow)' }}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/50 text-[var(--lime-text)] flex items-center justify-center mx-auto">
+              <PauseCircle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-lg font-black text-[var(--text)]">Match Paused &amp; Saved</h3>
+              <p className="text-xs font-medium text-[var(--text-muted)] leading-relaxed">
+                {pausedSummary.message ||
+                  'Exact position and clocks saved. Challenge your friend to resume anytime from Friends or History.'}
+              </p>
+            </div>
+            {typeof pausedSummary.whiteTime === 'number' &&
+              typeof pausedSummary.blackTime === 'number' && (
+                <div className="flex items-center justify-center gap-2 rounded-2xl bg-[var(--bg)] border border-[var(--border)] px-3 py-2 text-[11px] font-bold text-[var(--text-muted)]">
+                  <span>Move {pausedSummary.moveCount ?? 0}</span>
+                  <span>·</span>
+                  <span className="font-mono text-[var(--text)]">
+                    W {Math.floor(pausedSummary.whiteTime / 60)}:
+                    {(pausedSummary.whiteTime % 60).toString().padStart(2, '0')}
+                  </span>
+                  <span>/</span>
+                  <span className="font-mono text-[var(--text)]">
+                    B {Math.floor(pausedSummary.blackTime / 60)}:
+                    {(pausedSummary.blackTime % 60).toString().padStart(2, '0')}
+                  </span>
+                </div>
+              )}
+            <div className="flex flex-col gap-2">
+              {canUseFriends && (
+                <Link
+                  href="/friends"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] font-black text-xs rounded-xl transition-colors"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Go to Friends &amp; Resume</span>
+                </Link>
+              )}
+              <div className="flex gap-2">
+                {canUseFriends && (
+                  <Link
+                    href="/history"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[var(--bg)] hover:border-[var(--lime-btn-border)] text-[var(--text)] border border-[var(--border)] font-bold text-xs rounded-xl transition-colors"
+                  >
+                    <History className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+                    <span>History</span>
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => router.push('/')}
+                  className="flex-1 px-3 py-2 bg-[var(--surface-hover)] hover:bg-[var(--border)] text-[var(--text)] border border-[var(--border)] font-bold text-xs rounded-xl cursor-pointer transition-colors"
+                >
+                  Home
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Flag, Handshake, Menu, RotateCcw, X } from 'lucide-react';
+import { Check, Flag, Handshake, Menu, PauseCircle, RotateCcw, X } from 'lucide-react';
 
 interface GameControlsProps {
   onResign: () => void;
   onOfferDraw: () => void;
+  onOfferPause?: () => void;
+  canPause?: boolean;
+  pauseOfferSent?: boolean;
   onRematch?: () => void;
   rematchState?: 'idle' | 'sent' | 'received';
   isGameOver: boolean;
@@ -15,6 +18,9 @@ interface GameControlsProps {
 export const GameControls = ({
   onResign,
   onOfferDraw,
+  onOfferPause,
+  canPause = false,
+  pauseOfferSent = false,
   onRematch,
   rematchState = 'idle',
   isGameOver,
@@ -79,6 +85,26 @@ export const GameControls = ({
                 className="absolute bottom-full right-0 mb-2 w-48 p-1.5 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-2xl z-40 flex flex-col gap-1"
                 style={{ boxShadow: 'var(--card-shadow)' }}
               >
+                {canPause && onOfferPause && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={pauseOfferSent}
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setConfirmingResign(false);
+                        onOfferPause();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-[var(--text)] hover:bg-[var(--lime-dim)] hover:text-[var(--lime-text)] disabled:opacity-50 transition-colors cursor-pointer text-left"
+                    >
+                      <PauseCircle className="w-4 h-4 text-[var(--lime-text)] shrink-0" />
+                      <span>{pauseOfferSent ? 'Pause Sent...' : 'Pause & Save Match'}</span>
+                    </button>
+                    <div className="h-px bg-[var(--border)] mx-1" />
+                  </>
+                )}
+
                 <button
                   type="button"
                   role="menuitem"
@@ -200,19 +226,32 @@ export const GameControls = ({
               <button
                 type="button"
                 onClick={() => setConfirmingResign(true)}
-                className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-rose-500/15 text-[var(--text)] hover:text-rose-500 border border-[var(--border)] hover:border-rose-500/50 transition-all cursor-pointer whitespace-nowrap"
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-rose-500/15 text-[var(--text)] hover:text-rose-500 border border-[var(--border)] hover:border-rose-500/50 transition-all cursor-pointer whitespace-nowrap"
               >
                 <Flag className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                 <span>Resign</span>
               </button>
 
+              {canPause && onOfferPause && (
+                <button
+                  type="button"
+                  disabled={pauseOfferSent}
+                  onClick={onOfferPause}
+                  title="Propose mutual pause to finish this match later"
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--lime-dim)] text-[var(--text)] hover:text-[var(--lime-text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] disabled:opacity-55 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <PauseCircle className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
+                  <span>{pauseOfferSent ? 'Sent...' : 'Pause'}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onOfferDraw}
-                className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--lime-dim)] text-[var(--text)] hover:text-[var(--lime-text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all cursor-pointer whitespace-nowrap"
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-[var(--surface-hover)] hover:bg-[var(--lime-dim)] text-[var(--text)] hover:text-[var(--lime-text)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-all cursor-pointer whitespace-nowrap"
               >
                 <Handshake className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
-                <span>Offer Draw</span>
+                <span>Draw</span>
               </button>
             </>
           )

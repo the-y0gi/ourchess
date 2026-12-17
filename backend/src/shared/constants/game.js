@@ -143,6 +143,7 @@ export const getCategoryRatingValue = (playerOrRatings, category) => {
 export const GAME_STATUS = {
   WAITING: 'WAITING',
   IN_PROGRESS: 'IN_PROGRESS',
+  PAUSED: 'PAUSED',
   CHECKMATE: 'CHECKMATE',
   DRAW: 'DRAW',
   STALEMATE: 'STALEMATE',

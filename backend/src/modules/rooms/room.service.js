@@ -21,7 +21,14 @@ const rooms = new Map();
  */
 const playerSocketMap = new Map();
 
+/**
+ * Tracks matchIds currently active in a resumed in-memory room to prevent double-resume races.
+ * Map<matchId, roomId>
+ */
+const activeResumedMatches = new Map();
+
 const ROOM_EMPTY_GRACE_MS = 20000;
+const RESUMED_JOIN_GRACE_MS = 25000;
 
 const sanitizeUsername = (name, fallback) => {
   const trimmed = typeof name === 'string' ? name.trim().slice(0, 24) : '';
@@ -108,6 +115,10 @@ const clearRoomInternalTimers = (room) => {
     clearTimeout(room.awaitingJoinTimeout);
     room.awaitingJoinTimeout = null;
   }
+  if (room.pauseOfferTimeout) {
+    clearTimeout(room.pauseOfferTimeout);
+    room.pauseOfferTimeout = null;
+  }
 };
 
 export const publicSpectatorsView = (room) => {
@@ -135,6 +146,8 @@ export const formatRoomData = (room, { includeVoice = true } = {}) => {
     pgn: room.chess.pgn(),
     turn: room.chess.turn(),
     isCheck: room.chess.isCheck(),
+    resumedFromPaused: Boolean(room.resumedFromPaused),
+    pauseOfferFrom: room.pauseOfferFrom || null,
     white: publicPlayerView(room.white, category),
     black: publicPlayerView(room.black, category),
     spectatorCount: room.spectators.length,
@@ -206,7 +219,12 @@ export const RoomService = {
       botMoveTimeout: null,
       botActionTimeout: null,
       awaitingInitialJoin: false,
+      resumedFromPaused: false,
+      durationBeforePause: 0,
       drawOfferFrom: null,
+      pauseOfferFrom: null,
+      pauseOfferTimeout: null,
+      lastPausedAt: null,
       rematchOfferFrom: null,
       capturedPieces: {
         w: [], // Pieces captured by White (Black pieces taken)
@@ -272,6 +290,10 @@ export const RoomService = {
       if (player.ratings) room.white.ratings = normalizeCategoryRatings(player.ratings);
       room.white.isGuest = Boolean(player.isGuest);
       playerSocketMap.set(player.socketId, roomId);
+      if (room.status === GAME_STATUS.WAITING && room.white?.connected && room.black?.connected) {
+        room.status = GAME_STATUS.IN_PROGRESS;
+        room.startedAt = room.startedAt || new Date();
+      }
       return { room, role: 'w', alreadyInSeat: false };
     }
     if (player.id && room.black?.id === player.id) {
@@ -284,6 +306,10 @@ export const RoomService = {
       if (player.ratings) room.black.ratings = normalizeCategoryRatings(player.ratings);
       room.black.isGuest = Boolean(player.isGuest);
       playerSocketMap.set(player.socketId, roomId);
+      if (room.status === GAME_STATUS.WAITING && room.white?.connected && room.black?.connected) {
+        room.status = GAME_STATUS.IN_PROGRESS;
+        room.startedAt = room.startedAt || new Date();
+      }
       return { room, role: 'b', alreadyInSeat: false };
     }
 
@@ -406,6 +432,9 @@ export const RoomService = {
           latest.spectators.length === 0;
         if (stillEmpty) {
           clearRoomInternalTimers(latest);
+          if (latest.matchId && activeResumedMatches.get(latest.matchId) === roomId) {
+            activeResumedMatches.delete(latest.matchId);
+          }
           rooms.delete(roomId);
         }
       }, ROOM_EMPTY_GRACE_MS);
@@ -416,8 +445,195 @@ export const RoomService = {
 
   deleteRoom: (roomId) => {
     const room = rooms.get(roomId);
+    if (room?.white?.socketId) playerSocketMap.delete(room.white.socketId);
+    if (room?.black?.socketId) playerSocketMap.delete(room.black.socketId);
+    for (const s of room?.spectators || []) {
+      if (s?.socketId) playerSocketMap.delete(s.socketId);
+    }
     clearRoomInternalTimers(room);
+    if (room?.matchId && activeResumedMatches.get(room.matchId) === roomId) {
+      activeResumedMatches.delete(room.matchId);
+    }
     rooms.delete(roomId);
+  },
+
+  claimResumedMatch: (matchId, roomId) => {
+    if (!matchId || activeResumedMatches.has(matchId)) return false;
+    activeResumedMatches.set(matchId, roomId);
+    return true;
+  },
+
+  releaseResumedMatch: (matchId) => {
+    if (!matchId) return;
+    activeResumedMatches.delete(matchId);
+  },
+
+  isMatchCurrentlyResumed: (matchId) => Boolean(matchId && activeResumedMatches.has(matchId)),
+
+  createResumedRoom: (gameDoc, { whiteUserDoc = null, blackUserDoc = null } = {}) => {
+    const roomId = uuidv4().substring(0, 8);
+    const tcKey = Object.keys(TIME_CONTROLS).find(
+      (k) => TIME_CONTROLS[k].id === gameDoc?.timeControl?.id
+    );
+    const timeControl =
+      (tcKey && TIME_CONTROLS[tcKey]) ||
+      gameDoc?.timeControl ||
+      TIME_CONTROLS.RAPID_10;
+    const category = getCategoryForTimeControl(gameDoc?.category || timeControl);
+
+    const chess = new Chess();
+    let replayedAllMoves = true;
+    const savedMoves = Array.isArray(gameDoc?.moves) ? gameDoc.moves : [];
+    for (const m of savedMoves) {
+      try {
+        const applied =
+          chess.move({ from: m.from, to: m.to, promotion: m.promotion || 'q' }) ||
+          (m.san ? chess.move(m.san) : null);
+        if (!applied) {
+          replayedAllMoves = false;
+          break;
+        }
+      } catch {
+        replayedAllMoves = false;
+        break;
+      }
+    }
+    if (!replayedAllMoves && gameDoc?.fen) {
+      try {
+        chess.load(gameDoc.fen);
+      } catch {
+        chess.reset();
+      }
+    }
+
+    const whiteId = String(gameDoc?.whitePlayer?.userId || gameDoc?.whitePlayer?.participantKey || '');
+    const blackId = String(gameDoc?.blackPlayer?.userId || gameDoc?.blackPlayer?.participantKey || '');
+    const whiteRatings = normalizeCategoryRatings(whiteUserDoc?.ratings);
+    const blackRatings = normalizeCategoryRatings(blackUserDoc?.ratings);
+
+    const whiteSeat = {
+      id: whiteId,
+      username: sanitizeUsername(whiteUserDoc?.username || gameDoc?.whitePlayer?.username, 'White'),
+      avatar: typeof (whiteUserDoc?.avatar ?? gameDoc?.whitePlayer?.avatar) === 'string'
+        ? (whiteUserDoc?.avatar ?? gameDoc?.whitePlayer?.avatar)
+        : '',
+      eloRating: whiteUserDoc
+        ? getCategoryRatingValue(whiteUserDoc, category)
+        : (gameDoc?.whitePlayer?.eloRating ?? getDefaultRatingForCategory(category)),
+      ratings: whiteRatings,
+      socketId: null,
+      isGuest: false,
+      isBot: false,
+      connected: false,
+    };
+
+    const blackSeat = {
+      id: blackId,
+      username: sanitizeUsername(blackUserDoc?.username || gameDoc?.blackPlayer?.username, 'Black'),
+      avatar: typeof (blackUserDoc?.avatar ?? gameDoc?.blackPlayer?.avatar) === 'string'
+        ? (blackUserDoc?.avatar ?? gameDoc?.blackPlayer?.avatar)
+        : '',
+      eloRating: blackUserDoc
+        ? getCategoryRatingValue(blackUserDoc, category)
+        : (gameDoc?.blackPlayer?.eloRating ?? getDefaultRatingForCategory(category)),
+      ratings: blackRatings,
+      socketId: null,
+      isGuest: false,
+      isBot: false,
+      connected: false,
+    };
+
+    const savedPause = gameDoc?.pauseState || {};
+    const whiteTime =
+      typeof savedPause.whiteTime === 'number' && Number.isFinite(savedPause.whiteTime)
+        ? Math.max(1, Math.round(savedPause.whiteTime))
+        : timeControl.timeInSeconds;
+    const blackTime =
+      typeof savedPause.blackTime === 'number' && Number.isFinite(savedPause.blackTime)
+        ? Math.max(1, Math.round(savedPause.blackTime))
+        : timeControl.timeInSeconds;
+
+    const restoredMoves = savedMoves.map((m) => ({
+      from: m.from,
+      to: m.to,
+      san: m.san,
+      color: m.color,
+      piece: m.piece || '',
+      captured: m.captured || null,
+      fen: m.fen || '',
+      timestamp: m.timestamp || new Date(),
+    }));
+
+    const restoredCaptured = {
+      w: Array.isArray(savedPause.capturedPieces?.w)
+        ? savedPause.capturedPieces.w.map((c) => ({ ...c }))
+        : [],
+      b: Array.isArray(savedPause.capturedPieces?.b)
+        ? savedPause.capturedPieces.b.map((c) => ({ ...c }))
+        : [],
+    };
+
+    const resumedRoom = {
+      id: roomId,
+      matchId: gameDoc.matchId,
+      startedAt: null,
+      resultPersisted: false,
+      resumedFromPaused: true,
+      durationBeforePause: Math.max(0, Number(savedPause.durationSoFar) || 0),
+      matchType: gameDoc.matchType === 'quick' ? 'quick' : 'private',
+      category,
+      timeControl: {
+        id: timeControl.id || 'rapid_10',
+        label: timeControl.label || '10 min',
+        timeInSeconds: timeControl.timeInSeconds ?? 600,
+        increment: timeControl.increment ?? 0,
+        category,
+      },
+      chess,
+      status: GAME_STATUS.WAITING,
+      white: whiteSeat,
+      black: blackSeat,
+      spectators: [],
+      moves: restoredMoves,
+      timers: {
+        whiteTime,
+        blackTime,
+        activePlayer: chess.turn(),
+        lastMoveTime: null,
+        timerInterval: null,
+        pausedUntil: null,
+        pauseTimeout: null,
+        pauseMoveCount: null,
+      },
+      cleanupTimeout: null,
+      botMoveTimeout: null,
+      botActionTimeout: null,
+      awaitingInitialJoin: false,
+      drawOfferFrom: null,
+      pauseOfferFrom: null,
+      pauseOfferTimeout: null,
+      lastPausedAt: null,
+      rematchOfferFrom: null,
+      capturedPieces: restoredCaptured,
+      voiceState: {
+        w: { hasVoice: false, isMuted: true },
+        b: { hasVoice: false, isMuted: true },
+      },
+      createdAt: new Date(),
+    };
+
+    resumedRoom.cleanupTimeout = setTimeout(() => {
+      const latest = rooms.get(roomId);
+      if (!latest) return;
+      const nobodyJoined = !latest.white?.connected && !latest.black?.connected;
+      if (nobodyJoined) {
+        RoomService.deleteRoom(roomId);
+      }
+    }, RESUMED_JOIN_GRACE_MS);
+
+    activeResumedMatches.set(gameDoc.matchId, roomId);
+    rooms.set(roomId, resumedRoom);
+    return resumedRoom;
   },
 
   getAllRooms: () => {
