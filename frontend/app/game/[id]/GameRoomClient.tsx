@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, Eye } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
 import { useAuth } from '@/context/AuthContext';
 import { useChessGame } from '@/hooks/useChessGame';
@@ -28,7 +28,12 @@ import {
   inspectFenStatus,
 } from '@/lib/chess/moveTimeline';
 import { VoiceChatBar } from '@/components/voice/VoiceChatBar';
-import { EmotePicker, LatestEmoteBanner, getEmoteById } from '@/components/chat/EmotePicker';
+import {
+  EmotePicker,
+  LatestEmoteBanner,
+  type ReactionTargetSide,
+  getEmoteById,
+} from '@/components/chat/EmotePicker';
 import type { CaptureEvent, CheckmateShowcaseEvent } from '@/components/3d/CaptureShowdown';
 import { Capture3DToggle } from '@/components/ui/Capture3DToggle';
 import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
@@ -63,11 +68,20 @@ interface RoomTimers {
   moveCount?: number;
 }
 
+interface SpectatorViewer {
+  id: string;
+  username: string;
+  avatar?: string;
+  isGuest?: boolean;
+}
+
 interface RoomPayload {
   white: RoomPlayer | null;
   black: RoomPlayer | null;
   status: string;
   fen: string;
+  spectatorCount?: number;
+  spectators?: SpectatorViewer[];
   category?: RatingCategory;
   matchType?: 'quick' | 'private';
   isRated?: boolean;
@@ -100,6 +114,8 @@ interface GameOverResult {
 
 export function GameRoomClient({ roomId }: { roomId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const watchOnly = searchParams?.get('watch') === '1';
 
   const {
     user,
@@ -124,6 +140,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
   const [blackPlayer, setBlackPlayer] = useState<RoomPlayer | null>(null);
   const [gameStatus, setGameStatus] = useState<string>('WAITING');
+  const [spectatorCount, setSpectatorCount] = useState(0);
+  const [spectators, setSpectators] = useState<SpectatorViewer[]>([]);
+  const [showSpectatorsPopover, setShowSpectatorsPopover] = useState(false);
+  const [spectatorFlipped, setSpectatorFlipped] = useState(false);
+  const [reactionTarget, setReactionTarget] = useState<ReactionTargetSide>('both');
   const [roomRatingMeta, setRoomRatingMeta] = useState<{
     category: RatingCategory;
     matchType: 'quick' | 'private';
@@ -192,6 +213,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const captureMoveCountRef = useRef<number | null>(null);
   const resumeEmittedMoveRef = useRef<number | null>(null);
   const reactionSeqRef = useRef(0);
+  const spectatorsMenuRef = useRef<HTMLDivElement | null>(null);
   const gameOverRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMoveRef = useRef<{
     from?: string;
@@ -243,6 +265,26 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     emitTimerResumeRef.current = emitTimerResumeIfActive;
   }, [emitTimerResumeIfActive]);
+
+  useEffect(() => {
+    if (!showSpectatorsPopover) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (spectatorsMenuRef.current && !spectatorsMenuRef.current.contains(e.target as Node)) {
+        setShowSpectatorsPopover(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowSpectatorsPopover(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showSpectatorsPopover]);
 
   //Local Chess Game State Hook
   const handleMoveAttempt = useCallback(
@@ -334,10 +376,13 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (!socket || !roomId || !canEnterRoom || !isAuthReady) return;
 
+    let joinedThisEffect = false;
+
     const emitJoinRoom = () => {
-      socket.emit(SOCKET_EVENTS.ROOM_JOIN, {
-        roomId,
-      });
+      socket.emit(
+        watchOnly ? SOCKET_EVENTS.SPECTATOR_JOIN : SOCKET_EVENTS.ROOM_JOIN,
+        { roomId }
+      );
     };
 
     const syncRoomRatingMeta = (room: RoomPayload) => {
@@ -356,6 +401,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       role: 'w' | 'b' | 'spectator';
       room: RoomPayload;
     }) => {
+      joinedThisEffect = true;
       roleRef.current = assignedRole;
       gameStatusRef.current = room.status;
       lastConfirmedFenRef.current = room.fen;
@@ -367,13 +413,20 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
       setGameStatus(room.status);
+      setSpectatorCount(room.spectatorCount ?? 0);
+      setSpectators(Array.isArray(room.spectators) ? room.spectators : []);
       syncRoomRatingMeta(room);
       setWhiteTime(room.timers?.whiteTime ?? 600);
       setBlackTime(room.timers?.blackTime ?? 600);
       setActivePlayerColor(activePlayerColorRef.current);
       setIsTimerPaused(Boolean(room.timers?.isPaused));
       setCapturedPieces(room.capturedPieces || { w: [], b: [] });
-      if (room.voiceState) {
+      if (assignedRole === 'spectator') {
+        setPeerVoiceState({
+          w: { hasVoice: false, isMuted: true },
+          b: { hasVoice: false, isMuted: true },
+        });
+      } else if (room.voiceState) {
         setPeerVoiceState(room.voiceState);
       }
       const initialTimeline = buildTimelineFromMoves(room.moves || []);
@@ -403,12 +456,37 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     }) => {
       if (joinedRole === 'w') setWhitePlayer({ ...(room.white || user), connected: true });
       if (joinedRole === 'b') setBlackPlayer({ ...(room.black || user), connected: true });
-      if (room.voiceState) {
+      if (room.voiceState && roleRef.current !== 'spectator') {
         setPeerVoiceState(room.voiceState);
+      }
+      if (typeof room.spectatorCount === 'number') {
+        setSpectatorCount(room.spectatorCount);
+      }
+      if (Array.isArray(room.spectators)) {
+        setSpectators(room.spectators);
       }
       gameStatusRef.current = room.status;
       setGameStatus(room.status);
       syncRoomRatingMeta(room);
+    };
+
+    const handleSpectatorCount = ({
+      count,
+      spectators: viewerList,
+    }: {
+      count?: number;
+      spectators?: SpectatorViewer[];
+    }) => {
+      if (typeof count === 'number') {
+        const safeCount = Math.max(0, count);
+        setSpectatorCount(safeCount);
+        if (safeCount === 0) {
+          setShowSpectatorsPopover(false);
+        }
+      }
+      if (Array.isArray(viewerList)) {
+        setSpectators(viewerList);
+      }
     };
 
     const handleUserLeft = ({ leftRole }: { leftRole?: 'w' | 'b' | 'spectator' }) => {
@@ -461,6 +539,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setGameStatus('IN_PROGRESS');
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
+      if (typeof room.spectatorCount === 'number') {
+        setSpectatorCount(room.spectatorCount);
+      }
+      if (Array.isArray(room.spectators)) {
+        setSpectators(room.spectators);
+      }
       syncRoomRatingMeta(room);
       if (room.timers) {
         setWhiteTime(room.timers.whiteTime);
@@ -647,38 +731,60 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       emoteId,
       sender,
       senderColor,
+      targetColor,
     }: {
       emoteId: string;
       sender?: string;
       senderColor?: 'w' | 'b' | 'spectator';
+      targetColor?: ReactionTargetSide;
     }) => {
       const emote = getEmoteById(emoteId);
       const seq = ++reactionSeqRef.current;
+      const isFromSpectator = senderColor === 'spectator';
       const reaction: PlayerReactionState = {
         id: seq,
         emoteId: emote.id,
         emoji: emote.emoji,
-        sender: sender || 'Player',
+        sender: sender || (isFromSpectator ? 'Spectator' : 'Player'),
+        fromSpectator: isFromSpectator,
       };
       setLastEmote({ id: seq, emoji: emote.emoji, sender: reaction.sender });
 
-      const targetColor: 'w' | 'b' | null =
-        senderColor === 'w' || senderColor === 'b'
-          ? senderColor
-          : sender && whitePlayerRef.current?.username === sender
-          ? 'w'
-          : sender
-          ? 'b'
-          : null;
+      let targets: Array<'w' | 'b'> = [];
+      if (senderColor === 'w' || senderColor === 'b') {
+        targets = [senderColor];
+      } else if (isFromSpectator) {
+        targets =
+          targetColor === 'w' ? ['w'] : targetColor === 'b' ? ['b'] : ['w', 'b'];
+      } else if (sender && whitePlayerRef.current?.username === sender) {
+        targets = ['w'];
+      } else if (sender) {
+        targets = ['b'];
+      }
 
-      if (targetColor) {
-        setPlayerReactions((prev) => ({ ...prev, [targetColor]: reaction }));
-        // Notify opponent with crisp soft bubble-pop sound (when sound unlocked/unmuted)
-        soundsRef.current.playReaction(targetColor === roleRef.current);
+      if (targets.length > 0) {
+        setPlayerReactions((prev) => {
+          const next = { ...prev };
+          for (const c of targets) {
+            next[c] = reaction;
+          }
+          return next;
+        });
+        soundsRef.current.playReaction(
+          roleRef.current === 'spectator' ? false : targets.includes(roleRef.current)
+        );
         setTimeout(() => {
-          setPlayerReactions((prev) =>
-            prev[targetColor]?.id === seq ? { ...prev, [targetColor]: null } : prev
-          );
+          setPlayerReactions((prev) => {
+            const next = { ...prev };
+            let changed = false;
+            for (const c of targets) {
+              if (next[c]?.id === seq) {
+                next[c] = null;
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
         }, 3800);
       }
     };
@@ -710,6 +816,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     socket.on(SOCKET_EVENTS.DRAW_DECLINE, handleDrawDecline);
     socket.on(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
     socket.on(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
+    socket.on(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
     socket.on(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
     socket.on(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
 
@@ -721,6 +828,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       if (gameOverRevealTimerRef.current) {
         clearTimeout(gameOverRevealTimerRef.current);
         gameOverRevealTimerRef.current = null;
+      }
+      if (joinedThisEffect) {
+        joinedThisEffect = false;
+        socket.emit(
+          roleRef.current === 'spectator'
+            ? SOCKET_EVENTS.SPECTATOR_LEAVE
+            : SOCKET_EVENTS.ROOM_LEAVE,
+          { roomId }
+        );
       }
       socket.off('connect', emitJoinRoom);
       socket.off(SOCKET_EVENTS.ROOM_JOINED, handleRoomJoined);
@@ -734,10 +850,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       socket.off(SOCKET_EVENTS.DRAW_DECLINE, handleDrawDecline);
       socket.off(SOCKET_EVENTS.REMATCH_OFFER, handleRematchOffer);
       socket.off(SOCKET_EVENTS.VOICE_STATUS, handleVoiceStatus);
+      socket.off(SOCKET_EVENTS.SPECTATOR_COUNT, handleSpectatorCount);
       socket.off(SOCKET_EVENTS.CHAT_EMOTE, handleChatEmote);
       socket.off(SOCKET_EVENTS.ROOM_ERROR, handleRoomError);
     };
-  }, [socket, roomId, syncFen, canEnterRoom, isAuthReady]);
+  }, [socket, roomId, watchOnly, syncFen, canEnterRoom, isAuthReady]);
 
   // Actions
   const handleResign = () => {
@@ -769,8 +886,19 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   const handleSendEmote = (emoteId: string) => {
     soundsRef.current.unlockAudio();
-    const sender = role === 'w' ? whitePlayer?.username : role === 'b' ? blackPlayer?.username : 'Spectator';
-    socket?.emit(SOCKET_EVENTS.CHAT_EMOTE, { roomId, emoteId, sender, senderColor: role });
+    const sender =
+      role === 'w'
+        ? whitePlayer?.username
+        : role === 'b'
+        ? blackPlayer?.username
+        : user?.username || 'Spectator';
+    socket?.emit(SOCKET_EVENTS.CHAT_EMOTE, {
+      roomId,
+      emoteId,
+      sender,
+      senderColor: role,
+      targetColor: role === 'spectator' ? reactionTarget : role,
+    });
   };
 
   const handleCopyLink = () => {
@@ -781,8 +909,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     }
   };
 
-  // Determine Opponent vs User for Board positioning
-  const isUserWhite = role === 'w' || role === 'spectator';
+  // Determine Opponent vs User for Board positioning (spectators can flip freely)
+  const isUserWhite = role === 'spectator' ? !spectatorFlipped : role === 'w';
   const topPlayer = isUserWhite ? blackPlayer : whitePlayer;
   const bottomPlayer = isUserWhite ? whitePlayer : blackPlayer;
   const topColor = isUserWhite ? 'b' : 'w';
@@ -971,7 +1099,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
       {/* Header Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md shrink-0">
-        <div className="max-w-[1280px] w-full mx-auto px-2 sm:px-5 py-1 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
+        <div className="max-w-[1280px] w-full mx-auto px-2 sm:px-5 py-1 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2 relative">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
@@ -987,9 +1115,12 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               <span className="font-extrabold text-xs sm:text-sm tracking-tight truncate">
                 #{roomId}
               </span>
-              <span className="text-[10px] sm:text-xs font-extrabold px-2 sm:px-2.5 py-0.5 rounded-full bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 shrink-0">
+              <span className="text-[10px] sm:text-xs font-extrabold px-2 sm:px-2.5 py-0.5 rounded-full bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/40 inline-flex items-center gap-1 shrink-0">
                 {role === 'spectator' ? (
-                  'Spectator'
+                  <>
+                    <Eye className="w-3 h-3 shrink-0" />
+                    <span>Watching</span>
+                  </>
                 ) : (
                   <>
                     <span className="hidden sm:inline">Playing as </span>
@@ -997,6 +1128,91 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                   </>
                 )}
               </span>
+              {spectatorCount > 0 && (
+                <div ref={spectatorsMenuRef} className="sm:relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowSpectatorsPopover((prev) => !prev)}
+                    aria-expanded={showSpectatorsPopover}
+                    aria-label={`View ${spectatorCount} live ${spectatorCount === 1 ? 'viewer' : 'viewers'}`}
+                    title="Click to see who is watching"
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${
+                      showSpectatorsPopover
+                        ? 'bg-[#d4ff00] text-zinc-950 border-[var(--lime-btn-border)]'
+                        : 'bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <Eye className="w-3 h-3 shrink-0 text-current" />
+                    <span>{spectatorCount}</span>
+                  </button>
+
+                  {showSpectatorsPopover && (
+                    <div
+                      className="absolute top-full left-2 sm:left-0 mt-2 w-[min(calc(100vw-1rem),16rem)] sm:w-64 rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-2.5 z-50"
+                      style={{ boxShadow: 'var(--card-shadow)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2 px-1 pb-2 border-b border-[var(--border)]">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full animate-pulse"
+                            style={{ backgroundColor: 'var(--dot-live)' }}
+                          />
+                          Watching Live
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-[var(--lime-dim)] text-[var(--lime-text)]">
+                          {spectatorCount}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 max-h-52 overflow-y-auto no-scrollbar space-y-1">
+                        {spectators.length > 0 ? (
+                          spectators.map((viewer) => {
+                            const isSelf = Boolean(user?.id && viewer.id === user.id);
+                            return (
+                              <div
+                                key={viewer.id}
+                                className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {viewer.avatar ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={viewer.avatar}
+                                      alt={viewer.username}
+                                      referrerPolicy="no-referrer"
+                                      className="w-6 h-6 rounded-lg object-cover border border-[var(--border)] shrink-0"
+                                    />
+                                  ) : (
+                                    <span className="w-6 h-6 rounded-lg bg-[#d4ff00] text-zinc-950 font-black text-[10px] flex items-center justify-center shrink-0">
+                                      {(viewer.username || 'S').slice(0, 1).toUpperCase()}
+                                    </span>
+                                  )}
+                                  <span className="text-xs font-bold text-[var(--text)] truncate">
+                                    {viewer.username}
+                                  </span>
+                                </div>
+                                {isSelf ? (
+                                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-[var(--lime-dim)] text-[var(--lime-text)] shrink-0">
+                                    You
+                                  </span>
+                                ) : (
+                                  <span className="text-[9px] font-semibold text-[var(--text-muted)] shrink-0">
+                                    {viewer.isGuest ? 'Guest' : 'Player'}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <p className="text-[11px] font-semibold text-[var(--text-muted)] text-center py-2">
+                            {spectatorCount} {spectatorCount === 1 ? 'viewer' : 'viewers'} connected
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
                   roomRatingMeta.isRated
@@ -1013,6 +1229,18 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {role === 'spectator' && (
+              <button
+                type="button"
+                onClick={() => setSpectatorFlipped((prev) => !prev)}
+                title="Flip spectator board view"
+                aria-label="Flip spectator board view"
+                className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[11px] font-bold text-[var(--text)] flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+                <span className="hidden sm:inline">Flip</span>
+              </button>
+            )}
             <Capture3DToggle onToggle={handleToggle3DCapture} />
             <SoundToggle />
           </div>
@@ -1034,6 +1262,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           <ChessBoardContainer
             fen={displayedFen}
             playerColor={role}
+            boardOrientationOverride={
+              role === 'spectator' ? (spectatorFlipped ? 'b' : 'w') : undefined
+            }
             isCheck={displayedBoardStatus.isCheck}
             isGameActive={gameStatus === 'IN_PROGRESS'}
             turn={displayedBoardStatus.turn}
@@ -1095,8 +1326,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               isInCheck={isCheck && turn === topColor && gameStatus === 'IN_PROGRESS'}
               color={topColor}
               timeInSeconds={topTime}
-              hasVoice={peerVoiceState[topColor].hasVoice}
-              isMuted={peerVoiceState[topColor].isMuted}
+              isSpectatorView={role === 'spectator'}
+              hasVoice={role === 'spectator' ? false : peerVoiceState[topColor].hasVoice}
+              isMuted={role === 'spectator' ? true : peerVoiceState[topColor].isMuted}
               isSpeaking={
                 role !== 'spectator' &&
                 peerVoiceState[topColor].hasVoice &&
@@ -1196,7 +1428,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
               {/* Row 2 (Mobile & Desktop): Full Quick Reactions Bar */}
               <div className="min-[900px]:order-2">
-                <EmotePicker onSelectEmote={handleSendEmote} lastEmote={lastEmote} />
+                <EmotePicker
+                  onSelectEmote={handleSendEmote}
+                  lastEmote={lastEmote}
+                  isSpectator={role === 'spectator'}
+                  reactionTarget={reactionTarget}
+                  onChangeReactionTarget={setReactionTarget}
+                  whiteLabel={whitePlayer?.username || 'White'}
+                  blackLabel={blackPlayer?.username || 'Black'}
+                />
               </div>
             </div>
           </div>
@@ -1220,8 +1460,11 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               isInCheck={isCheck && turn === bottomColor && gameStatus === 'IN_PROGRESS'}
               color={bottomColor}
               timeInSeconds={bottomTime}
-              hasVoice={role === 'spectator' ? peerVoiceState[bottomColor].hasVoice : hasMicPermission}
-              isMuted={role === 'spectator' ? peerVoiceState[bottomColor].isMuted : isMuted}
+              isSpectatorView={role === 'spectator'}
+              hasVoice={
+                role === 'spectator' ? false : hasMicPermission
+              }
+              isMuted={role === 'spectator' ? true : isMuted}
               isSpeaking={role !== 'spectator' && hasMicPermission && !isMuted && isLocalSpeaking}
               voiceLevel={role !== 'spectator' && !isMuted ? localVoiceLevel : 0}
               captured={capturedPieces[bottomColor]}

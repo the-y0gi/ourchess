@@ -1,4 +1,4 @@
-import { RoomService, formatRoomData } from '../rooms/room.service.js';
+import { RoomService, formatRoomData, notifyLiveRoomsWatchers } from '../rooms/room.service.js';
 import { buildSocketParticipant } from '../auth/auth.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import {
@@ -91,6 +91,7 @@ const startMatchedGame = (io, { timeControlKey, player1, socket1, player2, socke
   io.to(room.id).emit(SOCKET_EVENTS.GAME_START, {
     room: formattedRoom,
   });
+  notifyLiveRoomsWatchers(io);
 
   console.log(
     `[Matchmaking] Match created: ${room.id} (${room.white?.username || 'Player 1'} vs ${room.black?.username || 'Player 2'})`

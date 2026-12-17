@@ -1,4 +1,8 @@
-import { RoomService } from '../rooms/room.service.js';
+import {
+  RoomService,
+  notifyLiveRoomsWatchers,
+  publicSpectatorsView,
+} from '../rooms/room.service.js';
 import { buildSocketParticipant } from '../auth/auth.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
@@ -17,43 +21,30 @@ export const registerSpectatorHandlers = (io, socket) => {
       const participant = buildSocketParticipant(socket);
       if (!participant) return;
 
-      const existingRole = RoomService.getParticipantRole(room, socket.id);
-      if (existingRole === 'w' || existingRole === 'b') {
-        return;
+      const result = RoomService.joinAsSpectator(roomId, participant);
+      if (result.error) {
+        return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: result.error });
       }
 
-      // Join socket room
+      const { role, alreadyInSeat } = result;
       socket.join(roomId);
 
-      // Add to spectators array using server-verified user identity
-      const safeName = participant.username || `Spectator_${room.spectators.length + 1}`;
-      const existing = room.spectators.find(
-        (s) => s.socketId === socket.id || (participant.id && s.id === participant.id)
-      );
-      if (!existing) {
-        room.spectators.push({
-          id: participant.id,
-          username: safeName,
-          socketId: socket.id,
-        });
-      } else {
-        existing.socketId = socket.id;
-        existing.username = safeName;
-      }
-
-      // Send full current room state to the spectator
+      // Strip live voice status from spectator payloads so player audio metadata stays private
       socket.emit(SOCKET_EVENTS.ROOM_JOINED, {
-        roomId,
-        role: 'spectator',
-        room: formatRoomData(room),
+        roomId: room.id,
+        role,
+        room: formatRoomData(room, { includeVoice: role !== 'spectator' }),
       });
 
-      // Broadcast updated spectator count
       io.to(roomId).emit(SOCKET_EVENTS.SPECTATOR_COUNT, {
         count: room.spectators.length,
+        spectators: publicSpectatorsView(room),
       });
+      notifyLiveRoomsWatchers(io);
 
-      console.log(`[Spectator] ${safeName} started watching game ${roomId}`);
+      if (!alreadyInSeat && role === 'spectator') {
+        console.log(`[Spectator] ${participant.username || 'Spectator'} started watching ${roomId}`);
+      }
     })
   );
 
@@ -64,12 +55,23 @@ export const registerSpectatorHandlers = (io, socket) => {
       const room = RoomService.getRoom(roomId);
       if (!room) return;
 
-      room.spectators = room.spectators.filter((s) => s.socketId !== socket.id);
+      const left = RoomService.leaveRoom(socket.id);
       socket.leave(roomId);
+      if (left?.room) {
+        io.to(roomId).emit(SOCKET_EVENTS.SPECTATOR_COUNT, {
+          count: left.room.spectators.length,
+          spectators: publicSpectatorsView(left.room),
+        });
+        notifyLiveRoomsWatchers(io);
+        return;
+      }
 
+      room.spectators = room.spectators.filter((s) => s.socketId !== socket.id);
       io.to(roomId).emit(SOCKET_EVENTS.SPECTATOR_COUNT, {
         count: room.spectators.length,
+        spectators: publicSpectatorsView(room),
       });
+      notifyLiveRoomsWatchers(io);
     })
   );
 };

@@ -1,4 +1,11 @@
-import { RoomService, formatRoomData, publicPlayerView } from './room.service.js';
+import {
+  LIVE_ROOMS_LOBBY,
+  RoomService,
+  formatRoomData,
+  notifyLiveRoomsWatchers,
+  publicPlayerView,
+  publicSpectatorsView,
+} from './room.service.js';
 import { buildSocketParticipant } from '../auth/auth.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
@@ -63,7 +70,7 @@ export const registerRoomHandlers = (io, socket) => {
         socket.emit(SOCKET_EVENTS.ROOM_JOINED, {
           roomId: room.id,
           role,
-          room: formatRoomData(room),
+          room: formatRoomData(room, { includeVoice: role !== 'spectator' }),
         });
 
         // Notify others only on genuine new join or reconnect using canonical room player record
@@ -78,8 +85,16 @@ export const registerRoomHandlers = (io, socket) => {
           socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_JOINED, {
             role,
             user: canonicalUser,
-            room: formatRoomData(room),
+            room: formatRoomData(room, { includeVoice: role !== 'spectator' }),
           });
+
+          if (role === 'spectator') {
+            io.to(roomId).emit(SOCKET_EVENTS.SPECTATOR_COUNT, {
+              count: room.spectators.length,
+              spectators: publicSpectatorsView(room),
+            });
+            notifyLiveRoomsWatchers(io);
+          }
         }
 
         // If both players joined, start timer and game!
@@ -88,6 +103,7 @@ export const registerRoomHandlers = (io, socket) => {
           io.to(roomId).emit(SOCKET_EVENTS.GAME_START, {
             room: formatRoomData(room),
           });
+          notifyLiveRoomsWatchers(io);
         }
 
         // Start Bot's opening move right after the matched client renders the game room
@@ -114,13 +130,40 @@ export const registerRoomHandlers = (io, socket) => {
     if (!result) return;
 
     const { room, leftRole, roomId } = result;
+    if (roomId) {
+      socket.leave(roomId);
+    }
     if (room) {
       socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_LEFT, {
         leftRole,
         socketId: socket.id,
       });
+      if (leftRole === 'spectator') {
+        io.to(roomId).emit(SOCKET_EVENTS.SPECTATOR_COUNT, {
+          count: room.spectators.length,
+          spectators: publicSpectatorsView(room),
+        });
+      }
+      notifyLiveRoomsWatchers(io);
     }
   };
+
+  socket.on(
+    SOCKET_EVENTS.LIVE_ROOMS_SUBSCRIBE,
+    safeSocketHandler(() => {
+      socket.join(LIVE_ROOMS_LOBBY);
+      socket.emit(SOCKET_EVENTS.LIVE_ROOMS_UPDATE, {
+        rooms: RoomService.getAllRooms(),
+      });
+    })
+  );
+
+  socket.on(
+    SOCKET_EVENTS.LIVE_ROOMS_UNSUBSCRIBE,
+    safeSocketHandler(() => {
+      socket.leave(LIVE_ROOMS_LOBBY);
+    })
+  );
 
   socket.on(SOCKET_EVENTS.ROOM_LEAVE, handleLeave);
   socket.on('disconnect', handleLeave);

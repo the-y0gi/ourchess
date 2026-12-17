@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
@@ -15,12 +15,17 @@ import {
   Users,
   X,
   Mic,
+  Eye,
+  RefreshCw,
 } from 'lucide-react';
 import { LiveHeroShowcase } from './LiveHeroShowcase';
 import { KnightBoardLoader } from '@/components/ui/MatchRoomLoader';
 import { useAuth } from '@/context/AuthContext';
+import { BACKEND_URL, getSocket } from '@/lib/socket';
+import { SOCKET_EVENTS } from '@/lib/constants/events';
 import {
   RATING_CATEGORY_META,
+  type RatingCategory,
   getCategoryForTimeControl,
   getCategoryRatingValue,
 } from '@/lib/constants/ratings';
@@ -35,6 +40,51 @@ export const TIME_PRESETS = [
 
 type PlayTab = 'create' | 'matchmaking' | 'join';
 
+interface LiveRoomItem {
+  id: string;
+  category?: RatingCategory;
+  label?: string;
+  moveCount?: number;
+  spectatorCount?: number;
+  white?: { username?: string; eloRating?: number } | null;
+  black?: { username?: string; eloRating?: number } | null;
+}
+
+const LIVE_ROOMS_CACHE_TTL_MS = 2500;
+let liveRoomsInFlightPromise: Promise<LiveRoomItem[] | null> | null = null;
+let liveRoomsCachedAt = 0;
+let liveRoomsCachedData: LiveRoomItem[] = [];
+
+const fetchLiveRoomsOnce = async (force = false): Promise<LiveRoomItem[] | null> => {
+  if (!force && Date.now() - liveRoomsCachedAt < LIVE_ROOMS_CACHE_TTL_MS) {
+    return liveRoomsCachedData;
+  }
+  if (!force && liveRoomsInFlightPromise) {
+    return liveRoomsInFlightPromise;
+  }
+
+  const runPromise = (async (): Promise<LiveRoomItem[] | null> => {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/rooms/live`, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { data?: { rooms?: LiveRoomItem[] } };
+      if (!Array.isArray(json?.data?.rooms)) return null;
+      liveRoomsCachedData = json.data.rooms;
+      liveRoomsCachedAt = Date.now();
+      return liveRoomsCachedData;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    if (liveRoomsInFlightPromise === runPromise) {
+      liveRoomsInFlightPromise = null;
+    }
+  });
+
+  liveRoomsInFlightPromise = runPromise;
+  return runPromise;
+};
+
 interface HeroSectionProps {
   username: string;
   isConnected: boolean;
@@ -46,6 +96,7 @@ interface HeroSectionProps {
   onStartMatchmaking: () => void;
   onCancelMatchmaking: () => void;
   onJoinRoom: (roomId: string) => void;
+  onWatchRoom: (roomId: string) => void;
 }
 
 export const HeroSection = ({
@@ -59,9 +110,12 @@ export const HeroSection = ({
   onStartMatchmaking,
   onCancelMatchmaking,
   onJoinRoom,
+  onWatchRoom,
 }: HeroSectionProps) => {
   const [activeTab, setActiveTab] = useState<PlayTab>('matchmaking');
   const [roomCode, setRoomCode] = useState('');
+  const [liveRooms, setLiveRooms] = useState<LiveRoomItem[]>([]);
+  const [loadingLiveRooms, setLoadingLiveRooms] = useState(false);
   const { isAuthenticated, hasConfirmedGuest, user } = useAuth();
   const needsPlayGate = !isAuthenticated && !hasConfirmedGuest;
 
@@ -71,9 +125,67 @@ export const HeroSection = ({
   const activeCategoryMeta = RATING_CATEGORY_META[activeCategory];
   const activeCategoryElo = getCategoryRatingValue(user, activeCategory);
 
+  const fetchLiveRooms = useCallback(async (force = false, isCancelled?: () => boolean) => {
+    const rooms = await fetchLiveRoomsOnce(force);
+    if (isCancelled?.()) return;
+    if (rooms) {
+      setLiveRooms(rooms);
+    }
+    setLoadingLiveRooms(false);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'join') return;
+    let cancelled = false;
+    const isCancelled = () => cancelled;
+
+    const socket = getSocket();
+    const handleLiveRoomsUpdate = ({ rooms }: { rooms?: LiveRoomItem[] }) => {
+      if (cancelled || !Array.isArray(rooms)) return;
+      liveRoomsCachedData = rooms;
+      liveRoomsCachedAt = Date.now();
+      setLiveRooms(rooms);
+      setLoadingLiveRooms(false);
+    };
+    const handleSocketConnect = () => {
+      socket.emit(SOCKET_EVENTS.LIVE_ROOMS_SUBSCRIBE);
+    };
+
+    socket.on(SOCKET_EVENTS.LIVE_ROOMS_UPDATE, handleLiveRoomsUpdate);
+    socket.on('connect', handleSocketConnect);
+
+    // Real-time push over existing socket if connected; single deduplicated HTTP fetch as fallback/initial snapshot
+    if (socket.connected) {
+      socket.emit(SOCKET_EVENTS.LIVE_ROOMS_SUBSCRIBE);
+    }
+    const timer = setTimeout(() => {
+      if (!socket.connected) {
+        void fetchLiveRooms(false, isCancelled);
+      }
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      socket.off(SOCKET_EVENTS.LIVE_ROOMS_UPDATE, handleLiveRoomsUpdate);
+      socket.off('connect', handleSocketConnect);
+      if (socket.connected) {
+        socket.emit(SOCKET_EVENTS.LIVE_ROOMS_UNSUBSCRIBE);
+      }
+    };
+  }, [activeTab, fetchLiveRooms]);
+
+  const handleRefreshLiveRooms = () => {
+    setLoadingLiveRooms(true);
+    void fetchLiveRooms(true);
+  };
+
   const handleTabSwitch = (nextTab: PlayTab) => {
     if (nextTab !== 'matchmaking' && isSearchingMatch) {
       onCancelMatchmaking();
+    }
+    if (nextTab === 'join' && liveRooms.length === 0) {
+      setLoadingLiveRooms(true);
     }
     setActiveTab(nextTab);
   };
@@ -280,34 +392,123 @@ export const HeroSection = ({
                 )}
               </>
             ) : (
-              <div className="space-y-3.5">
-                <form onSubmit={handleJoinSubmit} className="space-y-3">
-                  <div>
-                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] block mb-1.5">
-                      Enter Match Code to Play or Watch Live
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={roomCode}
-                        onChange={(e) => setRoomCode(e.target.value)}
-                        placeholder="Paste room code (e.g. a8f41c)"
-                        className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold bg-[var(--surface-hover)] border border-[var(--border)] rounded-2xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] placeholder-[var(--text-muted)]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!roomCode.trim()}
-                        className="px-4 sm:px-5 py-2.5 rounded-2xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs uppercase tracking-wider shadow transition-all disabled:opacity-50 shrink-0"
-                      >
-                        Enter
-                      </button>
-                    </div>
+              <div className="space-y-3">
+                <form onSubmit={handleJoinSubmit}>
+                  <label className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] block mb-1.5">
+                    Room Code or Invite Link
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={roomCode}
+                      onChange={(e) => setRoomCode(e.target.value)}
+                      placeholder="Paste room code (e.g. a8f41c)"
+                      className="flex-1 min-w-0 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-bold bg-[var(--surface-hover)] border border-[var(--border)] rounded-xl focus:border-[#d4ff00] focus:outline-none text-[var(--text)] placeholder-[var(--text-muted)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!roomCode.trim()}
+                      className="px-3.5 sm:px-4 py-2 rounded-xl bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-xs uppercase tracking-wider shadow transition-all disabled:opacity-50 shrink-0 cursor-pointer"
+                    >
+                      Enter
+                    </button>
                   </div>
                 </form>
 
-                <p className="text-[11px] sm:text-xs text-[var(--text-muted)]">
-                  Ask your friend for their room link or code to join as player or spectator.
-                </p>
+                {/* Live Active Games to Watch (Spectator Discovery) */}
+                <div className="pt-2 border-t border-[var(--border)]">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full animate-pulse"
+                        style={{ backgroundColor: 'var(--dot-live)' }}
+                      />
+                      Live Matches ({liveRooms.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRefreshLiveRooms}
+                      disabled={loadingLiveRooms}
+                      title="Refresh live matches"
+                      aria-label="Refresh live matches"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-2.5 h-2.5 ${loadingLiveRooms ? 'animate-spin' : ''}`} />
+                      <span>Refresh</span>
+                    </button>
+                  </div>
+
+                  {loadingLiveRooms && liveRooms.length === 0 ? (
+                    <div className="space-y-1.5">
+                      <div className="h-11 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] animate-pulse" />
+                      <div className="h-11 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] animate-pulse" />
+                    </div>
+                  ) : liveRooms.length === 0 ? (
+                    <div className="rounded-xl bg-[var(--surface-hover)]/65 border border-[var(--border)] px-3 py-3 text-center">
+                      <p className="text-[11px] font-bold text-[var(--text)]">
+                        No live matches in progress right now
+                      </p>
+                      <p className="text-[10px] text-[var(--text-muted)] mt-0.5">
+                        Paste a friend&apos;s room code above or start a match to play live.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="max-h-[168px] overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                      {liveRooms.map((room) => {
+                        const cat =
+                          room.category || getCategoryForTimeControl(room.label);
+                        const catLabel = RATING_CATEGORY_META[cat].label;
+                        const whiteName = room.white?.username || 'White';
+                        const blackName = room.black?.username || 'Black';
+                        const whiteElo = room.white?.eloRating;
+                        const blackElo = room.black?.eloRating;
+                        const moveCount = room.moveCount ?? 0;
+                        const watchers = room.spectatorCount ?? 0;
+                        return (
+                          <div
+                            key={room.id}
+                            className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] hover:border-[var(--lime-btn-border)]/60 transition-colors"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[11px] sm:text-xs font-extrabold text-[var(--text)] truncate">
+                                {whiteName}
+                                {typeof whiteElo === 'number' ? ` (${whiteElo})` : ''} vs{' '}
+                                {blackName}
+                                {typeof blackElo === 'number' ? ` (${blackElo})` : ''}
+                              </p>
+                              <div className="flex items-center gap-1.5 text-[9.5px] sm:text-[10px] font-semibold text-[var(--text-muted)] mt-0.5">
+                                <span className="text-[var(--lime-text)] font-bold">
+                                  {catLabel}
+                                </span>
+                                <span>·</span>
+                                <span>{room.label || '10 min'}</span>
+                                <span>·</span>
+                                <span>{moveCount} moves</span>
+                                {watchers > 0 && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="inline-flex items-center gap-0.5">
+                                      <Eye className="w-2.5 h-2.5" /> {watchers}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onWatchRoom(room.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#d4ff00] hover:bg-[#c2ea00] border border-[var(--lime-btn-border)] text-zinc-950 text-[10px] sm:text-[11px] font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+                            >
+                              <Eye className="w-3 h-3 stroke-[2.5]" />
+                              <span>Watch</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

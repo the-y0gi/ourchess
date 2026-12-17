@@ -56,6 +56,7 @@ const analyzeBoardFen = (fen: string): BoardSquaresSummary => {
 interface ChessBoardContainerProps {
   fen: string;
   playerColor?: 'w' | 'b' | 'spectator';
+  boardOrientationOverride?: 'w' | 'b';
   isCheck?: boolean;
   isGameActive?: boolean;
   turn?: 'w' | 'b';
@@ -88,6 +89,7 @@ interface ChessBoardContainerProps {
 export const ChessBoardContainer = ({
   fen,
   playerColor = 'w',
+  boardOrientationOverride,
   isCheck = false,
   isGameActive = true,
   turn = 'w',
@@ -118,7 +120,9 @@ export const ChessBoardContainer = ({
 }: ChessBoardContainerProps) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
-  const boardOrientation = playerColor === 'b' ? 'black' : 'white';
+  const effectiveOrientationSide =
+    boardOrientationOverride ?? (playerColor === 'b' ? 'b' : 'w');
+  const boardOrientation = effectiveOrientationSide === 'b' ? 'black' : 'white';
   const visibleCapture = enable3DCapture ? activeCapture : null;
   const visibleCheckmate = enable3DCapture ? activeCheckmate : null;
   const hasActive3D = Boolean(visibleCapture || visibleCheckmate);

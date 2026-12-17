@@ -8,7 +8,7 @@ import {
   normalizeCategoryRatings,
 } from '../../shared/constants/game.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
-import { RoomService, publicPlayerView } from '../rooms/room.service.js';
+import { RoomService, notifyLiveRoomsWatchers, publicPlayerView } from '../rooms/room.service.js';
 import { GameService } from '../game/game.service.js';
 import { GameHistoryService } from '../game/gameHistory.service.js';
 import { TimerService } from '../timer/timer.service.js';
@@ -589,6 +589,7 @@ export const BotService = {
         room: formatRoomFn(resetRoom),
         message: 'Rematch started with swapped colors!',
       });
+      notifyLiveRoomsWatchers(io);
 
       // If opponent got White after color swap, trigger opening move naturally
       BotService.scheduleMoveIfBotTurn(io, resetRoom, executeMoveFn, 350);

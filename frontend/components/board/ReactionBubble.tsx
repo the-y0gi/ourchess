@@ -7,6 +7,7 @@ export interface PlayerReactionState {
   emoteId: string;
   emoji: string;
   sender: string;
+  fromSpectator?: boolean;
 }
 
 interface ReactionBubbleProps {
@@ -60,6 +61,12 @@ export const ReactionBubble = ({ reaction }: ReactionBubbleProps) => {
           >
             {reaction.emoji}
           </motion.span>
+
+          {reaction.fromSpectator && (
+            <span className="relative z-10 ml-1 text-[9px] sm:text-[10px] font-extrabold text-[var(--text)] max-w-[66px] truncate">
+              {reaction.sender}
+            </span>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
