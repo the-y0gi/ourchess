@@ -25,6 +25,7 @@ interface PlayerCardProps {
   captured?: Array<{ type: string; color: string }>;
   opponentCaptured?: Array<{ type: string; color: string }>;
   reaction?: PlayerReactionState | null;
+  isSpectatorView?: boolean;
   isReplay?: boolean;
   replaySubtext?: string;
   eloDelta?: number | null;
@@ -49,12 +50,13 @@ export const PlayerCard = ({
   captured = [],
   opponentCaptured = [],
   reaction = null,
+  isSpectatorView = false,
   isReplay = false,
   replaySubtext,
   eloDelta = null,
   replayRightBadge = null,
 }: PlayerCardProps) => {
-  const isVoiceLive = !isWaiting && hasVoice && !isMuted;
+  const isVoiceLive = !isSpectatorView && !isWaiting && hasVoice && !isMuted;
   const speakingNow = isVoiceLive && isSpeaking;
 
   return (
@@ -109,6 +111,10 @@ export const PlayerCard = ({
             ) : isWaiting ? (
               <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--lime-text)] truncate shrink-0">
                 Share link to start
+              </span>
+            ) : isSpectatorView ? (
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--text-muted)] truncate shrink-0">
+                {color === 'w' ? 'White Pieces' : 'Black Pieces'}
               </span>
             ) : !hasVoice || isMuted ? (
               <span className="flex items-center gap-1 text-[10px] sm:text-[11px] text-[var(--text-muted)] shrink-0">

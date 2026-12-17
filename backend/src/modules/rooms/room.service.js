@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Chess } from 'chess.js';
+import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import {
   GAME_STATUS,
   TIME_CONTROLS,
@@ -108,7 +109,17 @@ const clearRoomInternalTimers = (room) => {
   }
 };
 
-export const formatRoomData = (room) => {
+export const publicSpectatorsView = (room) => {
+  if (!room?.spectators?.length) return [];
+  return room.spectators.map((s) => ({
+    id: s.id,
+    username: s.username || 'Spectator',
+    avatar: s.avatar || '',
+    isGuest: Boolean(s.isGuest),
+  }));
+};
+
+export const formatRoomData = (room, { includeVoice = true } = {}) => {
   const isPaused = Boolean(room.timers?.pausedUntil && Date.now() < room.timers.pausedUntil);
   const { category, matchType, isRated, casualReason } = computeRoomRatingState(room);
   return {
@@ -126,6 +137,7 @@ export const formatRoomData = (room) => {
     white: publicPlayerView(room.white, category),
     black: publicPlayerView(room.black, category),
     spectatorCount: room.spectators.length,
+    spectators: publicSpectatorsView(room),
     timers: {
       whiteTime: room.timers.whiteTime,
       blackTime: room.timers.blackTime,
@@ -134,10 +146,15 @@ export const formatRoomData = (room) => {
       moveCount: room.moves.length,
     },
     capturedPieces: room.capturedPieces,
-    voiceState: room.voiceState || {
-      w: { hasVoice: false, isMuted: true },
-      b: { hasVoice: false, isMuted: true },
-    },
+    voiceState: includeVoice
+      ? room.voiceState || {
+          w: { hasVoice: false, isMuted: true },
+          b: { hasVoice: false, isMuted: true },
+        }
+      : {
+          w: { hasVoice: false, isMuted: true },
+          b: { hasVoice: false, isMuted: true },
+        },
     moves: room.moves,
   };
 };
@@ -291,18 +308,53 @@ export const RoomService = {
     }
 
     // 4. Room has both players -> join as Spectator
+    return RoomService.joinAsSpectator(roomId, player);
+  },
+
+  joinAsSpectator: (roomId, player) => {
+    const room = rooms.get(roomId);
+    if (!room) return { error: 'Room not found' };
+
+    if (room.cleanupTimeout) {
+      clearTimeout(room.cleanupTimeout);
+      room.cleanupTimeout = null;
+    }
+
+    // If this socket is already seated as a player, do not downgrade to spectator
+    if (room.white?.socketId === player.socketId) {
+      room.white.connected = true;
+      return { room, role: 'w', alreadyInSeat: true };
+    }
+    if (room.black?.socketId === player.socketId) {
+      room.black.connected = true;
+      return { room, role: 'b', alreadyInSeat: true };
+    }
+
+    const safeName = sanitizeUsername(
+      player?.username,
+      `Spectator_${room.spectators.length + 1}`
+    );
+
     const existingSpectator = room.spectators.find(
       (s) => s.socketId === player.socketId || (player.id && s.id === player.id)
     );
     if (existingSpectator) {
+      if (existingSpectator.socketId && existingSpectator.socketId !== player.socketId) {
+        playerSocketMap.delete(existingSpectator.socketId);
+      }
       existingSpectator.socketId = player.socketId;
+      existingSpectator.username = safeName;
+      existingSpectator.avatar = typeof player?.avatar === 'string' ? player.avatar : '';
+      existingSpectator.isGuest = Boolean(player?.isGuest);
       playerSocketMap.set(player.socketId, roomId);
       return { room, role: 'spectator', alreadyInSeat: true };
     }
 
     room.spectators.push({
       id: player.id || uuidv4(),
-      username: sanitizeUsername(player.username, `Spectator_${room.spectators.length + 1}`),
+      username: safeName,
+      avatar: typeof player?.avatar === 'string' ? player.avatar : '',
+      isGuest: Boolean(player?.isGuest),
       socketId: player.socketId,
     });
     playerSocketMap.set(player.socketId, roomId);
@@ -368,16 +420,44 @@ export const RoomService = {
   },
 
   getAllRooms: () => {
-    return Array.from(rooms.values()).map((r) => ({
-      id: r.id,
-      status: r.status,
-      timeControl: r.timeControl,
-      players: {
-        white: r.white?.username,
-        black: r.black?.username,
-      },
-      spectatorCount: r.spectators.length,
-      createdAt: r.createdAt,
-    }));
+    return Array.from(rooms.values())
+      .filter((r) => r.status === GAME_STATUS.IN_PROGRESS && r.white && r.black)
+      .sort((a, b) => {
+        if (b.spectators.length !== a.spectators.length) {
+          return b.spectators.length - a.spectators.length;
+        }
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      })
+      .slice(0, 24)
+      .map((r) => ({
+        id: r.id,
+        category: r.category || getCategoryForTimeControl(r.timeControl),
+        label: r.timeControl?.label || '10 min',
+        moveCount: Array.isArray(r.moves) ? r.moves.length : 0,
+        spectatorCount: r.spectators.length,
+        white: r.white
+          ? { username: r.white.username, eloRating: r.white.eloRating }
+          : null,
+        black: r.black
+          ? { username: r.black.username, eloRating: r.black.eloRating }
+          : null,
+      }));
   },
+};
+
+export const LIVE_ROOMS_LOBBY = 'lobby:live_rooms';
+let liveLobbyBroadcastTimer = null;
+
+export const notifyLiveRoomsWatchers = (io) => {
+  const watcherCount = io?.sockets?.adapter?.rooms?.get(LIVE_ROOMS_LOBBY)?.size || 0;
+  if (!watcherCount || liveLobbyBroadcastTimer) return;
+
+  liveLobbyBroadcastTimer = setTimeout(() => {
+    liveLobbyBroadcastTimer = null;
+    const activeWatchers = io?.sockets?.adapter?.rooms?.get(LIVE_ROOMS_LOBBY)?.size || 0;
+    if (!activeWatchers) return;
+    io.to(LIVE_ROOMS_LOBBY).emit(SOCKET_EVENTS.LIVE_ROOMS_UPDATE, {
+      rooms: RoomService.getAllRooms(),
+    });
+  }, 250);
 };

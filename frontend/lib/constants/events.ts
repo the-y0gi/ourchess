@@ -37,6 +37,9 @@ export const SOCKET_EVENTS = {
   SPECTATOR_JOIN: 'spectator:join',
   SPECTATOR_LEAVE: 'spectator:leave',
   SPECTATOR_COUNT: 'spectator:count',
+  LIVE_ROOMS_SUBSCRIBE: 'rooms:live_subscribe',
+  LIVE_ROOMS_UNSUBSCRIBE: 'rooms:live_unsubscribe',
+  LIVE_ROOMS_UPDATE: 'rooms:live_update',
 
   //Matchmaking Queue
   MATCHMAKING_JOIN: 'matchmaking:join',

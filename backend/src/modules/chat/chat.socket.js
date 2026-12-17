@@ -41,10 +41,10 @@ export const registerChatHandlers = (io, socket) => {
     })
   );
 
-  // Emotes (crying king, fire, GG, etc.)
+  // Emotes (crying king, fire, GG, etc.) — supports targeted spectator reactions ('w' | 'b' | 'both')
   socket.on(
     SOCKET_EVENTS.CHAT_EMOTE,
-    safeSocketHandler(({ roomId, emoteId }) => {
+    safeSocketHandler(({ roomId, emoteId, targetColor }) => {
       if (typeof roomId !== 'string' || typeof emoteId !== 'string') return;
 
       const cleanEmoteId = emoteId.trim().slice(0, 32);
@@ -54,11 +54,20 @@ export const registerChatHandlers = (io, socket) => {
       const participant = resolveRoomSender(room, socket.id);
       if (!participant) return;
 
+      let resolvedTarget = participant.senderColor;
+      if (participant.senderColor === 'spectator') {
+        resolvedTarget =
+          targetColor === 'w' || targetColor === 'b' || targetColor === 'both'
+            ? targetColor
+            : 'both';
+      }
+
       io.to(roomId).emit(SOCKET_EVENTS.CHAT_EMOTE, {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         emoteId: cleanEmoteId,
         sender: participant.sender,
         senderColor: participant.senderColor,
+        targetColor: resolvedTarget,
         timestamp: Date.now(),
       });
     })

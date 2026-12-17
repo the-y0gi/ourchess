@@ -1,6 +1,6 @@
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { GAME_STATUS } from '../../shared/constants/game.js';
-import { publicPlayerView } from '../rooms/room.service.js';
+import { notifyLiveRoomsWatchers, publicPlayerView } from '../rooms/room.service.js';
 import { GameHistoryService } from '../game/gameHistory.service.js';
 
 export const CAPTURE_ANIMATION_PAUSE_MS = 2850;
@@ -177,5 +177,6 @@ export const TimerService = {
 
     io.to(room.id).emit(SOCKET_EVENTS.GAME_OVER, gameOverInfo);
     void GameHistoryService.recordFinishedGame(io, room, gameOverInfo);
+    notifyLiveRoomsWatchers(io);
   },
 };

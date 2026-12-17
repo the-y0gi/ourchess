@@ -22,7 +22,7 @@ const PENDING_OAUTH_TTL_MS = 3 * 60 * 1000;
 type PendingPlayIntent =
   | { type: 'matchmaking'; timeControlKey: string }
   | { type: 'create'; timeControlKey: string }
-  | { type: 'join'; roomId: string };
+  | { type: 'join'; roomId: string; watchOnly?: boolean };
 
 const normalizeRoomCode = (raw: string): string => {
   const trimmed = raw.trim();
@@ -148,7 +148,8 @@ export default function HomePage() {
   const executeIntent = useCallback(
     (intent: PendingPlayIntent) => {
       if (intent.type === 'join') {
-        router.push(`/game/${encodeURIComponent(intent.roomId)}`);
+        const suffix = intent.watchOnly ? '?watch=1' : '';
+        router.push(`/game/${encodeURIComponent(intent.roomId)}${suffix}`);
         return;
       }
 
@@ -258,10 +259,21 @@ export default function HomePage() {
     if (!cleanRoomId) return;
 
     if (!isAuthenticated && !hasConfirmedGuest) {
-      setGateIntent({ type: 'join', roomId: cleanRoomId });
+      setGateIntent({ type: 'join', roomId: cleanRoomId, watchOnly: false });
       return;
     }
-    executeIntent({ type: 'join', roomId: cleanRoomId });
+    executeIntent({ type: 'join', roomId: cleanRoomId, watchOnly: false });
+  };
+
+  const handleWatchRoom = (rawRoomId: string) => {
+    const cleanRoomId = normalizeRoomCode(rawRoomId);
+    if (!cleanRoomId) return;
+
+    if (!isAuthenticated && !hasConfirmedGuest) {
+      setGateIntent({ type: 'join', roomId: cleanRoomId, watchOnly: true });
+      return;
+    }
+    executeIntent({ type: 'join', roomId: cleanRoomId, watchOnly: true });
   };
 
   const handleModalChooseGoogle = async () => {
@@ -308,7 +320,9 @@ export default function HomePage() {
       : gateIntent?.type === 'create'
       ? 'Create Private Room'
       : gateIntent?.type === 'join'
-      ? `Room #${gateIntent.roomId}`
+      ? gateIntent.watchOnly
+        ? `Watch Room #${gateIntent.roomId}`
+        : `Room #${gateIntent.roomId}`
       : undefined;
 
   return (
@@ -331,6 +345,7 @@ export default function HomePage() {
           onStartMatchmaking={handleStartMatchmaking}
           onCancelMatchmaking={handleCancelMatchmaking}
           onJoinRoom={handleJoinRoom}
+          onWatchRoom={handleWatchRoom}
         />
 
         <AcidStatementShowcase />

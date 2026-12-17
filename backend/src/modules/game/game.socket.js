@@ -1,6 +1,6 @@
 import { GameService } from './game.service.js';
 import { GameHistoryService } from './gameHistory.service.js';
-import { RoomService, formatRoomData } from '../rooms/room.service.js';
+import { RoomService, formatRoomData, notifyLiveRoomsWatchers } from '../rooms/room.service.js';
 import { CAPTURE_ANIMATION_PAUSE_MS, TimerService } from '../timer/timer.service.js';
 import { BotService } from '../bot/bot.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
@@ -43,6 +43,7 @@ export const executeMoveAndBroadcast = (io, { roomId, from, to, promotion, socke
   } else {
     BotService.scheduleMoveIfBotTurn(io, room, executeMoveAndBroadcast, pauseMs);
   }
+  notifyLiveRoomsWatchers(io);
 
   return result;
 };
@@ -92,6 +93,7 @@ export const registerGameHandlers = (io, socket) => {
       BotService.clearRoomBot(result.room);
       io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
       void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
+      notifyLiveRoomsWatchers(io);
     })
   );
 
@@ -129,6 +131,7 @@ export const registerGameHandlers = (io, socket) => {
       BotService.clearRoomBot(result.room);
       io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
       void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
+      notifyLiveRoomsWatchers(io);
     })
   );
 
@@ -183,6 +186,7 @@ export const registerGameHandlers = (io, socket) => {
         room: formatRoomData(room),
         message: 'Rematch started with swapped colors!',
       });
+      notifyLiveRoomsWatchers(io);
     })
   );
 };

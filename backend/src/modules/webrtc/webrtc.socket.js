@@ -116,13 +116,16 @@ export const registerWebRTCHandlers = (io, socket) => {
       }
       ctx.room.voiceState[ctx.senderColor] = nextState;
 
-      socket.to(roomId).emit(SOCKET_EVENTS.VOICE_STATUS, {
-        socketId: socket.id,
-        color: ctx.senderColor,
-        isMuted: nextState.isMuted,
-        isSpeaking: Boolean(isSpeaking),
-        hasVoice: nextState.hasVoice,
-      });
+      // Deliver voice status strictly to the opponent player — never broadcast to spectators
+      if (ctx.targetSocketId) {
+        io.to(ctx.targetSocketId).emit(SOCKET_EVENTS.VOICE_STATUS, {
+          socketId: socket.id,
+          color: ctx.senderColor,
+          isMuted: nextState.isMuted,
+          isSpeaking: Boolean(isSpeaking),
+          hasVoice: nextState.hasVoice,
+        });
+      }
     })
   );
 };
