@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Square } from 'chess.js';
 import { Eye, FastForward, RotateCcw, Trophy, X } from 'lucide-react';
@@ -84,6 +84,7 @@ interface ChessBoardContainerProps {
   onBackHome?: () => void;
   isGuestSession?: boolean;
   onSignInToSave?: () => void;
+  gameOverExtraSlot?: ReactNode;
 }
 
 export const ChessBoardContainer = ({
@@ -117,6 +118,7 @@ export const ChessBoardContainer = ({
   onBackHome,
   isGuestSession = false,
   onSignInToSave,
+  gameOverExtraSlot,
 }: ChessBoardContainerProps) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -373,6 +375,12 @@ export const ChessBoardContainer = ({
                       </button>
                     )}
                   </div>
+
+                  {gameOverExtraSlot && (
+                    <div className="mt-0.5 flex justify-center empty:hidden">
+                      {gameOverExtraSlot}
+                    </div>
+                  )}
 
                   {isGuestSession && playerColor !== 'spectator' && onSignInToSave && (
                     <button

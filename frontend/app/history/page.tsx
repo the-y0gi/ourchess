@@ -35,6 +35,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { GoogleMark } from '@/components/ui/GoogleMark';
 import { MatchRoomLoader } from '@/components/ui/MatchRoomLoader';
 import { NeoKing } from '@/components/board/NeoChessPieces';
+import { FriendActionPill } from '@/components/friends/FriendActionPill';
 
 type ResultFilter = 'all' | 'win' | 'loss' | 'draw';
 type SpeedFilter = 'all' | RatingCategory;
@@ -775,13 +776,20 @@ export default function HistoryPage() {
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             <span className="text-sm font-extrabold truncate">
                               vs {match.opponent.username}
                             </span>
                             <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] shrink-0">
                               {match.opponent.eloRating}
                             </span>
+                            <FriendActionPill
+                              targetUserId={match.opponent.userId}
+                              targetUsername={match.opponent.username}
+                              canFriend={match.opponent.canFriend}
+                              compact
+                              stopLinkNavigation
+                            />
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
                             <span className="inline-flex items-center gap-1 text-[var(--text)] font-bold">

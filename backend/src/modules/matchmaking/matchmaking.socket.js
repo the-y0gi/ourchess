@@ -10,6 +10,7 @@ import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { TimerService } from '../timer/timer.service.js';
 import { BotService } from '../bot/bot.service.js';
 import { executeMoveAndBroadcast } from '../game/game.socket.js';
+import { notifyRoomPlayersPresence } from '../friends/friend.socket.js';
 
 export const MATCHMAKING_FALLBACK_MS = 15000;
 
@@ -92,6 +93,7 @@ const startMatchedGame = (io, { timeControlKey, player1, socket1, player2, socke
     room: formattedRoom,
   });
   notifyLiveRoomsWatchers(io);
+  notifyRoomPlayersPresence(io, room);
 
   console.log(
     `[Matchmaking] Match created: ${room.id} (${room.white?.username || 'Player 1'} vs ${room.black?.username || 'Player 2'})`

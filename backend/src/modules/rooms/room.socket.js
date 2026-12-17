@@ -12,6 +12,7 @@ import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { TimerService } from '../timer/timer.service.js';
 import { BotService } from '../bot/bot.service.js';
 import { executeMoveAndBroadcast } from '../game/game.socket.js';
+import { notifyRoomPlayersPresence } from '../friends/friend.socket.js';
 
 export { formatRoomData };
 
@@ -38,6 +39,7 @@ export const registerRoomHandlers = (io, socket) => {
           role: 'w',
           room: formatRoomData(room),
         });
+        notifyRoomPlayersPresence(io, room);
 
         console.log(`[Room Created] ID: ${room.id} by ${room.white?.username || 'Guest'}`);
       } catch (error) {
@@ -87,6 +89,9 @@ export const registerRoomHandlers = (io, socket) => {
             user: canonicalUser,
             room: formatRoomData(room, { includeVoice: role !== 'spectator' }),
           });
+          if (role === 'w' || role === 'b') {
+            notifyRoomPlayersPresence(io, room);
+          }
 
           if (role === 'spectator') {
             io.to(roomId).emit(SOCKET_EVENTS.SPECTATOR_COUNT, {
@@ -144,7 +149,13 @@ export const registerRoomHandlers = (io, socket) => {
           spectators: publicSpectatorsView(room),
         });
       }
+      if (leftRole === 'w' || leftRole === 'b') {
+        notifyRoomPlayersPresence(io, room, socket.data?.user?.id);
+      }
       notifyLiveRoomsWatchers(io);
+    }
+    if (!room && (leftRole === 'w' || leftRole === 'b')) {
+      notifyRoomPlayersPresence(io, null, socket.data?.user?.id);
     }
   };
 

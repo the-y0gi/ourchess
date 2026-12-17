@@ -24,11 +24,13 @@ export interface HistoryMatchSummaryRow {
     category?: RatingCategory;
   };
   opponent: {
+    userId?: string | null;
     username: string;
     avatar?: string;
     eloRating: number;
     isGuest?: boolean;
     isBot?: boolean;
+    canFriend?: boolean;
   };
   createdAt: string;
   endedAt: string;

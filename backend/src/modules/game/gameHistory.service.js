@@ -247,11 +247,13 @@ const mapGameRowForUser = (gameDoc, userIdStr) => {
       category,
     },
     opponent: {
+      userId: oppSide?.userId ? String(oppSide.userId) : null,
       username: oppSide?.username || 'Opponent',
       avatar: oppSide?.avatar || '',
       eloRating: oppSide?.eloRating ?? defaultElo,
       isGuest: Boolean(oppSide?.isGuest),
       isBot: Boolean(oppSide?.isBot),
+      canFriend: Boolean(oppSide?.userId && !oppSide?.isGuest && !oppSide?.isBot),
     },
     createdAt: gameDoc.createdAt,
     endedAt: gameDoc.endedAt || gameDoc.createdAt,

@@ -49,6 +49,17 @@ export const SOCKET_EVENTS = {
   // Account / Stats Live Sync
   USER_STATS_UPDATED: 'user:stats_updated',
 
+  // Verified Friends & Direct Match Challenges
+  FRIEND_REQUEST_RECEIVED: 'friend:request_received',
+  FRIEND_REQUEST_ACCEPTED: 'friend:request_accepted',
+  FRIEND_LIST_UPDATED: 'friend:list_updated',
+  FRIEND_PRESENCE: 'friend:presence',
+  FRIEND_CHALLENGE_SEND: 'friend:challenge_send',
+  FRIEND_CHALLENGE_RECEIVED: 'friend:challenge_received',
+  FRIEND_CHALLENGE_RESPOND: 'friend:challenge_respond',
+  FRIEND_CHALLENGE_ACCEPTED: 'friend:challenge_accepted',
+  FRIEND_CHALLENGE_DECLINED: 'friend:challenge_declined',
+
   // Chat & Emotes
   CHAT_MESSAGE: 'chat:message',
   CHAT_EMOTE: 'chat:emote',

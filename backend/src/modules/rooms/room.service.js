@@ -77,6 +77,7 @@ export const publicPlayerView = (player, category = 'blitz') => {
     eloRating: typeof player.eloRating === 'number' ? player.eloRating : fallbackElo,
     socketId: player.socketId,
     isGuest: Boolean(player.isGuest),
+    canFriend: Boolean(!player.isGuest && !player.isBot),
     connected: Boolean(player.connected),
   };
 };

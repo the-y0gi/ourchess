@@ -9,6 +9,7 @@ import userRoutes from './modules/users/user.routes.js';
 import roomRoutes from './modules/rooms/room.routes.js';
 import gameRoutes from './modules/game/game.routes.js';
 import webrtcRoutes from './modules/webrtc/webrtc.routes.js';
+import friendRoutes from './modules/friends/friend.routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -48,6 +49,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/games', gameRoutes);
 app.use('/api/webrtc', webrtcRoutes);
+app.use('/api/friends', friendRoutes);
 
 // Centralized Error Handling
 app.use(errorHandler);
