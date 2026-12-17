@@ -312,31 +312,44 @@ export const HeroSection = ({
             )}
 
             {/* Honest Player Status Strip */}
-            <div className="mt-3.5 sm:mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[var(--text-muted)] font-semibold">
-              <span className="flex items-center gap-1.5">
+            <div className="mt-3.5 sm:mt-4 pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[var(--text-muted)] font-semibold">
+              <span className="flex items-center gap-1.5 min-w-0">
                 <span
-                  className="w-2 h-2 rounded-full"
+                  className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: 'var(--dot-live)' }}
                 />
                 {isAuthenticated ? (
                   <>
-                    <span>Signed in as {username}</span>
+                    <span className="sm:hidden truncate max-w-[84px]">
+                      {username.split(/\s+/)[0] || 'Signed in'}
+                    </span>
+                    <span className="hidden sm:inline truncate">Signed in as {username}</span>
                     <Link
                       href="/history"
-                      className="ml-1 inline-flex items-center gap-0.5 font-extrabold text-[var(--lime-text)] hover:underline"
+                      className="ml-0.5 sm:ml-1 inline-flex items-center gap-0.5 font-extrabold text-[var(--lime-text)] hover:underline shrink-0 whitespace-nowrap"
                     >
                       History
                       <ArrowRight className="w-2.5 h-2.5" />
                     </Link>
                   </>
                 ) : hasConfirmedGuest ? (
-                  'Playing as Guest · Session only'
+                  <span className="truncate">
+                    <span className="sm:hidden">Guest Mode</span>
+                    <span className="hidden sm:inline">Playing as Guest · Session only</span>
+                  </span>
                 ) : (
-                  'Google Sign-in or Instant Guest'
+                  <span className="truncate">
+                    <span className="sm:hidden">Google or Guest</span>
+                    <span className="hidden sm:inline">Google Sign-in or Instant Guest</span>
+                  </span>
                 )}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border)]">
-                <Mic className="w-3 h-3 text-[var(--lime-text)]" /> Live Voice & Spectators Included
+              <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border)] shrink-0 whitespace-nowrap">
+                <Mic className="w-3 h-3 text-[var(--lime-text)] shrink-0" />
+                <span>
+                  Live Voice &amp; Spectators
+                  <span className="hidden sm:inline"> Included</span>
+                </span>
               </span>
             </div>
           </motion.div>
