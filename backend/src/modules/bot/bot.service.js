@@ -12,6 +12,7 @@ import { RoomService, notifyLiveRoomsWatchers, publicPlayerView } from '../rooms
 import { GameService } from '../game/game.service.js';
 import { GameHistoryService } from '../game/gameHistory.service.js';
 import { TimerService } from '../timer/timer.service.js';
+import { notifyRoomPlayersPresence } from '../friends/friend.socket.js';
 import { analyzePosition } from './botEngine.js';
 
 const PLAYER_HANDLES = [
@@ -544,6 +545,7 @@ export const BotService = {
           BotService.clearRoomBot(result.room);
           io.to(afterRoom.id).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
           void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
+          notifyRoomPlayersPresence(io, result.room);
         }
       } else {
         const result = GameService.declineDraw({
@@ -590,6 +592,7 @@ export const BotService = {
         message: 'Rematch started with swapped colors!',
       });
       notifyLiveRoomsWatchers(io);
+      notifyRoomPlayersPresence(io, resetRoom);
 
       // If opponent got White after color swap, trigger opening move naturally
       BotService.scheduleMoveIfBotTurn(io, resetRoom, executeMoveFn, 350);

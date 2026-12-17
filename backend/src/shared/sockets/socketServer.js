@@ -9,6 +9,8 @@ import { registerWebRTCHandlers } from '../../modules/webrtc/webrtc.socket.js';
 import { registerSpectatorHandlers } from '../../modules/spectators/spectator.socket.js';
 import { registerMatchmakingHandlers } from '../../modules/matchmaking/matchmaking.socket.js';
 import { registerChatHandlers } from '../../modules/chat/chat.socket.js';
+import { registerFriendHandlers } from '../../modules/friends/friend.socket.js';
+import { PresenceService } from '../../modules/friends/presence.service.js';
 
 const extractSocketToken = (socket) => {
   const authToken = socket.handshake?.auth?.token;
@@ -36,6 +38,8 @@ export const initializeSocketServer = (httpServer) => {
     pingInterval: 25000,
     pingTimeout: 20000,
   });
+
+  PresenceService.setIoInstance(io);
 
   // Authenticate every Socket.IO handshake using verified Google JWT or signed Guest token
   io.use(async (socket, next) => {
@@ -89,6 +93,7 @@ export const initializeSocketServer = (httpServer) => {
     registerSpectatorHandlers(io, socket);
     registerMatchmakingHandlers(io, socket);
     registerChatHandlers(io, socket);
+    registerFriendHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
       rateLimiter.cleanupSocket(socket.id);

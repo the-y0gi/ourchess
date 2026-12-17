@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Check, Mic, MicOff, Share2 } from 'lucide-react';
 import { GameTimer } from './GameTimer';
 import { NeoKing } from './NeoChessPieces';
@@ -26,6 +27,7 @@ interface PlayerCardProps {
   opponentCaptured?: Array<{ type: string; color: string }>;
   reaction?: PlayerReactionState | null;
   isSpectatorView?: boolean;
+  headerAction?: ReactNode;
   isReplay?: boolean;
   replaySubtext?: string;
   eloDelta?: number | null;
@@ -51,6 +53,7 @@ export const PlayerCard = ({
   opponentCaptured = [],
   reaction = null,
   isSpectatorView = false,
+  headerAction,
   isReplay = false,
   replaySubtext,
   eloDelta = null,
@@ -100,6 +103,7 @@ export const PlayerCard = ({
                 {eloRating}
               </span>
             )}
+            {headerAction}
             <ReactionBubble reaction={reaction} />
           </div>
 

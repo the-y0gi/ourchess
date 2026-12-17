@@ -5,6 +5,7 @@ import { CAPTURE_ANIMATION_PAUSE_MS, TimerService } from '../timer/timer.service
 import { BotService } from '../bot/bot.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
+import { notifyRoomPlayersPresence } from '../friends/friend.socket.js';
 
 export const executeMoveAndBroadcast = (io, { roomId, from, to, promotion, socketId }) => {
   const result = GameService.makeMove({ roomId, from, to, promotion, socketId });
@@ -40,6 +41,7 @@ export const executeMoveAndBroadcast = (io, { roomId, from, to, promotion, socke
     BotService.clearRoomBot(room);
     io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, gameOverInfo);
     void GameHistoryService.recordFinishedGame(io, room, gameOverInfo);
+    notifyRoomPlayersPresence(io, room);
   } else {
     BotService.scheduleMoveIfBotTurn(io, room, executeMoveAndBroadcast, pauseMs);
   }
@@ -94,6 +96,7 @@ export const registerGameHandlers = (io, socket) => {
       io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
       void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
       notifyLiveRoomsWatchers(io);
+      notifyRoomPlayersPresence(io, result.room);
     })
   );
 
@@ -132,6 +135,7 @@ export const registerGameHandlers = (io, socket) => {
       io.to(roomId).emit(SOCKET_EVENTS.GAME_OVER, result.gameOverInfo);
       void GameHistoryService.recordFinishedGame(io, result.room, result.gameOverInfo);
       notifyLiveRoomsWatchers(io);
+      notifyRoomPlayersPresence(io, result.room);
     })
   );
 
@@ -187,6 +191,7 @@ export const registerGameHandlers = (io, socket) => {
         message: 'Rematch started with swapped colors!',
       });
       notifyLiveRoomsWatchers(io);
+      notifyRoomPlayersPresence(io, room);
     })
   );
 };

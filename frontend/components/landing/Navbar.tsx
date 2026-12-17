@@ -8,6 +8,7 @@ import { OurChessLogo } from '@/components/ui/OurChessLogo';
 import { GoogleMark } from '@/components/ui/GoogleMark';
 import { NeoKnight } from '@/components/board/NeoChessPieces';
 import { useAuth } from '@/context/AuthContext';
+import { useFriends } from '@/context/FriendsContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
@@ -30,6 +31,7 @@ import {
   Swords,
   Trophy,
   User,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -60,6 +62,7 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
     updateHandle,
   } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { canUseFriends, friends, pendingCount } = useFriends();
   const { isMuted: isSoundMuted, toggleMute: toggleSoundMute } = useSoundEffects();
 
   const [scrolled, setScrolled] = useState(false);
@@ -255,9 +258,24 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
 
           {isAuthenticated && user ? (
             <div className="sm:relative flex items-center gap-1.5">
+              {canUseFriends && (
+                <Link
+                  href="/friends"
+                  className="max-sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-xs font-extrabold text-[var(--text)] shadow-sm transition-colors"
+                  title="Manage Chess Friends & Direct Challenges"
+                >
+                  <Users className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+                  <span>Friends</span>
+                  {pendingCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#d4ff00] text-zinc-950 text-[9px] font-black leading-none">
+                      {pendingCount}
+                    </span>
+                  )}
+                </Link>
+              )}
               <Link
                 href="/history"
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-xs font-extrabold text-[var(--text)] shadow-sm transition-colors"
+                className="max-sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-xs font-extrabold text-[var(--text)] shadow-sm transition-colors"
                 title="View Match History & Streaks"
               >
                 <History className="w-3.5 h-3.5 text-[var(--lime-text)]" />
@@ -359,14 +377,26 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                           </p>
                         </div>
                       </div>
-                      <Link
-                        href="/history"
-                        onClick={() => setMenuOpen(false)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[10px] font-extrabold text-[var(--lime-text)] shrink-0 transition-colors"
-                      >
-                        <History className="w-3 h-3" />
-                        <span>History</span>
-                      </Link>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {canUseFriends && (
+                          <Link
+                            href="/friends"
+                            onClick={() => setMenuOpen(false)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[10px] font-extrabold text-[var(--lime-text)] shrink-0 transition-colors"
+                          >
+                            <Users className="w-3 h-3" />
+                            <span>Friends{pendingCount > 0 ? ` (${pendingCount})` : ''}</span>
+                          </Link>
+                        )}
+                        <Link
+                          href="/history"
+                          onClick={() => setMenuOpen(false)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--surface)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[10px] font-extrabold text-[var(--lime-text)] shrink-0 transition-colors"
+                        >
+                          <History className="w-3 h-3" />
+                          <span>History</span>
+                        </Link>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -670,6 +700,37 @@ export const Navbar = ({ isConnected, username, onUsernameChange }: NavbarProps)
                       </div>
                     </div>
                     <ArrowRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                  </Link>
+                )}
+
+                {canUseFriends && (
+                  <Link
+                    href="/friends"
+                    onClick={() => setMobileNavOpen(false)}
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/45 text-[var(--lime-text)] flex items-center justify-center shrink-0">
+                        <Users className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[var(--text)] leading-tight">
+                          Friends &amp; Challenges
+                        </p>
+                        <p className="text-[10px] font-semibold text-[var(--text-muted)] leading-tight mt-0.5 truncate">
+                          {friends.length} {friends.length === 1 ? 'friend' : 'friends'}
+                          {pendingCount > 0 ? ` · ${pendingCount} pending` : ' · Invite to play'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {pendingCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#d4ff00] text-zinc-950 text-[10px] font-black leading-none">
+                          {pendingCount}
+                        </span>
+                      )}
+                      <ArrowRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                    </div>
                   </Link>
                 )}
               </div>

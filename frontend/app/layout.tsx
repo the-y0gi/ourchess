@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import { Urbanist, Cinzel_Decorative } from 'next/font/google';
 import './globals.css';
+import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { AppAuthProvider } from '@/context/AuthContext';
+import { FriendsProvider } from '@/context/FriendsContext';
 import { PwaServiceWorker } from '@/components/pwa/PwaSupport';
 
 const urbanist = Urbanist({
@@ -70,8 +72,32 @@ export default function RootLayout({
       >
         <ThemeProvider>
           <AppAuthProvider>
-            {children}
-            <PwaServiceWorker />
+            <FriendsProvider>
+              {children}
+              <Toaster
+                position="top-center"
+                gutter={10}
+                toastOptions={{
+                  duration: 3800,
+                  style: {
+                    background: 'var(--surface)',
+                    color: 'var(--text)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '14px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    boxShadow: 'var(--card-shadow)',
+                  },
+                  success: {
+                    iconTheme: {
+                      primary: '#d4ff00',
+                      secondary: '#09090b',
+                    },
+                  },
+                }}
+              />
+              <PwaServiceWorker />
+            </FriendsProvider>
           </AppAuthProvider>
         </ThemeProvider>
       </body>

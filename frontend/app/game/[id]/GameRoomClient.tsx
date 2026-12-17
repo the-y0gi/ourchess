@@ -14,6 +14,7 @@ import { PlayAccessModal } from '@/components/auth/PlayAccessModal';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
 import { PlayerCard } from '@/components/board/PlayerCard';
+import { FriendActionPill } from '@/components/friends/FriendActionPill';
 import { ShareInviteModal } from '@/components/board/ShareInviteModal';
 import { PlayerReactionState } from '@/components/board/ReactionBubble';
 import { CapturedPiecesTray } from '@/components/board/CapturedPiecesTray';
@@ -48,10 +49,12 @@ import {
 } from '@/lib/constants/ratings';
 
 interface RoomPlayer {
+  id?: string;
   username?: string;
   avatar?: string;
   eloRating?: number;
   isGuest?: boolean;
+  canFriend?: boolean;
   connected?: boolean;
   socketId?: string;
 }
@@ -1310,6 +1313,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                 typeof window !== 'undefined' ? window.location.href : undefined
               )
             }
+            gameOverExtraSlot={
+              role !== 'spectator' && topPlayer?.canFriend ? (
+                <FriendActionPill
+                  targetUserId={topPlayer.id}
+                  targetUsername={topPlayer.username}
+                  canFriend={topPlayer.canFriend}
+                />
+              ) : null
+            }
           />
         </div>
 
@@ -1359,6 +1371,16 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               captured={capturedPieces[topColor]}
               opponentCaptured={capturedPieces[bottomColor]}
               reaction={playerReactions[topColor]}
+              headerAction={
+                topPlayer && gameStatus !== 'WAITING' ? (
+                  <FriendActionPill
+                    targetUserId={topPlayer.id}
+                    targetUsername={topPlayer.username}
+                    canFriend={topPlayer.canFriend}
+                    compact
+                  />
+                ) : null
+              }
             />
             <div className="hidden min-[900px]:block min-[900px]:px-2.5 min-[900px]:empty:hidden">
               <CapturedPiecesTray
