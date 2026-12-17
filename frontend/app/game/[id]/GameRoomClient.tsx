@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { ArrowLeft, ArrowUpDown, Eye } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, Eye, Share2 } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
 import { useAuth } from '@/context/AuthContext';
 import { useChessGame } from '@/hooks/useChessGame';
@@ -14,6 +14,7 @@ import { PlayAccessModal } from '@/components/auth/PlayAccessModal';
 import { SOCKET_EVENTS } from '@/lib/constants/events';
 import { ChessBoardContainer } from '@/components/board/ChessBoardContainer';
 import { PlayerCard } from '@/components/board/PlayerCard';
+import { ShareInviteModal } from '@/components/board/ShareInviteModal';
 import { PlayerReactionState } from '@/components/board/ReactionBubble';
 import { CapturedPiecesTray } from '@/components/board/CapturedPiecesTray';
 import { GameControls } from '@/components/board/GameControls';
@@ -145,18 +146,21 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   const [showSpectatorsPopover, setShowSpectatorsPopover] = useState(false);
   const [spectatorFlipped, setSpectatorFlipped] = useState(false);
   const [reactionTarget, setReactionTarget] = useState<ReactionTargetSide>('both');
+  const [showShareModal, setShowShareModal] = useState(false);
   const [roomRatingMeta, setRoomRatingMeta] = useState<{
     category: RatingCategory;
+    timeLabel: string;
     matchType: 'quick' | 'private';
     isRated: boolean;
     casualReason: string | null;
   }>({
     category: 'blitz',
+    timeLabel: '10 min',
     matchType: 'quick',
     isRated: true,
     casualReason: null,
   });
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedLink] = useState(false);
 
   //Timers
   const [whiteTime, setWhiteTime] = useState(600);
@@ -388,6 +392,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     const syncRoomRatingMeta = (room: RoomPayload) => {
       setRoomRatingMeta({
         category: room.category || getCategoryForTimeControl(room.timeControl),
+        timeLabel: room.timeControl?.label || '10 min',
         matchType: room.matchType === 'private' ? 'private' : 'quick',
         isRated: room.isRated !== false,
         casualReason: room.casualReason || null,
@@ -467,6 +472,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       }
       gameStatusRef.current = room.status;
       setGameStatus(room.status);
+      if (room.status === 'IN_PROGRESS') {
+        setShowShareModal(false);
+      }
       syncRoomRatingMeta(room);
     };
 
@@ -537,6 +545,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       resumeEmittedMoveRef.current = null;
 
       setGameStatus('IN_PROGRESS');
+      setShowShareModal(false);
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
       if (typeof room.spectatorCount === 'number') {
@@ -901,12 +910,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     });
   };
 
-  const handleCopyLink = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    }
+  const handleOpenShareModal = () => {
+    setShowShareModal(true);
   };
 
   // Determine Opponent vs User for Board positioning (spectators can flip freely)
@@ -1229,6 +1234,16 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenShareModal}
+              title="Share match invite link"
+              aria-label="Share match invite link"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[11px] font-bold text-[var(--text)] flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5 text-[var(--lime-text)]" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
             {role === 'spectator' && (
               <button
                 type="button"
@@ -1340,7 +1355,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               }
               isWaiting={gameStatus === 'WAITING' && !topPlayer}
               copiedLink={copiedLink}
-              onShareLink={handleCopyLink}
+              onShareLink={handleOpenShareModal}
               captured={capturedPieces[topColor]}
               opponentCaptured={capturedPieces[bottomColor]}
               reaction={playerReactions[topColor]}
@@ -1506,6 +1521,15 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         </div>
       )}
 
+      {/* Social Share & Invite Link Modal */}
+      <ShareInviteModal
+        isOpen={showShareModal}
+        roomId={roomId}
+        matchLabel={`${RATING_CATEGORY_META[roomRatingMeta.category].label} · ${roomRatingMeta.timeLabel}`}
+        isRated={roomRatingMeta.isRated}
+        isWaiting={gameStatus === 'WAITING'}
+        onClose={() => setShowShareModal(false)}
+      />
     </div>
   );
 }
