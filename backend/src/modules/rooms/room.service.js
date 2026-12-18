@@ -136,6 +136,7 @@ export const formatRoomData = (room, { includeVoice = true } = {}) => {
   const { category, matchType, isRated, casualReason } = computeRoomRatingState(room);
   return {
     id: room.id,
+    matchId: room.matchId,
     status: room.status,
     timeControl: room.timeControl,
     category,

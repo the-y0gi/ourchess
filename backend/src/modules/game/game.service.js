@@ -87,6 +87,7 @@ export const GameService = {
       if (room.chess.isCheckmate()) {
         room.status = GAME_STATUS.CHECKMATE;
         gameOverInfo = {
+          matchId: room.matchId || null,
           status: GAME_STATUS.CHECKMATE,
           winner: playerRole,
           winnerUser: publicPlayerView(playerRole === 'w' ? room.white : room.black),
@@ -100,6 +101,7 @@ export const GameService = {
         else if (room.chess.isInsufficientMaterial()) reason = 'Insufficient Material';
 
         gameOverInfo = {
+          matchId: room.matchId || null,
           status: GAME_STATUS.DRAW,
           winner: null,
           reason,
@@ -137,6 +139,7 @@ export const GameService = {
       success: true,
       room,
       gameOverInfo: {
+        matchId: room.matchId || null,
         status: GAME_STATUS.RESIGNED,
         resignedColor,
         winner,
@@ -182,6 +185,7 @@ export const GameService = {
       success: true,
       room,
       gameOverInfo: {
+        matchId: room.matchId || null,
         status: GAME_STATUS.DRAW,
         winner: null,
         reason: 'Draw agreed by mutual agreement.',

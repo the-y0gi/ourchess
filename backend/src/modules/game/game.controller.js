@@ -62,4 +62,19 @@ export const GameController = {
       return sendError(res, error?.message || 'Could not discard paused game', null, status);
     }
   },
+
+  saveAnalysis: async (req, res) => {
+    try {
+      const { matchId } = req.params;
+      const saved = await GameHistoryService.saveMatchAnalysis(
+        req.user.id,
+        matchId,
+        req.body?.analysis || req.body
+      );
+      return sendSuccess(res, 'Match analysis saved', saved);
+    } catch (error) {
+      const status = error?.statusCode || 400;
+      return sendError(res, error?.message || 'Could not save match analysis', null, status);
+    }
+  },
 };

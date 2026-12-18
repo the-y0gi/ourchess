@@ -1,5 +1,6 @@
 import type { RawRoomMove } from '@/lib/chess/moveTimeline';
 import type { RatingCategory } from '@/lib/constants/ratings';
+import type { MatchAnalysisReport } from '@/lib/analysis/types';
 
 export interface HistoryMatchSummaryRow {
   matchId: string;
@@ -32,6 +33,7 @@ export interface HistoryMatchSummaryRow {
     isBot?: boolean;
     canFriend?: boolean;
   };
+  hasAnalysis?: boolean;
   createdAt: string;
   endedAt: string;
 }
@@ -52,4 +54,5 @@ export interface MatchReplayDetail extends HistoryMatchSummaryRow {
     eloDelta: number;
   };
   moves: RawRoomMove[];
+  analysis?: MatchAnalysisReport | null;
 }

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Swords } from 'lucide-react';
 import { MoveNavToolbar } from './MoveReviewControls';
+import { ClassificationIcon } from '@/components/analysis/ClassificationIcon';
+import type { MoveClassification } from '@/lib/analysis/types';
 
 interface MoveHistoryPanelProps {
   moves: string[];
@@ -17,6 +19,7 @@ interface MoveHistoryPanelProps {
   onLive: () => void;
   endLabel?: string;
   customStatusText?: string;
+  moveBadges?: Record<number, { classification: MoveClassification; textClass: string }>;
 }
 
 interface PairedMoveRow {
@@ -40,6 +43,7 @@ export const MoveHistoryPanel = ({
   onLive,
   endLabel = 'Live',
   customStatusText,
+  moveBadges,
 }: MoveHistoryPanelProps) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const activeMoveBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -140,26 +144,50 @@ export const MoveHistoryPanel = ({
                     ref={isSelectedWhite ? activeMoveBtnRef : undefined}
                     type="button"
                     onClick={() => onSelectMove(row.whiteIdx)}
-                    className={`px-2 py-0.5 rounded font-bold w-fit text-left transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold w-fit text-left transition-colors cursor-pointer ${
                       isSelectedWhite
                         ? 'bg-[#d4ff00] text-zinc-950 font-black shadow-xs'
                         : 'text-[var(--text)] hover:bg-[var(--surface-hover)]'
                     }`}
                   >
-                    {row.white}
+                    <span>{row.white}</span>
+                    {moveBadges?.[row.whiteIdx] && (
+                      <span
+                        className={`inline-flex items-center ${
+                          isSelectedWhite ? 'text-zinc-900' : moveBadges[row.whiteIdx].textClass
+                        }`}
+                      >
+                        <ClassificationIcon
+                          classification={moveBadges[row.whiteIdx].classification}
+                          className="w-3 h-3 shrink-0"
+                        />
+                      </span>
+                    )}
                   </button>
                   {row.black && row.blackIdx !== undefined ? (
                     <button
                       ref={isSelectedBlack ? activeMoveBtnRef : undefined}
                       type="button"
                       onClick={() => onSelectMove(row.blackIdx!)}
-                      className={`px-2 py-0.5 rounded font-bold w-fit text-left transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold w-fit text-left transition-colors cursor-pointer ${
                         isSelectedBlack
                           ? 'bg-[#d4ff00] text-zinc-950 font-black shadow-xs'
                           : 'text-[var(--text)] hover:bg-[var(--surface-hover)]'
                       }`}
                     >
-                      {row.black}
+                      <span>{row.black}</span>
+                      {moveBadges?.[row.blackIdx] && (
+                        <span
+                          className={`inline-flex items-center ${
+                            isSelectedBlack ? 'text-zinc-900' : moveBadges[row.blackIdx].textClass
+                          }`}
+                        >
+                          <ClassificationIcon
+                            classification={moveBadges[row.blackIdx].classification}
+                            className="w-3 h-3 shrink-0"
+                          />
+                        </span>
+                      )}
                     </button>
                   ) : (
                     <span />

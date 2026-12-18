@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   Clock,
   Crown,
   Flag,
@@ -121,6 +123,7 @@ const getEndStatusMeta = (status: string) => {
 };
 
 export default function HistoryPage() {
+  const router = useRouter();
   const {
     user,
     token,
@@ -665,10 +668,10 @@ export default function HistoryPage() {
             {/* Aligned Desktop Column Header (`grid` always active, hidden below md cleanly) */}
             {!loadingInitial && games.length > 0 && (
               <div className="max-md:hidden grid grid-cols-12 gap-3 px-4 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                <span className="col-span-5">Matchup &amp; Finish</span>
+                <span className="col-span-4">Matchup &amp; Finish</span>
                 <span className="col-span-2">Result</span>
                 <span className="col-span-3">Details</span>
-                <span className="col-span-2 text-right">Replay</span>
+                <span className="col-span-3 text-right">Analysis &amp; Replay</span>
               </div>
             )}
 
@@ -757,8 +760,8 @@ export default function HistoryPage() {
                         className={`absolute left-0 top-0 bottom-0 w-1 ${outcomeStyles.stripe}`}
                       />
 
-                      {/* Col 1 (5 cols): Piece Color + Opponent + End Reason & Timestamp */}
-                      <div className="md:col-span-5 flex items-center gap-3 min-w-0">
+                      {/* Col 1 (4 cols): Piece Color + Opponent + End Reason & Timestamp */}
+                      <div className="md:col-span-4 flex items-center gap-3 min-w-0">
                         <div
                           title={`Played as ${match.perspective === 'w' ? 'White' : 'Black'}`}
                           className={`relative w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
@@ -844,9 +847,28 @@ export default function HistoryPage() {
                         </span>
                       </div>
 
-                      {/* Col 4 (2 cols): Replay CTA with crisp Play accent */}
-                      <div className="md:col-span-2 flex md:justify-end">
-                        <div className="inline-flex w-full md:w-auto items-center justify-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--surface)] group-hover:bg-[#d4ff00] group-hover:text-zinc-950 border border-[var(--border)] group-hover:border-[var(--lime-btn-border)] text-xs font-extrabold text-[var(--text)] shadow-xs transition-all shrink-0">
+                      {/* Col 4 (3 cols): Analyze & Replay CTAs */}
+                      <div className="md:col-span-3 flex items-center gap-1.5 md:justify-end">
+                        {match.moveCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              router.push(`/history/${encodeURIComponent(match.matchId)}?analyze=1`);
+                            }}
+                            title={match.hasAnalysis ? 'Open saved Stockfish review' : 'Run deep Stockfish analysis'}
+                            className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer shrink-0 ${
+                              match.hasAnalysis
+                                ? 'bg-[var(--lime-dim)] border-[var(--lime-btn-border)]/50 text-[var(--lime-text)] hover:bg-[#d4ff00] hover:text-zinc-950'
+                                : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--lime-btn-border)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{match.hasAnalysis ? 'Reviewed' : 'Analyze'}</span>
+                          </button>
+                        )}
+                        <div className="inline-flex flex-1 md:flex-initial items-center justify-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--surface)] group-hover:bg-[#d4ff00] group-hover:text-zinc-950 border border-[var(--border)] group-hover:border-[var(--lime-btn-border)] text-xs font-extrabold text-[var(--text)] shadow-xs transition-all shrink-0">
                           <span className="w-5 h-5 rounded-md bg-[#d4ff00] text-zinc-950 flex items-center justify-center shrink-0">
                             <Play className="w-2.5 h-2.5 fill-current" />
                           </span>

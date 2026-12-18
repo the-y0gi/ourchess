@@ -176,6 +176,7 @@ export const TimerService = {
     });
 
     const gameOverInfo = {
+      matchId: room.matchId || null,
       status: GAME_STATUS.TIMEOUT,
       winner,
       winnerUser,
