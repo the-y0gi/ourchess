@@ -3,11 +3,15 @@
 import { useState } from 'react';
 import {
   Activity,
+  AlertCircle,
+  ArrowRight,
   Award,
   BarChart3,
   CheckCircle2,
   Compass,
+  Eye,
   GraduationCap,
+  Layers,
   Lightbulb,
   RotateCcw,
   ShieldAlert,
@@ -122,7 +126,7 @@ export function AnalysisCoachPanel({
           onClick={() => onTabChange('coach')}
           className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-colors cursor-pointer ${
             tab === 'coach'
-              ? 'bg-[#d4ff00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-xs'
+              ? 'bg-[#d4ff00] text-zinc-950 border border-black/15 dark:border-[var(--lime-btn-border)] shadow-xs'
               : 'text-[var(--text-muted)] hover:text-[var(--text)]'
           }`}
         >
@@ -135,7 +139,7 @@ export function AnalysisCoachPanel({
           onClick={() => onTabChange('report')}
           className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-colors cursor-pointer ${
             tab === 'report'
-              ? 'bg-[#d4ff00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-xs'
+              ? 'bg-[#d4ff00] text-zinc-950 border border-black/15 dark:border-[var(--lime-btn-border)] shadow-xs'
               : 'text-[var(--text-muted)] hover:text-[var(--text)]'
           }`}
         >
@@ -148,7 +152,7 @@ export function AnalysisCoachPanel({
           onClick={() => onTabChange('practice')}
           className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-colors cursor-pointer ${
             tab === 'practice'
-              ? 'bg-[#d4ff00] text-zinc-950 border border-[var(--lime-btn-border)] shadow-xs'
+              ? 'bg-[#d4ff00] text-zinc-950 border border-black/15 dark:border-[var(--lime-btn-border)] shadow-xs'
               : 'text-[var(--text-muted)] hover:text-[var(--text)]'
           }`}
         >
@@ -163,7 +167,7 @@ export function AnalysisCoachPanel({
           <>
             {/* Live What-If Sandbox Bar */}
             {isExploring && (
-              <div className="rounded-2xl border border-[var(--lime-btn-border)]/70 bg-[var(--lime-dim)] p-3 space-y-2">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--lime-dim)] p-3 space-y-2 shadow-2xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[var(--lime-text)]">
                     <Compass className="w-3.5 h-3.5" />
@@ -184,7 +188,7 @@ export function AnalysisCoachPanel({
                 </p>
 
                 {exploreEval && (
-                  <div className="space-y-1.5 pt-1 border-t border-[var(--lime-btn-border)]/30">
+                  <div className="space-y-1.5 pt-1.5 border-t border-[var(--border)]">
                     <div className="flex items-center justify-between text-[11px] font-bold">
                       <span className="text-[var(--text-muted)]">
                         Stockfish {exploreEval.searching ? 'calculating...' : `depth ${exploreEval.depth}`}
@@ -242,7 +246,9 @@ export function AnalysisCoachPanel({
             {!isExploring && activeMove && activeClsMeta ? (
               <>
                 {/* Coach Move Verdict Card */}
-                <div className={`rounded-2xl border p-3.5 space-y-2.5 ${activeClsMeta.bgClass} ${activeClsMeta.borderClass}`}>
+                <div
+                  className={`rounded-2xl border border-[var(--border)] p-3.5 space-y-2.5 shadow-2xs ${activeClsMeta.bgClass}`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
@@ -375,8 +381,9 @@ export function AnalysisCoachPanel({
 
             {/* Phase Accuracy Breakdown */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-2">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                Phase Breakdown (White / Black)
+              <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                <Layers className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
+                <span>Phase Breakdown (White / Black)</span>
               </p>
               <div className="grid grid-cols-3 gap-2 text-center">
                 {(['opening', 'middlegame', 'endgame'] as const).map((phase) => (
@@ -410,9 +417,16 @@ export function AnalysisCoachPanel({
 
             {/* Move Classification Table */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-2">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                Move Quality Breakdown
-              </p>
+              <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <BarChart3 className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0" />
+                  <span>Move Quality Breakdown</span>
+                </span>
+                <div className="flex items-center gap-3 pr-2.5 text-[9.5px]">
+                  <span className="min-w-[24px] text-center">W</span>
+                  <span className="min-w-[24px] text-center">B</span>
+                </div>
+              </div>
               <div className="space-y-1">
                 {KEY_COUNT_BADGES.map((cls) => {
                   const meta = CLASSIFICATION_META[cls];
@@ -488,16 +502,18 @@ export function AnalysisCoachPanel({
                 activeImprovements.map((item, idx) => (
                   <div
                     key={`${item.area}-${idx}`}
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-1.5"
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-1.5 shadow-2xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         {item.severity === 'positive' ? (
-                          <Award className="w-4 h-4 text-emerald-500 shrink-0" />
+                          <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : (
                           <ShieldAlert
                             className={`w-4 h-4 shrink-0 ${
-                              item.severity === 'high' ? 'text-rose-500' : 'text-amber-400'
+                              item.severity === 'high'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-amber-600 dark:text-amber-400'
                             }`}
                           />
                         )}
@@ -514,9 +530,10 @@ export function AnalysisCoachPanel({
                           onSelectPly(item.targetPly!);
                           onTabChange('coach');
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] text-[10px] font-extrabold text-[var(--lime-text)] cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] text-[10px] font-extrabold text-[var(--lime-text)] cursor-pointer transition-colors"
                       >
-                        Jump to Move {Math.floor(item.targetPly / 2) + 1}
+                        <span>Jump to Move {Math.floor(item.targetPly / 2) + 1}</span>
+                        <ArrowRight className="w-3 h-3" />
                       </button>
                     )}
                   </div>
@@ -529,8 +546,8 @@ export function AnalysisCoachPanel({
         {tab === 'practice' && (
           <>
             {drillMistakes.length === 0 ? (
-              <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5 text-center space-y-2">
-                <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
+              <div className="rounded-2xl border border-[var(--border)] bg-emerald-500/8 dark:bg-emerald-500/12 p-5 text-center space-y-2 shadow-2xs">
+                <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
                 <p className="text-sm font-black">Zero Major Mistakes Found!</p>
                 <p className="text-xs font-medium text-[var(--text-muted)]">
                   Your play stayed solid without major misses or blunders to drill in this game.
@@ -539,13 +556,19 @@ export function AnalysisCoachPanel({
             ) : (
               currentDrill && (
                 <div className="space-y-3">
-                  <div className="rounded-2xl border border-[var(--lime-btn-border)]/60 bg-[var(--bg)] p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between">
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-3 shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[var(--lime-text)]">
-                        <Target className="w-3.5 h-3.5" />
+                        <Target className="w-3.5 h-3.5 shrink-0" />
                         Mistake {drillIndex + 1} of {drillMistakes.length}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/35 px-2 py-0.5 text-[10px] font-extrabold text-rose-400">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold ${
+                          CLASSIFICATION_META[currentDrill.move.classification].bgClass
+                        } ${CLASSIFICATION_META[currentDrill.move.classification].borderClass} ${
+                          CLASSIFICATION_META[currentDrill.move.classification].textClass
+                        }`}
+                      >
                         <ClassificationIcon
                           classification={currentDrill.move.classification}
                           className="w-3 h-3 shrink-0"
@@ -557,32 +580,41 @@ export function AnalysisCoachPanel({
                       </span>
                     </div>
 
-                    <p className="text-xs font-extrabold">
-                      Find the winning/best move on the board ({currentDrill.move.color === 'w' ? 'White' : 'Black'} to play on Move {currentDrill.move.moveNumber}):
+                    <p className="text-xs font-extrabold leading-snug text-[var(--text)]">
+                      Find the winning/best move on the board (
+                      {currentDrill.move.color === 'w' ? 'White' : 'Black'} to play on Move{' '}
+                      {currentDrill.move.moveNumber}):
                     </p>
 
                     {drillFeedback.type !== 'idle' && (
                       <div
-                        className={`rounded-xl border px-3 py-2 text-xs font-bold ${
+                        className={`rounded-xl border border-[var(--border)] px-3 py-2.5 text-xs font-semibold flex items-start gap-2 shadow-2xs ${
                           drillFeedback.type === 'success'
-                            ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-400'
+                            ? 'bg-emerald-500/10 dark:bg-emerald-500/12 text-emerald-900 dark:text-emerald-300'
                             : drillFeedback.type === 'revealed'
-                            ? 'border-blue-500/40 bg-blue-500/12 text-blue-400'
-                            : 'border-amber-500/40 bg-amber-500/12 text-amber-400'
+                            ? 'bg-blue-500/10 dark:bg-blue-500/12 text-blue-950 dark:text-blue-300'
+                            : 'bg-amber-500/10 dark:bg-amber-500/12 text-amber-950 dark:text-amber-300'
                         }`}
                       >
-                        {drillFeedback.message}
+                        {drillFeedback.type === 'success' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        ) : drillFeedback.type === 'revealed' ? (
+                          <Eye className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        )}
+                        <span className="leading-relaxed">{drillFeedback.message}</span>
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
                       {drillFeedback.type !== 'success' && drillFeedback.type !== 'revealed' ? (
                         <>
                           <button
                             type="button"
                             onClick={onDrillHint}
                             disabled={drillShowHint}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] text-[11px] font-extrabold transition-colors cursor-pointer disabled:opacity-50"
                           >
                             <Lightbulb className="w-3.5 h-3.5 text-[var(--lime-text)]" />
                             <span>{drillShowHint ? 'Hint Highlighted' : 'Hint'}</span>
@@ -590,29 +622,35 @@ export function AnalysisCoachPanel({
                           <button
                             type="button"
                             onClick={onDrillReveal}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] text-[11px] font-bold text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--lime-btn-border)] text-[11px] font-bold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
                           >
-                            Show Best Move
+                            <Eye className="w-3.5 h-3.5 opacity-80" />
+                            <span>Show Best Move</span>
                           </button>
                         </>
                       ) : (
                         <button
                           type="button"
                           onClick={onNextDrill}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-[var(--lime-btn-border)] text-xs font-black cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] text-zinc-950 border border-black/15 dark:border-[var(--lime-btn-border)] text-xs font-black shadow-xs transition-colors cursor-pointer"
                         >
                           <span>
                             {drillIndex + 1 < drillMistakes.length
                               ? 'Next Mistake'
                               : 'Restart Drill'}
                           </span>
+                          {drillIndex + 1 < drillMistakes.length ? (
+                            <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                          ) : (
+                            <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
+                          )}
                         </button>
                       )}
                     </div>
                   </div>
 
                   {/* Quick Jump Chips for All Mistakes */}
-                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-2">
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2 shadow-2xs">
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
                       All Critical Moments
                     </p>
@@ -622,10 +660,10 @@ export function AnalysisCoachPanel({
                           key={item.move.ply}
                           type="button"
                           onClick={() => onStartDrillAt(idx)}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
                             idx === drillIndex
-                              ? 'bg-[#d4ff00] text-zinc-950 border-[var(--lime-btn-border)]'
-                              : 'bg-[var(--surface)] text-[var(--text)] border-[var(--border)] hover:border-[var(--lime-btn-border)]'
+                              ? 'bg-[#d4ff00] text-zinc-950 border-black/15 dark:border-[var(--lime-btn-border)] shadow-2xs'
+                              : 'bg-[var(--bg)] text-[var(--text)] border-[var(--border)] hover:border-[var(--lime-btn-border)]'
                           }`}
                         >
                           <ClassificationIcon
