@@ -270,6 +270,7 @@ const mapGameRowForUser = (gameDoc, userIdStr) => {
       isBot: Boolean(oppSide?.isBot),
       canFriend: Boolean(oppSide?.userId && !oppSide?.isGuest && !oppSide?.isBot),
     },
+    hasAnalysis: Boolean(gameDoc.hasAnalysis),
     createdAt: gameDoc.createdAt,
     endedAt: gameDoc.endedAt || gameDoc.createdAt,
   };
@@ -577,7 +578,7 @@ export const GameHistoryService = {
 
     const [docs, userDoc] = await Promise.all([
       Game.find(queryFilter)
-        .select('-moves -pgn -fen -participantIds')
+        .select('-moves -pgn -fen -participantIds -analysis -pauseState')
         .sort({ createdAt: -1, _id: -1 })
         .limit(clampedLimit + 1)
         .lean(),
@@ -675,9 +676,132 @@ export const GameHistoryService = {
         san: m.san,
         fen: m.fen || '',
       })),
+      analysis: doc.analysis || null,
     };
 
     setBoundedCache(replayCache, cacheKey, detail, REPLAY_CACHE_TTL_MS, MAX_REPLAY_CACHE_ENTRIES);
     return detail;
+  },
+
+  /**
+   * Validates and persists client-computed deep Stockfish post-game analysis report for instant reloads.
+   */
+  saveMatchAnalysis: async (userId, matchId, rawAnalysis) => {
+    if (!mongoose.isValidObjectId(userId) || typeof matchId !== 'string' || !matchId.trim()) {
+      const err = new Error('Invalid match analysis request');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (
+      !rawAnalysis ||
+      typeof rawAnalysis !== 'object' ||
+      !Array.isArray(rawAnalysis.moves) ||
+      rawAnalysis.moves.length === 0 ||
+      rawAnalysis.moves.length > 450 ||
+      !rawAnalysis.white ||
+      !rawAnalysis.black
+    ) {
+      const err = new Error('Invalid analysis report payload');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (!isDbConnected()) {
+      const connected = await connectDB();
+      if (!connected) {
+        const err = new Error('Database connection unavailable');
+        err.statusCode = 503;
+        throw err;
+      }
+    }
+
+    const cleanMatchId = matchId.trim();
+    const uidOid = new mongoose.Types.ObjectId(String(userId));
+    const sanitizedMoves = rawAnalysis.moves.map((m, idx) => ({
+      ply: typeof m.ply === 'number' ? m.ply : idx,
+      moveNumber: typeof m.moveNumber === 'number' ? m.moveNumber : Math.floor(idx / 2) + 1,
+      color: m.color === 'b' ? 'b' : 'w',
+      san: String(m.san || '').slice(0, 16),
+      from: String(m.from || '').slice(0, 4),
+      to: String(m.to || '').slice(0, 4),
+      promotion: m.promotion ? String(m.promotion).slice(0, 2) : undefined,
+      fenBefore: String(m.fenBefore || '').slice(0, 120),
+      fenAfter: String(m.fenAfter || '').slice(0, 120),
+      phase: m.phase === 'opening' || m.phase === 'endgame' ? m.phase : 'middlegame',
+      openingName: m.openingName ? String(m.openingName).slice(0, 80) : undefined,
+      evalBeforeCp: Number(m.evalBeforeCp) || 0,
+      evalAfterCp: Number(m.evalAfterCp) || 0,
+      mateBefore: typeof m.mateBefore === 'number' ? m.mateBefore : null,
+      mateAfter: typeof m.mateAfter === 'number' ? m.mateAfter : null,
+      winPctBefore: Number(m.winPctBefore) || 50,
+      winPctAfter: Number(m.winPctAfter) || 50,
+      winLoss: Math.max(0, Number(m.winLoss) || 0),
+      accuracyScore: Math.max(0, Math.min(100, Number(m.accuracyScore) || 0)),
+      classification: String(m.classification || 'good').slice(0, 20),
+      bestMoveUci: String(m.bestMoveUci || '').slice(0, 8),
+      bestMoveSan: String(m.bestMoveSan || '').slice(0, 16),
+      secondBestGapWinPct: Number(m.secondBestGapWinPct) || 0,
+      topLines: Array.isArray(m.topLines)
+        ? m.topLines.slice(0, 3).map((l) => ({
+            multipv: Number(l.multipv) || 1,
+            depth: Number(l.depth) || 10,
+            cp: typeof l.cp === 'number' ? l.cp : null,
+            mate: typeof l.mate === 'number' ? l.mate : null,
+            pvUci: Array.isArray(l.pvUci) ? l.pvUci.slice(0, 6).map(String) : [],
+            pvSan: Array.isArray(l.pvSan) ? l.pvSan.slice(0, 6).map(String) : [],
+            firstMoveUci: String(l.firstMoveUci || '').slice(0, 8),
+            firstMoveSan: String(l.firstMoveSan || '').slice(0, 16),
+          }))
+        : [],
+      motifs: Array.isArray(m.motifs) ? m.motifs.slice(0, 6).map(String) : [],
+      coachTitle: String(m.coachTitle || '').slice(0, 80),
+      coachExplanation: String(m.coachExplanation || '').slice(0, 260),
+    }));
+
+    const sanitizedReport = {
+      version: Number(rawAnalysis.version) || 1,
+      depth: Math.max(6, Math.min(22, Number(rawAnalysis.depth) || 12)),
+      openingName: String(rawAnalysis.openingName || 'Custom Opening').slice(0, 96),
+      ecoCode: String(rawAnalysis.ecoCode || 'A00').slice(0, 8),
+      analyzedAt: new Date().toISOString(),
+      white: rawAnalysis.white,
+      black: rawAnalysis.black,
+      moves: sanitizedMoves,
+      turningPoints: Array.isArray(rawAnalysis.turningPoints)
+        ? rawAnalysis.turningPoints.slice(0, 6).map(Number)
+        : [],
+      improvements: rawAnalysis.improvements || { w: [], b: [] },
+    };
+
+    const updated = await Game.findOneAndUpdate(
+      {
+        matchId: cleanMatchId,
+        participantIds: uidOid,
+        status: { $ne: GAME_STATUS.PAUSED },
+      },
+      {
+        $set: {
+          analysis: sanitizedReport,
+          hasAnalysis: true,
+        },
+      },
+      { new: true }
+    )
+      .select('participantIds hasAnalysis')
+      .lean();
+
+    if (!updated) {
+      const err = new Error('Completed match not found in your account');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    for (const pid of updated.participantIds || []) {
+      const pidStr = String(pid);
+      invalidateUserHistoryCache(pidStr);
+      replayCache.delete(`${pidStr}:${cleanMatchId}`);
+    }
+
+    return { matchId: cleanMatchId, hasAnalysis: true, analysis: sanitizedReport };
   },
 };

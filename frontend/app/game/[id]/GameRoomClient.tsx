@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ArrowUpDown, Eye, History, PauseCircle, Share2, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, BarChart3, Eye, History, Loader2, PauseCircle, Share2, Users } from 'lucide-react';
 import { useSocket } from '@/hooks/useSocket';
+import { BACKEND_URL } from '@/lib/socket';
 import { useAuth } from '@/context/AuthContext';
 import { useFriends } from '@/context/FriendsContext';
 import { useChessGame } from '@/hooks/useChessGame';
@@ -84,6 +85,7 @@ interface SpectatorViewer {
 }
 
 interface RoomPayload {
+  matchId?: string;
   white: RoomPlayer | null;
   black: RoomPlayer | null;
   status: string;
@@ -116,6 +118,7 @@ interface RoomPayload {
 }
 
 interface GameOverResult {
+  matchId?: string | null;
   status: string;
   winner: string | null;
   reason: string;
@@ -129,6 +132,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   const {
     user,
+    token,
     isAuthReady,
     isSessionResolved,
     isAuthenticated,
@@ -170,6 +174,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     casualReason: null,
   });
   const [copiedLink] = useState(false);
+  const [roomMatchId, setRoomMatchId] = useState<string | null>(null);
+  const [resolvingAnalysis, setResolvingAnalysis] = useState(false);
 
   //Timers
   const [whiteTime, setWhiteTime] = useState(600);
@@ -430,6 +436,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       joinedThisEffect = true;
       roleRef.current = assignedRole;
       gameStatusRef.current = room.status;
+      setRoomMatchId(room.matchId || null);
       lastConfirmedFenRef.current = room.fen;
       activePlayerColorRef.current = room.timers?.activePlayer || 'w';
       captureMoveCountRef.current = room.timers?.moveCount ?? room.moves?.length ?? null;
@@ -574,6 +581,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       }
 
       gameStatusRef.current = 'IN_PROGRESS';
+      setRoomMatchId(room.matchId || null);
       lastConfirmedFenRef.current = room.fen;
       activePlayerColorRef.current = room.timers?.activePlayer || 'w';
       captureMoveCountRef.current = null;
@@ -725,6 +733,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
     const handleGameOver = (result: GameOverResult) => {
       gameStatusRef.current = result.status;
+      if (result.matchId) {
+        setRoomMatchId(result.matchId);
+      }
       setActiveCapture(null);
       setIsTimerPaused(false);
       setIncomingPauseOffer(null);
@@ -1129,6 +1140,54 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     [activeCapture, activeCheckmate, emitTimerResumeIfActive]
   );
 
+  const handleOpenMatchAnalysis = useCallback(async () => {
+    if (roomMatchId) {
+      router.push(`/history/${encodeURIComponent(roomMatchId)}?analyze=1`);
+      return;
+    }
+    if (!token) {
+      router.push('/history');
+      return;
+    }
+
+    setResolvingAnalysis(true);
+    try {
+      let foundId: string | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const res = await fetch(`${BACKEND_URL}/api/games/history?limit=5`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const json = (await res.json()) as {
+            data?: { games?: Array<{ matchId?: string; roomId?: string }> };
+          };
+          const list = json?.data?.games || [];
+          const matched = list.find((g) => g.roomId === roomId) || list[0];
+          if (matched?.matchId) {
+            foundId = matched.matchId;
+            break;
+          }
+        }
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 450));
+        }
+      }
+
+      if (foundId) {
+        setRoomMatchId(foundId);
+        router.push(`/history/${encodeURIComponent(foundId)}?analyze=1`);
+      } else {
+        toast.error('Match is still syncing — opening your match history.');
+        router.push('/history');
+      }
+    } catch {
+      router.push('/history');
+    } finally {
+      setResolvingAnalysis(false);
+    }
+  }, [roomMatchId, token, roomId, router]);
+
   // Move History Review Navigation (Read-Only Scrubbing without altering live match)
   const isReviewing =
     moveTimeline.length > 0 && reviewMoveIndex !== null && reviewMoveIndex < moveTimeline.length - 1;
@@ -1486,12 +1545,33 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
               )
             }
             gameOverExtraSlot={
-              role !== 'spectator' && topPlayer?.canFriend ? (
-                <FriendActionPill
-                  targetUserId={topPlayer.id}
-                  targetUsername={topPlayer.username}
-                  canFriend={topPlayer.canFriend}
-                />
+              role !== 'spectator' &&
+              ((isAuthenticated && user && !user.isGuest && moveHistory.length > 0) ||
+                topPlayer?.canFriend) ? (
+                <div className="flex flex-col items-center gap-1.5 w-full">
+                  {isAuthenticated && user && !user.isGuest && moveHistory.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={resolvingAnalysis}
+                      onClick={() => void handleOpenMatchAnalysis()}
+                      className="w-full py-1.5 sm:py-2 px-3 rounded-xl bg-[var(--bg)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[11px] font-extrabold text-[var(--lime-text)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                    >
+                      {resolvingAnalysis ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{resolvingAnalysis ? 'Opening Analysis...' : 'Analyze Match'}</span>
+                    </button>
+                  )}
+                  {topPlayer?.canFriend && (
+                    <FriendActionPill
+                      targetUserId={topPlayer.id}
+                      targetUsername={topPlayer.username}
+                      canFriend={topPlayer.canFriend}
+                    />
+                  )}
+                </div>
               ) : null
             }
           />

@@ -94,6 +94,8 @@ const GameSchema = new mongoose.Schema(
     pgn: { type: String, default: '' },
     fen: { type: String, default: '' },
     pauseState: { type: PauseStateSchema, default: null },
+    hasAnalysis: { type: Boolean, default: false },
+    analysis: { type: mongoose.Schema.Types.Mixed, default: null },
     moves: [GameMoveSchema],
   },
   { timestamps: true }

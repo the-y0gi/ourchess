@@ -2,17 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Chess, type Square } from 'chess.js';
+import toast from 'react-hot-toast';
 import {
   ArrowLeft,
   ArrowUpDown,
+  BarChart3,
   Check,
   Clock,
   Copy,
+  ListOrdered,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
   Trophy,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { BACKEND_URL } from '@/lib/socket';
@@ -39,10 +45,26 @@ import { SoundToggle } from '@/components/ui/SoundToggle';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { OurChessMark } from '@/components/ui/OurChessLogo';
 import { GoogleMark } from '@/components/ui/GoogleMark';
+import {
+  analyzeFullMatchWithStockfish,
+  cpToWhiteWinPercent,
+  winPercentForSide,
+  type AnalyzeGameProgress,
+} from '@/lib/analysis/coachEngine';
+import { scoreToWhiteCp, StockfishAnalyzerClient } from '@/lib/analysis/stockfishWorker';
+import {
+  CLASSIFICATION_META,
+  type EngineLine,
+  type MatchAnalysisReport,
+} from '@/lib/analysis/types';
+import { EvalBar } from '@/components/analysis/EvalBar';
+import {
+  AnalysisCoachPanel,
+  type AnalysisPanelTab,
+  type DrillMistakeItem,
+} from '@/components/analysis/AnalysisCoachPanel';
 
 const EMPTY_POSSIBLE_MOVES: string[] = [];
-const NOOP_SQUARE_CLICK = () => {};
-const NOOP_PIECE_DROP = () => false;
 
 const formatDuration = (seconds: number): string => {
   if (!seconds || seconds < 1) return '<1m';
@@ -52,8 +74,18 @@ const formatDuration = (seconds: number): string => {
   return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
 };
 
+interface ExploreStep {
+  fen: string;
+  san: string;
+  from: string;
+  to: string;
+}
+
 export function ReplayRoomClient({ matchId }: { matchId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const autoAnalyzeRequested = searchParams?.get('analyze') === '1';
+
   const {
     token,
     isAuthenticated,
@@ -78,19 +110,59 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
   const [playSpeed, setPlaySpeed] = useState<1 | 1.5 | 2>(1);
   const [copiedPgn, setCopiedPgn] = useState(false);
 
+  // Post-Game Deep Analysis State
+  const [analysis, setAnalysis] = useState<MatchAnalysisReport | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzeProgress, setAnalyzeProgress] = useState<AnalyzeGameProgress | null>(null);
+  const [showAnalysisPanel, setShowAnalysisPanel] = useState(false);
+  const [analysisTab, setAnalysisTab] = useState<AnalysisPanelTab>('coach');
+  const [sidebarView, setSidebarView] = useState<'moves' | 'analysis'>('moves');
+
+  // Sandbox "What-If" Interactive Exploration State
+  const [exploreSteps, setExploreSteps] = useState<ExploreStep[]>([]);
+  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const [exploreEval, setExploreEval] = useState<{
+    lines: EngineLine[];
+    evalCp: number;
+    mate: number | null;
+    depth: number;
+    searching: boolean;
+  } | null>(null);
+
+  // Interactive Drill Mode ("Retry Mistakes") State
+  const [drillIndex, setDrillIndex] = useState(0);
+  const [drillFeedback, setDrillFeedback] = useState<{
+    type: 'idle' | 'success' | 'retry' | 'revealed';
+    message: string;
+  }>({ type: 'idle', message: '' });
+  const [drillShowHint, setDrillShowHint] = useState(false);
+
+  const batchAbortRef = useRef<AbortController | null>(null);
+  const liveClientRef = useRef<StockfishAnalyzerClient | null>(null);
+  const liveAbortRef = useRef<AbortController | null>(null);
+  const autoStartTriggeredRef = useRef(false);
+
   useEffect(() => {
     if (!isSessionResolved || !isAuthenticated || !isAuthReady || !token || !matchId) return;
 
     const controller = new AbortController();
-    const fetchReplay = async () => {
+    const fetchReplay = async (attempt = 0) => {
       try {
         const res = await fetch(
           `${BACKEND_URL}/api/games/${encodeURIComponent(matchId)}`,
           {
             headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
             signal: controller.signal,
           }
         );
+        if (res.status === 404 && autoAnalyzeRequested && attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 650));
+          if (!controller.signal.aborted) {
+            await fetchReplay(attempt + 1);
+          }
+          return;
+        }
         const json = (await res.json()) as {
           data?: MatchReplayDetail;
           message?: string;
@@ -100,6 +172,13 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
           throw new Error(json?.message || 'Match replay not found.');
         }
         setReplay(json.data);
+        if (json.data.analysis) {
+          setAnalysis(json.data.analysis);
+          if (autoAnalyzeRequested) {
+            setShowAnalysisPanel(true);
+            setSidebarView('analysis');
+          }
+        }
         setErrorMsg(null);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -117,7 +196,15 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
     return () => {
       controller.abort();
     };
-  }, [isSessionResolved, isAuthenticated, isAuthReady, token, matchId]);
+  }, [isSessionResolved, isAuthenticated, isAuthReady, token, matchId, autoAnalyzeRequested]);
+
+  useEffect(() => {
+    return () => {
+      batchAbortRef.current?.abort();
+      liveAbortRef.current?.abort();
+      liveClientRef.current?.terminate();
+    };
+  }, []);
 
   const timeline = useMemo(
     () => buildTimelineFromMoves(replay?.moves || []),
@@ -129,9 +216,6 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
   );
   const moveHistory = useMemo(() => timeline.map((m) => m.san), [timeline]);
 
-  const isReviewing =
-    timeline.length > 0 && reviewMoveIndex !== null && reviewMoveIndex < timeline.length - 1;
-
   const effectiveIdx =
     timeline.length === 0
       ? -1
@@ -140,22 +224,87 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
       : Math.min(timeline.length - 1, Math.max(-1, reviewMoveIndex));
 
   const currentEntry = effectiveIdx >= 0 ? timeline[effectiveIdx] || null : null;
-  const displayedFen =
+  const replayFen =
     timeline.length === 0
       ? replay?.fen || STARTING_FEN
       : effectiveIdx === -1
       ? STARTING_FEN
       : currentEntry?.fen || replay?.fen || STARTING_FEN;
 
-  const displayedLastMove =
-    effectiveIdx >= 0 && currentEntry
+  const basePerspective: 'w' | 'b' = replay?.perspective === 'b' ? 'b' : 'w';
+
+  // Drill Mistakes ordered chronologically for the logged-in player
+  const drillMistakes = useMemo<DrillMistakeItem[]>(() => {
+    if (!analysis) return [];
+    const severe = analysis.moves.filter(
+      (m) =>
+        m.color === basePerspective &&
+        (m.classification === 'blunder' ||
+          m.classification === 'miss' ||
+          m.classification === 'mistake')
+    );
+    const list =
+      severe.length > 0
+        ? severe
+        : analysis.moves.filter(
+            (m) => m.color === basePerspective && m.classification === 'inaccuracy'
+          );
+    return list.map((move) => ({ move }));
+  }, [analysis, basePerspective]);
+
+  const isInDrillMode = Boolean(analysis && showAnalysisPanel && analysisTab === 'practice');
+  const activeDrillItem = isInDrillMode ? drillMistakes[drillIndex] || null : null;
+  const isExploring = exploreSteps.length > 0;
+
+  const displayedFen = useMemo(() => {
+    if (isExploring) {
+      return exploreSteps[exploreSteps.length - 1].fen;
+    }
+    if (activeDrillItem) {
+      return activeDrillItem.move.fenBefore;
+    }
+    return replayFen;
+  }, [isExploring, exploreSteps, activeDrillItem, replayFen]);
+
+  const displayedLastMove = useMemo(() => {
+    if (isExploring) {
+      const last = exploreSteps[exploreSteps.length - 1];
+      return { from: last.from, to: last.to };
+    }
+    if (activeDrillItem) {
+      return null;
+    }
+    return effectiveIdx >= 0 && currentEntry
       ? { from: currentEntry.from, to: currentEntry.to }
       : null;
+  }, [isExploring, exploreSteps, activeDrillItem, effectiveIdx, currentEntry]);
+
+  const isReviewing =
+    !isExploring &&
+    !activeDrillItem &&
+    timeline.length > 0 &&
+    reviewMoveIndex !== null &&
+    reviewMoveIndex < timeline.length - 1;
 
   const displayedBoardStatus = useMemo(
     () => inspectFenStatus(displayedFen),
     [displayedFen]
   );
+
+  // Legal possible move highlights when clicking squares during What-If Exploration or Drill
+  const interactivePossibleMoves = useMemo(() => {
+    if (!selectedSquare) return EMPTY_POSSIBLE_MOVES;
+    if (!analysis || (!showAnalysisPanel && sidebarView !== 'analysis')) {
+      return EMPTY_POSSIBLE_MOVES;
+    }
+    try {
+      const chess = new Chess(displayedFen);
+      const legal = chess.moves({ square: selectedSquare, verbose: true });
+      return legal.map((m) => m.to);
+    } catch {
+      return EMPTY_POSSIBLE_MOVES;
+    }
+  }, [selectedSquare, analysis, showAnalysisPanel, sidebarView, displayedFen]);
 
   const currentCaptured = useMemo(
     () =>
@@ -180,9 +329,18 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
     [stepSnapshots]
   );
 
+  const clearExplore = useCallback(() => {
+    liveAbortRef.current?.abort();
+    setExploreSteps([]);
+    setExploreEval(null);
+    setSelectedSquare(null);
+  }, []);
+
   const handleSelectMove = useCallback(
     (index: number) => {
       setIsAutoPlaying(false);
+      clearExplore();
+      if (analysisTab === 'practice') setAnalysisTab('coach');
       if (timeline.length === 0) return;
       soundsRef.current.unlockAudio();
       if (index >= timeline.length - 1) {
@@ -194,17 +352,25 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
         if (clamped >= 0) playSoundForMoveIndex(clamped);
       }
     },
-    [timeline.length, playSoundForMoveIndex]
+    [timeline.length, playSoundForMoveIndex, clearExplore, analysisTab]
   );
 
   const handleStepFirst = useCallback(() => {
     setIsAutoPlaying(false);
+    clearExplore();
     if (timeline.length === 0) return;
     setReviewMoveIndex(-1);
-  }, [timeline.length]);
+  }, [timeline.length, clearExplore]);
 
   const handleStepBack = useCallback(() => {
     setIsAutoPlaying(false);
+    if (isExploring) {
+      liveAbortRef.current?.abort();
+      setExploreSteps((prev) => prev.slice(0, -1));
+      setExploreEval(null);
+      setSelectedSquare(null);
+      return;
+    }
     if (timeline.length === 0) return;
     setReviewMoveIndex((curr) => {
       if (curr === null) {
@@ -212,7 +378,7 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
       }
       return Math.max(-1, curr - 1);
     });
-  }, [timeline.length]);
+  }, [timeline.length, isExploring]);
 
   const effectiveIdxRef = useRef(effectiveIdx);
   useEffect(() => {
@@ -221,6 +387,7 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
 
   const handleStepForward = useCallback(() => {
     setIsAutoPlaying(false);
+    clearExplore();
     if (timeline.length === 0) return;
     const current = effectiveIdxRef.current;
     if (current >= timeline.length - 1) return;
@@ -234,28 +401,184 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
       setReviewMoveIndex(next);
       playSoundForMoveIndex(next);
     }
-  }, [timeline.length, playSoundForMoveIndex]);
+  }, [timeline.length, playSoundForMoveIndex, clearExplore]);
 
   const handleJumpToEnd = useCallback(() => {
     setIsAutoPlaying(false);
+    clearExplore();
     setReviewMoveIndex(null);
-  }, []);
+  }, [clearExplore]);
 
   const handleToggleAutoPlay = useCallback(() => {
     if (timeline.length === 0) return;
+    clearExplore();
     soundsRef.current.unlockAudio();
     if (isAutoPlaying) {
       setIsAutoPlaying(false);
       return;
     }
-    // If currently at the final move, restart auto-playback cleanly from opening board
     if (reviewMoveIndex === null || reviewMoveIndex >= timeline.length - 1) {
       setReviewMoveIndex(-1);
     }
     setIsAutoPlaying(true);
-  }, [timeline.length, isAutoPlaying, reviewMoveIndex]);
+  }, [timeline.length, isAutoPlaying, reviewMoveIndex, clearExplore]);
 
-  // Auto-playback interval (side effects executed strictly outside setState updaters)
+  // Run Live Stockfish evaluation whenever user enters or steps inside Sandbox "What-If" mode
+  const runLiveSandboxEval = useCallback(async (fen: string) => {
+    liveAbortRef.current?.abort();
+    const controller = new AbortController();
+    liveAbortRef.current = controller;
+
+    if (!liveClientRef.current) {
+      liveClientRef.current = new StockfishAnalyzerClient();
+    }
+
+    setExploreEval((prev) => ({
+      lines: prev?.lines || [],
+      evalCp: prev?.evalCp ?? 0,
+      mate: prev?.mate ?? null,
+      depth: 0,
+      searching: true,
+    }));
+
+    try {
+      const result = await liveClientRef.current.analyzePosition(fen, {
+        depth: 14,
+        multiPv: 3,
+        moveTimeMs: 950,
+        signal: controller.signal,
+        onUpdate: (lines, currentDepth) => {
+          if (controller.signal.aborted) return;
+          const p = lines[0];
+          setExploreEval({
+            lines,
+            evalCp: scoreToWhiteCp(p?.cp ?? null, p?.mate ?? null),
+            mate: p?.mate ?? null,
+            depth: currentDepth,
+            searching: true,
+          });
+        },
+      });
+      if (!controller.signal.aborted) {
+        setExploreEval({
+          lines: result.lines,
+          evalCp: result.evalCp,
+          mate: result.mate,
+          depth: result.depth,
+          searching: false,
+        });
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        setExploreEval((prev) => (prev ? { ...prev, searching: false } : null));
+      }
+    }
+  }, []);
+
+  const persistAnalysisToBackend = useCallback(
+    async (report: MatchAnalysisReport) => {
+      if (!token || !matchId) return;
+      try {
+        await fetch(`${BACKEND_URL}/api/games/${encodeURIComponent(matchId)}/analysis`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ analysis: report }),
+        });
+      } catch {
+        // Non-blocking DB cache save; report remains active locally
+      }
+    },
+    [token, matchId]
+  );
+
+  const handleStartAnalysis = useCallback(
+    async (targetDepth = 12) => {
+      if (!replay?.moves?.length || isAnalyzing) return;
+      batchAbortRef.current?.abort();
+      const controller = new AbortController();
+      batchAbortRef.current = controller;
+
+      setIsAutoPlaying(false);
+      clearExplore();
+      setIsAnalyzing(true);
+      setAnalyzeProgress({ completed: 0, total: replay.moves.length });
+      setShowAnalysisPanel(true);
+      setSidebarView('analysis');
+      setAnalysisTab('coach');
+
+      try {
+        const winnerColor: 'w' | 'b' | null =
+          replay.userOutcome === 'draw'
+            ? null
+            : replay.userOutcome === 'win'
+            ? replay.perspective
+            : replay.perspective === 'w'
+            ? 'b'
+            : 'w';
+
+        const report = await analyzeFullMatchWithStockfish({
+          moves: replay.moves,
+          whiteElo: replay.whitePlayer?.eloRating ?? 800,
+          blackElo: replay.blackPlayer?.eloRating ?? 800,
+          winnerColor,
+          depth: targetDepth,
+          signal: controller.signal,
+          onProgress: (p) => {
+            if (!controller.signal.aborted) {
+              setAnalyzeProgress(p);
+            }
+          },
+        });
+
+        if (controller.signal.aborted) return;
+        setAnalysis(report);
+        setShowAnalysisPanel(true);
+        setSidebarView('analysis');
+        toast.success('Deep Stockfish analysis complete!');
+        void persistAnalysisToBackend(report);
+      } catch (err) {
+        if ((err as Error)?.name !== 'AbortError') {
+          toast.error('Could not complete Stockfish analysis. Please try again.');
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsAnalyzing(false);
+          setAnalyzeProgress(null);
+        }
+      }
+    },
+    [replay, isAnalyzing, clearExplore, persistAnalysisToBackend]
+  );
+
+  const handleCancelAnalysis = useCallback(() => {
+    batchAbortRef.current?.abort();
+    setIsAnalyzing(false);
+    setAnalyzeProgress(null);
+  }, []);
+
+  // Auto-run analysis when navigated from Game Over "Analyze Match" (?analyze=1) and uncached
+  useEffect(() => {
+    if (
+      autoAnalyzeRequested &&
+      replay &&
+      !replay.analysis &&
+      !analysis &&
+      !isAnalyzing &&
+      !autoStartTriggeredRef.current &&
+      replay.moves?.length > 0
+    ) {
+      autoStartTriggeredRef.current = true;
+      const timer = setTimeout(() => {
+        void handleStartAnalysis(12);
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+  }, [autoAnalyzeRequested, replay, analysis, isAnalyzing, handleStartAnalysis]);
+
+  // Auto-playback interval
   useEffect(() => {
     if (!isAutoPlaying || timeline.length === 0) return;
 
@@ -276,7 +599,7 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
     return () => clearInterval(timer);
   }, [isAutoPlaying, playSpeed, timeline.length, playSoundForMoveIndex]);
 
-  // Keyboard shortcuts matching GameRoomClient + Space for Play/Pause
+  // Keyboard shortcuts
   useEffect(() => {
     if (!replay) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -301,6 +624,273 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [replay, handleStepBack, handleStepForward, handleStepFirst, handleJumpToEnd, handleToggleAutoPlay]);
 
+  // Interactive What-If / Drill Board Handlers
+  const attemptInteractiveMove = useCallback(
+    (from: Square, to: Square, promotion = 'q'): boolean => {
+      if (!analysis || (!showAnalysisPanel && sidebarView !== 'analysis')) return false;
+      soundsRef.current.unlockAudio();
+
+      // Drill Mode ("Retry Mistakes"): grade candidate move against Stockfish best & top lines!
+      if (activeDrillItem) {
+        const sim = new Chess(activeDrillItem.move.fenBefore);
+        try {
+          const played = sim.move({ from, to, promotion });
+          if (!played) return false;
+          const playedUci = `${played.from}${played.to}${played.promotion || ''}`;
+          const targetMove = activeDrillItem.move;
+          const isExactBest =
+            playedUci === targetMove.bestMoveUci ||
+            playedUci.slice(0, 4) === targetMove.bestMoveUci.slice(0, 4);
+
+          const matchedLine = targetMove.topLines.find(
+            (l) => l.firstMoveUci === playedUci || l.firstMoveUci.slice(0, 4) === playedUci.slice(0, 4)
+          );
+          const beforeMoverWin = winPercentForSide(
+            targetMove.winPctBefore,
+            targetMove.color
+          );
+          const matchedLineWhiteWin = matchedLine
+            ? cpToWhiteWinPercent(scoreToWhiteCp(matchedLine.cp, matchedLine.mate), matchedLine.mate)
+            : null;
+          const matchedWinLoss =
+            matchedLineWhiteWin !== null
+              ? beforeMoverWin - winPercentForSide(matchedLineWhiteWin, targetMove.color)
+              : 99;
+
+          setSelectedSquare(null);
+          if (isExactBest || matchedWinLoss <= 2.5) {
+            soundsRef.current.playCheck();
+            setDrillFeedback({
+              type: 'success',
+              message: `Nailed it! ${played.san} holds the advantage cleanly (Engine best: ${targetMove.bestMoveSan}).`,
+            });
+            return false; // Keep puzzle reset cleanly while showing green solved arrow!
+          }
+          setDrillFeedback({
+            type: 'retry',
+            message: `${played.san} misses the cleanest shot. Scan forcing checks, captures, or threats!`,
+          });
+          return false;
+        } catch {
+          return false;
+        }
+      }
+
+      // What-If Sandbox Variation Exploration
+      const sim = new Chess(displayedFen);
+      try {
+        const moveObj = sim.move({ from, to, promotion });
+        if (!moveObj) return false;
+
+        if (sim.isCheckmate()) soundsRef.current.playCheckmate();
+        else if (sim.isCheck()) soundsRef.current.playCheck();
+        else if (moveObj.captured) soundsRef.current.playCapture();
+        else soundsRef.current.playMove();
+
+        const nextFen = sim.fen();
+        setSelectedSquare(null);
+        setExploreSteps((prev) => [
+          ...prev,
+          { fen: nextFen, san: moveObj.san, from: moveObj.from, to: moveObj.to },
+        ]);
+        void runLiveSandboxEval(nextFen);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [analysis, showAnalysisPanel, sidebarView, activeDrillItem, displayedFen, runLiveSandboxEval]
+  );
+
+  const handleBoardPieceDrop = useCallback(
+    (sourceSquare: Square, targetSquare: Square, piece: string) => {
+      const promo =
+        piece.toLowerCase().endsWith('p') && (targetSquare[1] === '8' || targetSquare[1] === '1')
+          ? 'q'
+          : undefined;
+      return attemptInteractiveMove(sourceSquare, targetSquare, promo);
+    },
+    [attemptInteractiveMove]
+  );
+
+  const handleBoardSquareClick = useCallback(
+    (square: Square) => {
+      if (!analysis || (!showAnalysisPanel && sidebarView !== 'analysis')) return;
+      if (selectedSquare && interactivePossibleMoves.includes(square)) {
+        attemptInteractiveMove(selectedSquare, square, 'q');
+        return;
+      }
+      const board = new Chess(displayedFen);
+      const pieceOnSq = board.get(square);
+      if (pieceOnSq && pieceOnSq.color === board.turn()) {
+        setSelectedSquare((prev) => (prev === square ? null : square));
+      } else {
+        setSelectedSquare(null);
+      }
+    },
+    [
+      analysis,
+      showAnalysisPanel,
+      sidebarView,
+      selectedSquare,
+      interactivePossibleMoves,
+      attemptInteractiveMove,
+      displayedFen,
+    ]
+  );
+
+  const handlePlaySandboxUci = useCallback(
+    (uci: string) => {
+      if (!uci || uci.length < 4 || analysisTab !== 'coach') return;
+      clearExplore();
+      if (effectiveIdx >= 0 && analysis) {
+        const targetMove = analysis.moves[effectiveIdx];
+        if (targetMove) {
+          const sim = new Chess(targetMove.fenBefore);
+          try {
+            const moveObj = sim.move({
+              from: uci.slice(0, 2),
+              to: uci.slice(2, 4),
+              promotion: uci.length > 4 ? uci[4] : undefined,
+            });
+            if (moveObj) {
+              const nextFen = sim.fen();
+              setReviewMoveIndex(effectiveIdx - 1);
+              setExploreSteps([
+                { fen: nextFen, san: moveObj.san, from: moveObj.from, to: moveObj.to },
+              ]);
+              void runLiveSandboxEval(nextFen);
+            }
+          } catch {
+            // Ignore malformed engine UCI preview
+          }
+        }
+      }
+    },
+    [clearExplore, effectiveIdx, analysis, analysisTab, runLiveSandboxEval]
+  );
+
+  const activeAnalyzedMove =
+    analysis && !isExploring && !activeDrillItem && effectiveIdx >= 0
+      ? analysis.moves[effectiveIdx] || null
+      : null;
+
+  // Build move classification icons for algebraic notation log
+  const moveBadges = useMemo(() => {
+    if (!analysis) return undefined;
+    const map: Record<
+      number,
+      { classification: MatchAnalysisReport['moves'][number]['classification']; textClass: string }
+    > = {};
+    for (const m of analysis.moves) {
+      if (m.classification === 'good' || m.classification === 'excellent') continue;
+      const meta = CLASSIFICATION_META[m.classification];
+      map[m.ply] = { classification: m.classification, textClass: meta.textClass };
+    }
+    return map;
+  }, [analysis]);
+
+  // Eval Bar values for active position
+  const activeEvalState = useMemo(() => {
+    if (isExploring && exploreEval) {
+      return { cp: exploreEval.evalCp, mate: exploreEval.mate };
+    }
+    if (activeDrillItem) {
+      return {
+        cp: activeDrillItem.move.evalBeforeCp,
+        mate: activeDrillItem.move.mateBefore,
+      };
+    }
+    if (activeAnalyzedMove) {
+      return {
+        cp: activeAnalyzedMove.evalAfterCp,
+        mate: activeAnalyzedMove.mateAfter,
+      };
+    }
+    if (analysis && effectiveIdx === -1 && analysis.moves[0]) {
+      return {
+        cp: analysis.moves[0].evalBeforeCp,
+        mate: analysis.moves[0].mateBefore,
+      };
+    }
+    return { cp: 0, mate: null };
+  }, [isExploring, exploreEval, activeDrillItem, activeAnalyzedMove, analysis, effectiveIdx]);
+
+  // Board arrows (Best Move arrow on mistakes/inaccuracies/drills + Sandbox reply)
+  const boardArrows = useMemo(() => {
+    const list: Array<{ startSquare: string; endSquare: string; color: string }> = [];
+    const exploreBestUci = exploreEval?.lines?.[0]?.firstMoveUci;
+    if (isExploring && exploreBestUci && exploreBestUci.length >= 4) {
+      list.push({
+        startSquare: exploreBestUci.slice(0, 2),
+        endSquare: exploreBestUci.slice(2, 4),
+        color: '#3b82f6',
+      });
+      return list;
+    }
+    if (activeDrillItem) {
+      if (
+        drillFeedback.type === 'success' ||
+        drillFeedback.type === 'revealed'
+      ) {
+        const uci = activeDrillItem.move.bestMoveUci;
+        if (uci.length >= 4) {
+          list.push({
+            startSquare: uci.slice(0, 2),
+            endSquare: uci.slice(2, 4),
+            color: '#10b981',
+          });
+        }
+      }
+      return list;
+    }
+    if (
+      activeAnalyzedMove &&
+      activeAnalyzedMove.bestMoveUci.length >= 4 &&
+      activeAnalyzedMove.bestMoveUci.slice(0, 4) !==
+        `${activeAnalyzedMove.from}${activeAnalyzedMove.to}`
+    ) {
+      const showArrow =
+        activeAnalyzedMove.classification === 'inaccuracy' ||
+        activeAnalyzedMove.classification === 'mistake' ||
+        activeAnalyzedMove.classification === 'miss' ||
+        activeAnalyzedMove.classification === 'blunder';
+      if (showArrow) {
+        list.push({
+          startSquare: activeAnalyzedMove.bestMoveUci.slice(0, 2),
+          endSquare: activeAnalyzedMove.bestMoveUci.slice(2, 4),
+          color: '#10b981',
+        });
+      }
+    }
+    return list;
+  }, [isExploring, exploreEval, activeDrillItem, drillFeedback.type, activeAnalyzedMove]);
+
+  // Square corner badge for active move classification & drill hints
+  const squareBadge = useMemo(() => {
+    if (!activeAnalyzedMove || !analysis) return null;
+    const meta = CLASSIFICATION_META[activeAnalyzedMove.classification];
+    return {
+      square: activeAnalyzedMove.to,
+      classification: activeAnalyzedMove.classification,
+      bgColor: meta.badgeBg,
+      label: meta.label,
+    };
+  }, [activeAnalyzedMove, analysis]);
+
+  const extraSquareStyles = useMemo(() => {
+    if (activeDrillItem && drillShowHint && activeDrillItem.move.bestMoveUci.length >= 2) {
+      const origin = activeDrillItem.move.bestMoveUci.slice(0, 2);
+      return {
+        [origin]: {
+          backgroundColor: 'rgba(212, 255, 0, 0.45)',
+          boxShadow: 'inset 0 0 0 2px #d4ff00',
+        },
+      };
+    }
+    return undefined;
+  }, [activeDrillItem, drillShowHint]);
+
   if (!isSessionResolved) {
     return <MatchRoomLoader />;
   }
@@ -313,9 +903,9 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
           style={{ boxShadow: 'var(--card-shadow)' }}
         >
           <Trophy className="w-8 h-8 text-[var(--lime-text)] mx-auto" />
-          <h1 className="text-xl font-black">Sign in to Watch Match Replay</h1>
+          <h1 className="text-xl font-black">Sign in for Replay &amp; Deep Analysis</h1>
           <p className="text-xs font-medium text-[var(--text-muted)]">
-            Match replays are saved privately to your Google account.
+            Match replays and deep Stockfish game reviews are exclusive to signed-in Google accounts.
           </p>
           <div className="flex flex-col gap-2">
             <button
@@ -368,7 +958,6 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
     );
   }
 
-  const basePerspective: 'w' | 'b' = replay.perspective === 'b' ? 'b' : 'w';
   const orientation: 'w' | 'b' = flipped
     ? basePerspective === 'w'
       ? 'b'
@@ -408,7 +997,11 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
     setTimeout(() => setCopiedPgn(false), 2000);
   };
 
-  const reviewLabel = !isReviewing
+  const reviewLabel = isExploring
+    ? 'What-If Exploration'
+    : activeDrillItem
+    ? `Practice Mistake (${drillIndex + 1}/${drillMistakes.length})`
+    : !isReviewing
     ? undefined
     : reviewMoveIndex === -1
     ? 'Opening Board'
@@ -418,10 +1011,68 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
 
   const cardAlignWidth = 'chess-hud-match-width px-2 sm:px-0 mx-auto';
   const dockInnerWidth = 'chess-hud-match-width mx-auto';
+  const analysisPanelOpen = Boolean(analysis && showAnalysisPanel);
+
+  const renderCoachPanel = () =>
+    analysis ? (
+      <AnalysisCoachPanel
+        report={analysis}
+        activeMove={activeAnalyzedMove}
+        activePly={effectiveIdx}
+        perspective={basePerspective}
+        whiteName={whiteInfo.username}
+        blackName={blackInfo.username}
+        tab={analysisTab}
+        onTabChange={(nextTab) => {
+          clearExplore();
+          setAnalysisTab(nextTab);
+          if (nextTab === 'practice') {
+            setDrillIndex(0);
+            setDrillFeedback({ type: 'idle', message: '' });
+            setDrillShowHint(false);
+          }
+        }}
+        onSelectPly={(ply) => handleSelectMove(ply)}
+        isExploring={isExploring}
+        exploreSanPath={exploreSteps.map((s) => s.san)}
+        exploreEval={exploreEval}
+        onResetExplore={clearExplore}
+        onPlaySandboxUci={handlePlaySandboxUci}
+        drillMistakes={drillMistakes}
+        drillIndex={drillIndex}
+        drillFeedback={drillFeedback}
+        drillShowHint={drillShowHint}
+        onStartDrillAt={(idx) => {
+          setDrillIndex(idx);
+          setDrillFeedback({ type: 'idle', message: '' });
+          setDrillShowHint(false);
+        }}
+        onDrillHint={() => setDrillShowHint(true)}
+        onDrillReveal={() => {
+          if (!activeDrillItem) return;
+          setDrillFeedback({
+            type: 'revealed',
+            message: `Best move was ${activeDrillItem.move.bestMoveSan}: ${activeDrillItem.move.coachExplanation}`,
+          });
+        }}
+        onNextDrill={() => {
+          if (drillMistakes.length === 0) return;
+          setDrillIndex((prev) => (prev + 1) % drillMistakes.length);
+          setDrillFeedback({ type: 'idle', message: '' });
+          setDrillShowHint(false);
+        }}
+        onReanalyzeDeep={() => void handleStartAnalysis(16)}
+        isReanalyzing={isAnalyzing}
+      />
+    ) : null;
 
   return (
-    <div className="min-h-[100dvh] chess-room-shell bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200">
-      {/* Studio Header Bar (matches GameRoomClient) */}
+    <div
+      className={`min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] flex flex-col font-sans transition-colors duration-200 ${
+        analysisPanelOpen ? 'min-[900px]:h-[100dvh] min-[900px]:overflow-hidden' : 'chess-room-shell'
+      }`}
+    >
+      {/* Studio Header Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md shrink-0">
         <div className="max-w-[1280px] w-full mx-auto px-2 sm:px-5 py-1 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
@@ -437,7 +1088,7 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
             <OurChessMark className="w-6 h-6 sm:w-8 sm:h-8 shrink-0" />
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <span className="font-extrabold text-xs sm:text-sm tracking-tight truncate">
-                Replay #{replay.roomId}
+                {analysis ? 'Analysis' : 'Replay'} #{replay.roomId}
               </span>
               <span
                 className={`text-[10px] sm:text-xs font-black uppercase px-2 sm:px-2.5 py-0.5 rounded-full border shrink-0 ${outcomeBadge.cls}`}
@@ -456,6 +1107,56 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Deep Stockfish Analysis Trigger / Progress */}
+            {isAnalyzing ? (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--lime-dim)] border border-[var(--lime-btn-border)]/60 text-[11px] font-black text-[var(--lime-text)]">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>
+                  {analyzeProgress
+                    ? `${analyzeProgress.completed}/${analyzeProgress.total}`
+                    : 'Starting...'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCancelAnalysis}
+                  title="Cancel analysis"
+                  className="ml-0.5 p-0.5 rounded hover:bg-black/15 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ) : !analysis ? (
+              replay.moves.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleStartAnalysis(12)}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#d4ff00] hover:bg-[#c5ee00] border border-[var(--lime-btn-border)] text-zinc-950 font-black text-[11px] shadow-xs cursor-pointer transition-colors"
+                >
+                  <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="max-[420px]:hidden">Analyze</span>
+                  <span className="hidden sm:inline">Match</span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !showAnalysisPanel;
+                  setShowAnalysisPanel(next);
+                  setSidebarView(next ? 'analysis' : 'moves');
+                  if (!next) clearExplore();
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] font-black cursor-pointer transition-colors ${
+                  analysisPanelOpen
+                    ? 'bg-[#d4ff00] text-zinc-950 border-[var(--lime-btn-border)]'
+                    : 'bg-[var(--surface-hover)] text-[var(--text)] border-[var(--border)] hover:border-[var(--lime-btn-border)]'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                <span>{analysisPanelOpen ? 'Coach On' : 'Review'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setFlipped((prev) => !prev)}
@@ -471,7 +1172,7 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
                 type="button"
                 onClick={handleCopyPgn}
                 title="Copy PGN"
-                className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[11px] font-bold text-[var(--text)] flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="max-sm:hidden p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-[var(--surface-hover)] hover:border-[var(--lime-btn-border)] border border-[var(--border)] text-[11px] font-bold text-[var(--text)] flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 {copiedPgn ? (
                   <>
@@ -493,8 +1194,8 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
         </div>
       </header>
 
-      {/* Main Replay Stage: Identical responsive proportions to live GameRoomClient */}
-      <main className="flex-1 min-h-0 w-full max-w-[1260px] mx-auto flex flex-col min-[900px]:grid min-[900px]:grid-cols-[auto_325px] lg:grid-cols-[auto_365px] xl:grid-cols-[auto_395px] min-[900px]:justify-center min-[900px]:items-center min-[900px]:gap-5 lg:gap-7 min-[900px]:px-5 min-[900px]:py-2">
+      {/* Main Replay & Analysis Stage */}
+      <main className="flex-1 min-h-0 w-full max-w-[1260px] mx-auto flex flex-col min-[900px]:grid min-[900px]:grid-cols-[auto_335px] lg:grid-cols-[auto_380px] xl:grid-cols-[auto_410px] min-[900px]:justify-center min-[900px]:items-center min-[900px]:gap-5 lg:gap-7 min-[900px]:px-5 min-[900px]:py-2">
         {/* Mobile Top Clickable Move Strip */}
         <MobileMoveStrip
           moves={moveHistory}
@@ -504,8 +1205,29 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
           endLabel="Final"
         />
 
-        {/* Hero Chessboard */}
-        <div className="order-2 my-1 sm:my-1.5 min-[900px]:my-0 min-[900px]:order-1 min-[900px]:col-start-1 flex items-center justify-center shrink-0">
+        {/* Hero Chessboard + Desktop Vertical Eval Bar */}
+        <div className="order-2 my-1 sm:my-1.5 min-[900px]:my-0 min-[900px]:order-1 min-[900px]:col-start-1 flex flex-col min-[900px]:flex-row items-center justify-center gap-1.5 sm:gap-2.5 shrink-0">
+          {analysis && (
+            <>
+              <div className="hidden min-[900px]:flex chess-studio-sidebar py-0.5">
+                <EvalBar
+                  evalCp={activeEvalState.cp}
+                  mate={activeEvalState.mate}
+                  orientation={orientation}
+                  variant="vertical"
+                />
+              </div>
+              <div className="min-[900px]:hidden chess-hud-match-width px-2 sm:px-0">
+                <EvalBar
+                  evalCp={activeEvalState.cp}
+                  mate={activeEvalState.mate}
+                  orientation={orientation}
+                  variant="horizontal"
+                />
+              </div>
+            </>
+          )}
+
           <ChessBoardContainer
             fen={displayedFen}
             playerColor={orientation}
@@ -515,13 +1237,18 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
             lastMove={displayedLastMove}
             isReviewing={isReviewing}
             reviewLabel={reviewLabel}
-            reviewActionLabel="Final"
-            onJumpToLive={handleJumpToEnd}
-            possibleMoves={EMPTY_POSSIBLE_MOVES}
-            selectedSquare={null}
-            onPieceDrop={NOOP_PIECE_DROP}
-            onSquareClick={NOOP_SQUARE_CLICK}
+            reviewActionLabel={isExploring ? 'Match' : 'Final'}
+            onJumpToLive={isExploring ? clearExplore : handleJumpToEnd}
+            possibleMoves={interactivePossibleMoves}
+            selectedSquare={selectedSquare}
+            onPieceDrop={handleBoardPieceDrop}
+            onSquareClick={handleBoardSquareClick}
             enable3DCapture={false}
+            boardArrows={boardArrows}
+            squareBadge={squareBadge}
+            extraSquareStyles={extraSquareStyles}
+            allowInteractiveExplore={Boolean(analysis && (analysisPanelOpen || sidebarView === 'analysis'))}
+            allowExploreColor={activeDrillItem ? activeDrillItem.move.color : 'both'}
           />
         </div>
 
@@ -537,7 +1264,11 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
               eloRating={topPlayer.eloRating}
               eloDelta={replay.isRated ? topPlayer.eloDelta : null}
               replayRightBadge={
-                winnerColor === topColor ? 'Winner' : undefined
+                winnerColor === topColor
+                  ? 'Winner'
+                  : analysis
+                  ? `${(topColor === 'w' ? analysis.white.overall : analysis.black.overall)}%`
+                  : undefined
               }
               replaySubtext={`${topColor === 'w' ? 'White' : 'Black'} · ${replay.timeControl.label}`}
               isTurn={displayedBoardStatus.turn === topColor && effectiveIdx < timeline.length - 1}
@@ -556,22 +1287,74 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
             </div>
           </div>
 
-          {/* Center Move Sheet (Desktop/Laptop) */}
+          {/* Center Panel (Desktop): Moves vs Deep Stockfish Coach Toggle */}
           <div className="hidden min-[900px]:flex min-[900px]:flex-col min-[900px]:flex-1 min-[900px]:min-h-0 min-[900px]:order-2">
-            <MoveHistoryPanel
-              moves={moveHistory}
-              gameStatus={replay.status}
-              activePlayerColor={displayedBoardStatus.turn}
-              userRole={replay.perspective}
-              activeMoveIndex={reviewMoveIndex}
-              onSelectMove={handleSelectMove}
-              onFirst={handleStepFirst}
-              onBack={handleStepBack}
-              onForward={handleStepForward}
-              onLive={handleJumpToEnd}
-              endLabel="Final"
-              customStatusText={replay.reason || replay.status}
-            />
+            {analysis && (
+              <div className="grid grid-cols-2 gap-1 p-1.5 border-b border-[var(--border)] bg-[var(--bg)]/60 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarView('analysis');
+                    setShowAnalysisPanel(true);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                    sidebarView === 'analysis'
+                      ? 'bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/50'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Analysis Coach</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarView('moves');
+                    if (analysisTab === 'practice') setAnalysisTab('coach');
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                    sidebarView === 'moves'
+                      ? 'bg-[var(--lime-dim)] text-[var(--lime-text)] border border-[var(--lime-btn-border)]/50'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <ListOrdered className="w-3.5 h-3.5" />
+                  <span>Move Sheet</span>
+                </button>
+              </div>
+            )}
+
+            {analysis && sidebarView === 'analysis' ? (
+              <div className="flex-1 min-h-0 flex flex-col">
+                <div className="flex-1 min-h-0">{renderCoachPanel()}</div>
+                <MoveNavToolbar
+                  totalMoves={moveHistory.length}
+                  activeMoveIndex={reviewMoveIndex}
+                  onFirst={handleStepFirst}
+                  onBack={handleStepBack}
+                  onForward={handleStepForward}
+                  onLive={handleJumpToEnd}
+                  variant="desktop"
+                  endLabel="Final"
+                />
+              </div>
+            ) : (
+              <MoveHistoryPanel
+                moves={moveHistory}
+                gameStatus={replay.status}
+                activePlayerColor={displayedBoardStatus.turn}
+                userRole={replay.perspective}
+                activeMoveIndex={reviewMoveIndex}
+                onSelectMove={handleSelectMove}
+                onFirst={handleStepFirst}
+                onBack={handleStepBack}
+                onForward={handleStepForward}
+                onLive={handleJumpToEnd}
+                endLabel="Final"
+                customStatusText={replay.reason || replay.status}
+                moveBadges={moveBadges}
+              />
+            )}
           </div>
 
           {/* Replay Playback Controls Deck */}
@@ -687,7 +1470,11 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
               eloRating={bottomPlayer.eloRating}
               eloDelta={replay.isRated ? bottomPlayer.eloDelta : null}
               replayRightBadge={
-                winnerColor === bottomColor ? 'Winner' : undefined
+                winnerColor === bottomColor
+                  ? 'Winner'
+                  : analysis
+                  ? `${(bottomColor === 'w' ? analysis.white.overall : analysis.black.overall)}%`
+                  : undefined
               }
               replaySubtext={`${bottomColor === 'w' ? 'White' : 'Black'} · ${replay.timeControl.label}`}
               isTurn={displayedBoardStatus.turn === bottomColor && effectiveIdx < timeline.length - 1}
@@ -699,6 +1486,15 @@ export function ReplayRoomClient({ matchId }: { matchId: string }) {
             />
           </div>
         </div>
+
+        {/* Mobile Scrollable Coach / Report / Practice Panel when Analysis Toggle is Active */}
+        {analysisPanelOpen && analysis && (
+          <div className="order-5 min-[900px]:hidden chess-hud-match-width px-2 pb-6">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden shadow-lg">
+              {renderCoachPanel()}
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

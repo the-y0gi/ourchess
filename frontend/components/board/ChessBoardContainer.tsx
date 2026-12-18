@@ -9,6 +9,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { GoogleMark } from '@/components/ui/GoogleMark';
 import type { CaptureEvent, CheckmateShowcaseEvent } from '@/components/3d/CaptureShowdown';
 import { CaptureShowdown } from '@/components/3d/CaptureShowdown';
+import { ClassificationIcon } from '@/components/analysis/ClassificationIcon';
+import type { MoveClassification } from '@/lib/analysis/types';
 
 export interface BoardGameOverInfo {
   status: string;
@@ -85,6 +87,16 @@ interface ChessBoardContainerProps {
   isGuestSession?: boolean;
   onSignInToSave?: () => void;
   gameOverExtraSlot?: ReactNode;
+  boardArrows?: Array<{ startSquare: string; endSquare: string; color: string }>;
+  squareBadge?: {
+    square: string;
+    classification: MoveClassification;
+    bgColor: string;
+    label: string;
+  } | null;
+  extraSquareStyles?: Record<string, React.CSSProperties>;
+  allowInteractiveExplore?: boolean;
+  allowExploreColor?: 'w' | 'b' | 'both';
 }
 
 export const ChessBoardContainer = ({
@@ -119,6 +131,11 @@ export const ChessBoardContainer = ({
   isGuestSession = false,
   onSignInToSave,
   gameOverExtraSlot,
+  boardArrows,
+  squareBadge = null,
+  extraSquareStyles,
+  allowInteractiveExplore = false,
+  allowExploreColor = 'both',
 }: ChessBoardContainerProps) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -178,7 +195,13 @@ export const ChessBoardContainer = ({
       };
     }
 
-    if (!isReviewing) {
+    if (extraSquareStyles) {
+      for (const [sq, extraStyle] of Object.entries(extraSquareStyles)) {
+        styles[sq] = { ...styles[sq], ...extraStyle };
+      }
+    }
+
+    if (!isReviewing || allowInteractiveExplore) {
       possibleMoves.forEach((sq) => {
         if (occupiedSquares.has(sq)) {
           styles[sq] = {
@@ -195,46 +218,103 @@ export const ChessBoardContainer = ({
     }
 
     return styles;
-  }, [fen, isCheck, hasActive3D, turn, lastMove, isReviewing, selectedSquare, possibleMoves, isDark]);
+  }, [
+    fen,
+    isCheck,
+    hasActive3D,
+    turn,
+    lastMove,
+    isReviewing,
+    selectedSquare,
+    possibleMoves,
+    isDark,
+    extraSquareStyles,
+    allowInteractiveExplore,
+  ]);
+
+  const badgeOverlayCoords = useMemo(() => {
+    if (!squareBadge?.square || squareBadge.square.length < 2) return null;
+    const fileIdx = 'abcdefgh'.indexOf(squareBadge.square[0].toLowerCase());
+    const rankNum = Number(squareBadge.square[1]);
+    if (fileIdx < 0 || !Number.isInteger(rankNum) || rankNum < 1 || rankNum > 8) return null;
+    const rankIdxFromTop = 8 - rankNum; // 0 = rank 8, 7 = rank 1
+    const col = boardOrientation === 'black' ? 7 - fileIdx : fileIdx;
+    const row = boardOrientation === 'black' ? 7 - rankIdxFromTop : rankIdxFromTop;
+    return {
+      leftPct: (col + 1) * 12.5,
+      topPct: row * 12.5,
+    };
+  }, [squareBadge, boardOrientation]);
+
+  const canInteractBoard = allowInteractiveExplore
+    ? !hasActive3D
+    : !isReviewing && !hasActive3D && playerColor !== 'spectator' && isGameActive;
 
   return (
     <div
       className="chess-arena-board relative rounded-none sm:rounded-2xl overflow-hidden border-y sm:border border-[var(--border)] bg-[var(--surface)] shadow-md aspect-square mx-auto p-0.5 sm:p-1.5 transition-colors duration-200 touch-none select-none"
     >
-      <Chessboard
-        options={{
-          id: 'live-match-board',
-          position: fen,
-          boardOrientation,
-          pieces: customNeoPieces,
-          dragActivationDistance: 6,
-          canDragPiece: ({ piece }) =>
-            !isReviewing &&
-            !hasActive3D &&
-            isGameActive &&
-            playerColor !== 'spectator' &&
-            turn === playerColor &&
-            piece.pieceType.startsWith(playerColor),
-          onPieceDrop: ({ piece, sourceSquare, targetSquare }) => {
-            if (isReviewing || !targetSquare || hasActive3D) return false;
-            return onPieceDrop(sourceSquare as Square, targetSquare as Square, piece.pieceType);
-          },
-          onSquareClick: ({ square }) => {
-            if (isReviewing || hasActive3D) return;
-            onSquareClick(square as Square);
-          },
-          squareStyles: customSquareStyles,
-          boardStyle: {
-            borderRadius: '6px',
-            overflow: 'hidden',
-          },
-          darkSquareStyle: { backgroundColor: darkSquareColor },
-          lightSquareStyle: { backgroundColor: lightSquareColor },
-          animationDurationInMs: 200,
-          allowDragging:
-            !isReviewing && !hasActive3D && playerColor !== 'spectator' && isGameActive,
-        }}
-      />
+      <div className="relative w-full h-full">
+        <Chessboard
+          options={{
+            id: 'live-match-board',
+            position: fen,
+            boardOrientation,
+            pieces: customNeoPieces,
+            dragActivationDistance: 6,
+            allowDrawingArrows: true,
+            arrows: boardArrows,
+            canDragPiece: ({ piece }) => {
+              if (!canInteractBoard) return false;
+              if (allowInteractiveExplore) {
+                return allowExploreColor === 'both'
+                  ? piece.pieceType.startsWith(turn)
+                  : piece.pieceType.startsWith(allowExploreColor) && turn === allowExploreColor;
+              }
+              return (
+                playerColor !== 'spectator' &&
+                turn === playerColor &&
+                piece.pieceType.startsWith(playerColor)
+              );
+            },
+            onPieceDrop: ({ piece, sourceSquare, targetSquare }) => {
+              if (!canInteractBoard || !targetSquare) return false;
+              return onPieceDrop(sourceSquare as Square, targetSquare as Square, piece.pieceType);
+            },
+            onSquareClick: ({ square }) => {
+              if (!canInteractBoard) return;
+              onSquareClick(square as Square);
+            },
+            squareStyles: customSquareStyles,
+            boardStyle: {
+              borderRadius: '6px',
+              overflow: 'hidden',
+            },
+            darkSquareStyle: { backgroundColor: darkSquareColor },
+            lightSquareStyle: { backgroundColor: lightSquareColor },
+            animationDurationInMs: 200,
+            allowDragging: canInteractBoard,
+          }}
+        />
+
+        {squareBadge && badgeOverlayCoords && !hasActive3D && (
+          <div
+            title={`${squareBadge.label} (${squareBadge.square})`}
+            style={{
+              left: `${badgeOverlayCoords.leftPct}%`,
+              top: `${badgeOverlayCoords.topPct}%`,
+              backgroundColor: squareBadge.bgColor,
+            }}
+            className="pointer-events-none absolute z-[15] -translate-x-[82%] translate-y-[12%] w-[19px] h-[19px] sm:w-[22px] sm:h-[22px] rounded-full border-[1.5px] border-[var(--surface)] text-white flex items-center justify-center shadow-md leading-none"
+          >
+            <ClassificationIcon
+              classification={squareBadge.classification}
+              className="w-2.5 h-2.5 sm:w-3 sm:h-3"
+              strokeWidth={2.75}
+            />
+          </div>
+        )}
+      </div>
 
       {/* Non-Blocking Move Review Indicator Pill with One-Tap Live Return */}
       {isReviewing && !hasActive3D && (

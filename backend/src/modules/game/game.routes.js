@@ -7,6 +7,7 @@ const router = Router();
 router.get('/history', requireRegisteredUser, GameController.getHistory);
 router.get('/paused', requireRegisteredUser, GameController.getPausedGames);
 router.delete('/paused/:matchId', requireRegisteredUser, GameController.discardPausedGame);
+router.put('/:matchId/analysis', requireRegisteredUser, GameController.saveAnalysis);
 router.get('/:matchId', requireRegisteredUser, GameController.getReplay);
 
 export default router;
