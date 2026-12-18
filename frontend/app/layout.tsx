@@ -6,6 +6,13 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { AppAuthProvider } from '@/context/AuthContext';
 import { FriendsProvider } from '@/context/FriendsContext';
 import { PwaServiceWorker } from '@/components/pwa/PwaSupport';
+import {
+  SEO_KEYWORDS,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TAGLINE,
+  SITE_URL,
+} from '@/lib/seo/siteConfig';
 
 const urbanist = Urbanist({
   subsets: ['latin'],
@@ -31,26 +38,72 @@ export const viewport: Viewport = {
   ],
 };
 
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const bingVerification = process.env.NEXT_PUBLIC_BING_VERIFICATION?.trim();
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://ourchess.vercel.app'),
-  applicationName: 'Our Chess',
-  title: 'Our Chess. — Real-Time Voice Chess & 3D Showdowns',
-  description:
-    'Our Chess. is a high-contrast modern chess arena with Urbanist typography, Acid-Lime aesthetics, WebRTC real-time voice banter, and 3D spiral piece showdowns.',
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
+  title: {
+    default: `${SITE_NAME} — ${SITE_TAGLINE}`,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  keywords: SEO_KEYWORDS,
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: 'Games',
+  alternates: {
+    canonical: '/',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-video-preview': -1,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
+  },
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
-    title: 'Our Chess',
+    title: SITE_NAME,
     statusBarStyle: 'black-translucent',
   },
   formatDetection: {
     telephone: false,
   },
   openGraph: {
-    title: 'Our Chess. — Real-Time Voice Chess & 3D Showdowns',
+    type: 'website',
+    locale: 'en_US',
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
     description:
-      'Play bold chess with friends, talk live over WebRTC voice chat, and witness every capture in 0.16x 3D slow-motion.',
-    images: ['/our-chess-logo.png'],
+      'Play free online chess with friends, talk live with built-in voice chat, watch 0.16x 3D capture battles, and review games with Stockfish 19.',
+    images: [
+      {
+        url: '/opengraph-image',
+        width: 1200,
+        height: 630,
+        alt: 'Our Chess — Live Voice Chess, 3D Capture Showdowns & Stockfish 19 Game Review',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
+    description:
+      'Play free online chess with built-in voice chat, 0.16x 3D capture battles, and free Stockfish 19 game reviews.',
+    images: ['/twitter-image'],
+  },
+  verification: {
+    ...(googleVerification ? { google: googleVerification } : {}),
+    ...(bingVerification ? { other: { 'msvalidate.01': bingVerification } } : {}),
   },
 };
 

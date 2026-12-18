@@ -1,0 +1,23 @@
+# Our Chess
+
+> Our Chess (https://ourchess.vercel.app) is a free online multiplayer chess platform for instant 1v1 matches with friends and global matchmaking, featuring built-in live voice chat, 0.16x slow-motion 3D capture battles, live spectator rooms, tactical chess puzzles, and free Stockfish 19 game analysis.
+
+## Core Features
+- **Free Online Multiplayer Chess:** Instant 1v1 matchmaking and 1-click private friend rooms right in desktop and mobile browsers (no download required; play immediately as a guest or sign in with Google).
+- **Time Controls:** 1 min Bullet, 3 min Blitz, 5 min Blitz, 10 min Rapid, and 15 min | 10s Rapid with separate Bullet, Blitz, and Rapid ratings.
+- **Built-In Live Voice Chat:** Talk live with your opponent directly inside match rooms with 1-click mute/unmute and speaking indicators.
+- **0.16x 3D Capture Battles:** Interactive slow-motion 3D capture and checkmate showdowns (can be turned on or off anytime).
+- **Live Spectators & Chat:** Friends can watch live matches via spectator links or the Watch Live feed with real-time clocks, match chat, and king reactions.
+- **Free Stockfish 19 Analyzer & Coach:** Free game and position analyzer showing move accuracy, blunder checks, best moves, and opening names.
+
+## Key Public Pages
+- [Home & Instant Play Arena](https://ourchess.vercel.app/): Play Quick Match, Create Private Room, Watch Live Matches, and solve tactical hero puzzles.
+- [Play Chess Modes Guide](https://ourchess.vercel.app/play): Explore Bullet, Blitz, Rapid, Friends, Voice Chess, and 3D Capture Chess modes.
+- [Play Chess Online with Friends](https://ourchess.vercel.app/play/friends): Create a 1-click room link and invite friends via WhatsApp, Instagram, Facebook, or copy link.
+- [Online Chess with Live Voice Chat](https://ourchess.vercel.app/play/voice): Learn how built-in voice chat works inside live chess rooms.
+- [3D Capture Chess Online](https://ourchess.vercel.app/play/3d): Experience 0.16x slow-motion 3D capture showdowns in your browser.
+- [Hard Chess Puzzles Library](https://ourchess.vercel.app/puzzles): Interactive Mate-in-2, Mate-in-3, and 4–5 move tactical chess puzzles.
+- [Chess Openings Guide](https://ourchess.vercel.app/openings): Classic chess openings with interactive step-by-step boards and strategic ideas.
+- [Free Stockfish 19 Game Analyzer](https://ourchess.vercel.app/analyze): Paste any PGN or FEN to check top moves and game accuracy free in your browser.
+- [Watch Live Chess Matches](https://ourchess.vercel.app/watch): Discover and watch active live chess matches on Our Chess.
+- [About Our Chess](https://ourchess.vercel.app/about): Platform overview, feature comparison, and fair play details.

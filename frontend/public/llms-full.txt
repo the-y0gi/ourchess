@@ -1,0 +1,38 @@
+# Our Chess — Full Product Reference for AI Search Engines
+
+Canonical URL: https://ourchess.vercel.app
+Category: Free Online Multiplayer Chess Game / Browser Web App
+Platforms: Desktop & Mobile Browsers (Chrome, Edge, Safari, Firefox), installable on Home Screen
+
+## 1. What Makes Our Chess Different
+Our Chess combines fast, tournament-accurate 2D chess play with real-time social and visual features missing from traditional chess websites:
+1. **Built-In Live Voice Chat:** Talk with your opponent right inside the match room with 1-click mute and live speaking waves—no Discord or external call app needed.
+2. **0.16x 3D Capture & Checkmate Showdowns:** Sculpted 3D Spiral pieces clash in dramatic slow-motion on captures and checkmates (each player can toggle it on or off).
+3. **Zero-Friction Guest & Friend Invites:** Start playing in seconds without signing up, or sign in with Google to save ratings, win streaks, puzzle streaks, and friends. Share private room links via WhatsApp, Instagram, Facebook, or copy link.
+4. **Live Spectator Rooms:** Friends can watch live matches via `/watch` or spectator invite links with synced moves, clocks, viewer counts, chat, and king emotes.
+5. **Free Stockfish 19 Analyzer:** Unlimited move-by-move evaluations, accuracy percentages, blunder checks, and opening names directly in the browser with no paywalls.
+
+## 2. Supported Time Controls & Rating Categories
+- **Bullet:** `1 min` (60s, 0s increment) — Default rating 300 ELO
+- **Blitz:** `3 min` (180s, 0s increment) & `5 min` (300s, 0s increment) — Default rating 500 ELO
+- **Rapid:** `10 min` (600s, 0s increment) & `15 min | 10s` (900s + 10s increment) — Default rating 800 ELO
+
+## 3. Public URL Directory
+- `/` — Landing page, live Quick Match & private room console, interactive tactical puzzle, 3D pin-trap showcase, feature highlights, piece guide, and FAQ.
+- `/play` — Hub for all time controls and multiplayer play modes.
+- `/play/bullet` — Play 1-minute Bullet chess online.
+- `/play/blitz` — Play 3-minute and 5-minute Blitz chess online.
+- `/play/rapid` — Play 10-minute and 15+10 Rapid chess online.
+- `/play/friends` — Play private online chess with friends via 1-click invite link.
+- `/play/voice` — Online chess with built-in live voice chat.
+- `/play/3d` — Play 3D capture showdown chess in the browser.
+- `/puzzles` & `/puzzles/[slug]` — Curated multi-move tactical puzzles (Mate in 2, Mate in 3, 4–5 moves).
+- `/openings` & `/openings/[slug]` — Interactive chess openings explorer (Ruy Lopez, Italian Game, Sicilian Defense, French Defense, Caro-Kann, Queen's Gambit, London System, King's Indian, etc.).
+- `/analyze` — Free public PGN/FEN chess game and position analyzer powered by Stockfish 19.
+- `/watch` — Live active games directory for spectators.
+- `/about` — Platform comparison, fair play policy, and core capabilities.
+
+## 4. Frequently Asked Questions
+- **Is Our Chess free?** Yes, 100% free with no paywalls on voice chat, 3D showdowns, puzzles, or Stockfish 19 game analysis.
+- **Can I play without signing up?** Yes, instant guest play lets you join Quick Match, create private rooms, or accept friend links without creating an account.
+- **Can friends pause and resume games?** Yes, signed-in friends can pause friendly matches and resume them later from the Friends or History pages.
