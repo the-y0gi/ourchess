@@ -37,6 +37,7 @@ import { CURATED_PUZZLES, ChessPuzzle, pickRandomHardPuzzle } from '@/lib/puzzle
 
 interface LiveHeroShowcaseProps {
   username?: string;
+  initialPuzzle?: ChessPuzzle;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -180,8 +181,7 @@ const formatMovePairs = (movesSan: string[], startSide: 'w' | 'b') => {
   return pairs;
 };
 
-export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
-  void _props;
+export const LiveHeroShowcase = ({ initialPuzzle }: LiveHeroShowcaseProps) => {
   const { theme } = useTheme();
   const { isAuthenticated, user, recordPuzzleOutcome } = useAuth();
   const isDark = theme === 'dark';
@@ -207,7 +207,7 @@ export const LiveHeroShowcase = (_props: LiveHeroShowcaseProps) => {
   const lastRewardedPuzzleIdRef = useRef<string | null>(null);
 
   const [overridePuzzle, setOverridePuzzle] = useState<ChessPuzzle | null>(null);
-  const activePuzzle = overridePuzzle ?? startupPuzzle;
+  const activePuzzle = overridePuzzle ?? initialPuzzle ?? startupPuzzle;
 
   const [boardOverride, setBoardOverride] = useState<PuzzleBoardState | null>(null);
   const initialBoardState = useMemo(

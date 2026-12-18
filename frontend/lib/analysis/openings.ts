@@ -4,14 +4,14 @@ export interface OpeningMatch {
   plies: number;
 }
 
-interface EcoLineEntry {
+export interface EcoLineEntry {
   eco: string;
   name: string;
   moves: string[];
 }
 
 // Curated ECO theory book sorted & matched by longest exact SAN move prefix
-const ECO_OPENING_BOOK: EcoLineEntry[] = [
+export const ECO_OPENING_BOOK: EcoLineEntry[] = [
   // Open Games (1. e4 e5)
   { eco: 'C65', name: 'Ruy Lopez: Berlin Defense', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nf6'] },
   { eco: 'C70', name: 'Ruy Lopez: Morphy Defense', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4'] },

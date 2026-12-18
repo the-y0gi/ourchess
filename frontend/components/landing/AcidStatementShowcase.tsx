@@ -1,13 +1,33 @@
 'use client';
 
 import { useState, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { ArrowUpRight, Box, Mic, Swords, Users, Zap } from 'lucide-react';
-import {
-  Showcase3DScene,
+import type {
   ShowcaseJumpStage,
   ShowcasePhaseState,
 } from './Showcase3DScene';
+
+const Showcase3DScene = dynamic(
+  () => import('./Showcase3DScene').then((mod) => mod.Showcase3DScene),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full min-h-[300px] sm:min-h-[430px] rounded-2xl sm:rounded-[1.5rem] border border-[var(--border)] bg-[var(--bg)] flex flex-col items-center justify-center gap-2 p-6 text-center">
+        <div className="w-9 h-9 rounded-xl bg-[#d4ff00]/15 border border-[#d4ff00]/40 flex items-center justify-center">
+          <Box className="w-4 h-4 text-[var(--lime-text)] animate-pulse" />
+        </div>
+        <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--text)]">
+          Loading 3D Chess Arena...
+        </p>
+        <p className="text-[11px] text-[var(--text-muted)]">
+          Preparing 0.16x Three.js capture showdown
+        </p>
+      </div>
+    ),
+  }
+);
 
 interface TacticalMoveItem {
   stage: ShowcaseJumpStage;

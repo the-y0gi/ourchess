@@ -90,6 +90,8 @@ interface HeroSectionProps {
   isConnected: boolean;
   selectedTimeControl: string;
   onSelectTimeControl: (key: string) => void;
+  requestedTab?: PlayTab;
+  onTabChange?: (tab: PlayTab) => void;
   isCreatingRoom: boolean;
   isSearchingMatch: boolean;
   onCreateRoom: () => void;
@@ -104,6 +106,8 @@ export const HeroSection = ({
   isConnected,
   selectedTimeControl,
   onSelectTimeControl,
+  requestedTab,
+  onTabChange,
   isCreatingRoom,
   isSearchingMatch,
   onCreateRoom,
@@ -112,7 +116,8 @@ export const HeroSection = ({
   onJoinRoom,
   onWatchRoom,
 }: HeroSectionProps) => {
-  const [activeTab, setActiveTab] = useState<PlayTab>('matchmaking');
+  const [internalTab, setInternalTab] = useState<PlayTab>('matchmaking');
+  const activeTab = requestedTab ?? internalTab;
   const [roomCode, setRoomCode] = useState('');
   const [liveRooms, setLiveRooms] = useState<LiveRoomItem[]>([]);
   const [loadingLiveRooms, setLoadingLiveRooms] = useState(false);
@@ -187,7 +192,11 @@ export const HeroSection = ({
     if (nextTab === 'join' && liveRooms.length === 0) {
       setLoadingLiveRooms(true);
     }
-    setActiveTab(nextTab);
+    if (onTabChange) {
+      onTabChange(nextTab);
+    } else {
+      setInternalTab(nextTab);
+    }
   };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
