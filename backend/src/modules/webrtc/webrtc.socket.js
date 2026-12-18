@@ -29,6 +29,30 @@ const getPlayerRelayContext = (roomId, senderSocketId) => {
   return { room, senderColor, targetSocketId };
 };
 
+const MAX_SDP_LENGTH = 24_000;
+const MAX_CANDIDATE_LENGTH = 2_048;
+
+const isValidSdpPayload = (sdpObj) =>
+  Boolean(
+    sdpObj &&
+      typeof sdpObj === 'object' &&
+      !Array.isArray(sdpObj) &&
+      typeof sdpObj.type === 'string' &&
+      sdpObj.type.length <= 32 &&
+      typeof sdpObj.sdp === 'string' &&
+      sdpObj.sdp.length > 0 &&
+      sdpObj.sdp.length <= MAX_SDP_LENGTH
+  );
+
+const isValidCandidatePayload = (candObj) =>
+  Boolean(
+    candObj &&
+      typeof candObj === 'object' &&
+      !Array.isArray(candObj) &&
+      typeof candObj.candidate === 'string' &&
+      candObj.candidate.length <= MAX_CANDIDATE_LENGTH
+  );
+
 /**
  * WebRTC Signaling Gateway for Peer-to-Peer Player Voice Call
  */
@@ -52,12 +76,12 @@ export const registerWebRTCHandlers = (io, socket) => {
   socket.on(
     SOCKET_EVENTS.WEBRTC_OFFER,
     safeSocketHandler(({ roomId, offer }) => {
-      if (typeof roomId !== 'string') return;
+      if (typeof roomId !== 'string' || !isValidSdpPayload(offer)) return;
       const ctx = getPlayerRelayContext(roomId, socket.id);
-      if (!ctx?.targetSocketId || !offer) return;
+      if (!ctx?.targetSocketId) return;
 
       io.to(ctx.targetSocketId).emit(SOCKET_EVENTS.WEBRTC_OFFER, {
-        offer,
+        offer: { type: offer.type, sdp: offer.sdp },
         senderColor: ctx.senderColor,
         senderSocketId: socket.id,
       });
@@ -68,12 +92,12 @@ export const registerWebRTCHandlers = (io, socket) => {
   socket.on(
     SOCKET_EVENTS.WEBRTC_ANSWER,
     safeSocketHandler(({ roomId, answer }) => {
-      if (typeof roomId !== 'string') return;
+      if (typeof roomId !== 'string' || !isValidSdpPayload(answer)) return;
       const ctx = getPlayerRelayContext(roomId, socket.id);
-      if (!ctx?.targetSocketId || !answer) return;
+      if (!ctx?.targetSocketId) return;
 
       io.to(ctx.targetSocketId).emit(SOCKET_EVENTS.WEBRTC_ANSWER, {
-        answer,
+        answer: { type: answer.type, sdp: answer.sdp },
         senderColor: ctx.senderColor,
         senderSocketId: socket.id,
       });
@@ -84,12 +108,21 @@ export const registerWebRTCHandlers = (io, socket) => {
   socket.on(
     SOCKET_EVENTS.WEBRTC_ICE_CANDIDATE,
     safeSocketHandler(({ roomId, candidate }) => {
-      if (typeof roomId !== 'string') return;
+      if (typeof roomId !== 'string' || !isValidCandidatePayload(candidate)) return;
       const ctx = getPlayerRelayContext(roomId, socket.id);
-      if (!ctx?.targetSocketId || !candidate) return;
+      if (!ctx?.targetSocketId) return;
 
       io.to(ctx.targetSocketId).emit(SOCKET_EVENTS.WEBRTC_ICE_CANDIDATE, {
-        candidate,
+        candidate: {
+          candidate: candidate.candidate,
+          sdpMid: typeof candidate.sdpMid === 'string' ? candidate.sdpMid.slice(0, 32) : undefined,
+          sdpMLineIndex:
+            typeof candidate.sdpMLineIndex === 'number' ? candidate.sdpMLineIndex : undefined,
+          usernameFragment:
+            typeof candidate.usernameFragment === 'string'
+              ? candidate.usernameFragment.slice(0, 128)
+              : undefined,
+        },
         senderColor: ctx.senderColor,
         senderSocketId: socket.id,
       });

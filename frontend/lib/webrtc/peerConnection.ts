@@ -127,13 +127,21 @@ const fetchIceViaSocket = (
     }
   });
 
-const fetchIceViaHttp = async (forceRefresh: boolean): Promise<RTCIceServer[] | null> => {
+const fetchIceViaHttp = async (
+  forceRefresh: boolean,
+  authToken?: string | null
+): Promise<RTCIceServer[] | null> => {
+  if (!authToken) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
     const res = await fetch(
       `${BACKEND_URL}/api/webrtc/ice-servers${forceRefresh ? '?refresh=1' : ''}`,
-      { cache: 'no-store', signal: controller.signal }
+      {
+        headers: { Authorization: `Bearer ${authToken}` },
+        cache: 'no-store',
+        signal: controller.signal,
+      }
     );
     if (!res.ok) return null;
     const json = (await res.json()) as {
@@ -180,7 +188,11 @@ export const resolveRtcConfiguration = async (
       backendServers = await fetchIceViaSocket(socket, forceRefresh);
     }
     if (!backendServers) {
-      backendServers = await fetchIceViaHttp(forceRefresh);
+      const authToken =
+        socket && typeof socket.auth === 'object' && socket.auth !== null
+          ? (socket.auth as { token?: string }).token || null
+          : null;
+      backendServers = await fetchIceViaHttp(forceRefresh, authToken);
     }
 
     const merged = mergeIceServers(backendServers || [], envFallback);

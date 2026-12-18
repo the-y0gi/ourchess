@@ -222,7 +222,10 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
 
         const res = await fetch(`${BACKEND_URL}/api/auth/guest`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(cached?.token ? { Authorization: `Bearer ${cached.token}` } : {}),
+          },
           body: JSON.stringify({
             preferredId: cached?.user?.id,
             username: desiredName || undefined,

@@ -13,6 +13,7 @@ import { executeMoveAndBroadcast } from '../game/game.socket.js';
 import { notifyRoomPlayersPresence } from '../friends/friend.socket.js';
 
 export const MATCHMAKING_FALLBACK_MS = 15000;
+const MAX_QUEUE_SIZE_PER_POOL = 500;
 
 // Queues keyed by timeControlKey: e.g. { RAPID_10: [ { socketId, user, botTimeout } ] }
 const queues = new Map();
@@ -113,6 +114,17 @@ export const registerMatchmakingHandlers = (io, socket) => {
       const safeUser = buildSocketParticipant(socket);
       if (!safeUser) return;
 
+      // Reject queueing if already seated inside an active in-progress match
+      const activeRoom = RoomService.getRoomBySocketId(socket.id);
+      if (activeRoom && activeRoom.status === 'IN_PROGRESS') {
+        const seatRole = RoomService.getParticipantRole(activeRoom, socket.id);
+        if (seatRole === 'w' || seatRole === 'b') {
+          return socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
+            message: 'Finish or leave your current match before queueing.',
+          });
+        }
+      }
+
       // Clean any prior queue entries for this socket across all time controls
       removeSocketFromQueues(socket.id);
 
@@ -121,6 +133,11 @@ export const registerMatchmakingHandlers = (io, socket) => {
       }
 
       const queue = queues.get(validKey);
+      if (queue.length >= MAX_QUEUE_SIZE_PER_POOL) {
+        return socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
+          message: 'Matchmaking queue is currently full — try again in a few seconds.',
+        });
+      }
 
       // Try pairing with a connected human waiting in this queue
       while (queue.length > 0) {
@@ -128,13 +145,17 @@ export const registerMatchmakingHandlers = (io, socket) => {
         clearQueueEntry(opponent);
         const opponentSocket = io.sockets.sockets.get(opponent.socketId);
         if (opponentSocket && opponentSocket.connected) {
-          startMatchedGame(io, {
-            timeControlKey: validKey,
-            player1: opponent.user,
-            socket1: opponentSocket,
-            player2: safeUser,
-            socket2: socket,
-          });
+          try {
+            startMatchedGame(io, {
+              timeControlKey: validKey,
+              player1: opponent.user,
+              socket1: opponentSocket,
+              player2: safeUser,
+              socket2: socket,
+            });
+          } catch (err) {
+            socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: err?.message || 'Match start failed' });
+          }
           return;
         }
       }
@@ -156,13 +177,19 @@ export const registerMatchmakingHandlers = (io, socket) => {
         const category = getCategoryForTimeControl(validKey);
         const targetElo = getCategoryRatingValue(safeUser, category);
         const botOpponent = BotService.createBotPlayer(safeUser?.username, targetElo, category);
-        startMatchedGame(io, {
-          timeControlKey: validKey,
-          player1: safeUser,
-          socket1: activeSocket,
-          player2: botOpponent,
-          socket2: null,
-        });
+        try {
+          startMatchedGame(io, {
+            timeControlKey: validKey,
+            player1: safeUser,
+            socket1: activeSocket,
+            player2: botOpponent,
+            socket2: null,
+          });
+        } catch (err) {
+          activeSocket.emit(SOCKET_EVENTS.ROOM_ERROR, {
+            message: err?.message || 'Could not start match',
+          });
+        }
       }, MATCHMAKING_FALLBACK_MS);
 
       queue.push(entry);

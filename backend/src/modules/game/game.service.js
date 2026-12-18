@@ -2,6 +2,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { RoomService, publicPlayerView } from '../rooms/room.service.js';
 import { GAME_STATUS } from '../../shared/constants/game.js';
 
+const SQUARE_REGEX = /^[a-h][1-8]$/;
+const VALID_PROMOTIONS = new Set(['q', 'r', 'b', 'n']);
+const MAX_GAME_PLIES = 600;
+
 export const GameService = {
   getPlayerColor: (room, socketId) => {
     if (!room || !socketId) return null;
@@ -21,14 +25,41 @@ export const GameService = {
   },
 
   makeMove: ({ roomId, from, to, promotion = 'q', socketId }) => {
-    if (typeof roomId !== 'string' || typeof from !== 'string' || typeof to !== 'string') {
+    if (
+      typeof roomId !== 'string' ||
+      typeof from !== 'string' ||
+      typeof to !== 'string' ||
+      !SQUARE_REGEX.test(from) ||
+      !SQUARE_REGEX.test(to)
+    ) {
       return { error: 'Invalid move payload' };
     }
+    const safePromotion =
+      typeof promotion === 'string' && VALID_PROMOTIONS.has(promotion) ? promotion : 'q';
     const room = RoomService.getRoom(roomId);
     if (!room) return { error: 'Room not found' };
 
     if (room.status !== GAME_STATUS.IN_PROGRESS) {
       return { error: 'Game has not started yet' };
+    }
+
+    if (Array.isArray(room.moves) && room.moves.length >= MAX_GAME_PLIES) {
+      room.status = GAME_STATUS.DRAW;
+      return {
+        success: true,
+        room,
+        move: null,
+        captureInfo: null,
+        gameOverInfo: {
+          matchId: room.matchId || null,
+          status: GAME_STATUS.DRAW,
+          winner: null,
+          reason: 'Draw — maximum move limit reached.',
+        },
+        fen: room.chess.fen(),
+        turn: room.chess.turn(),
+        isCheck: room.chess.isCheck(),
+      };
     }
 
     const currentTurn = room.chess.turn(); // 'w' or 'b'
@@ -44,7 +75,7 @@ export const GameService = {
 
     // Try executing move on authoritative server chess instance
     try {
-      const move = room.chess.move({ from, to, promotion });
+      const move = room.chess.move({ from, to, promotion: safePromotion });
       if (!move) {
         return { error: 'Illegal move' };
       }

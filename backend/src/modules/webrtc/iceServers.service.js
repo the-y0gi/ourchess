@@ -9,9 +9,11 @@ const DEFAULT_STUN_SERVERS = [
 ];
 
 const CACHE_FALLBACK_TTL_MS = 10 * 60 * 1000;
+const FORCE_REFRESH_COOLDOWN_MS = 30 * 1000;
 
 let cachedResolution = null;
 let cacheExpiresAt = 0;
+let lastForceRefreshAt = 0;
 let inFlightPromise = null;
 
 const hasTurnProtocol = (servers) =>
@@ -180,6 +182,7 @@ const mergeIceServerLists = (primary, secondary) => {
 export const resetIceServersCache = () => {
   cachedResolution = null;
   cacheExpiresAt = 0;
+  lastForceRefreshAt = 0;
 };
 
 /**
@@ -188,12 +191,19 @@ export const resetIceServersCache = () => {
  */
 export const resolveIceServers = async ({ forceRefresh = false } = {}) => {
   const now = Date.now();
-  if (!forceRefresh && cachedResolution && now < cacheExpiresAt) {
+  const effectiveRefresh =
+    Boolean(forceRefresh) && now - lastForceRefreshAt >= FORCE_REFRESH_COOLDOWN_MS;
+
+  if (!effectiveRefresh && cachedResolution && now < cacheExpiresAt) {
     return cachedResolution;
   }
 
-  if (!forceRefresh && inFlightPromise) {
+  if (!effectiveRefresh && inFlightPromise) {
     return inFlightPromise;
+  }
+
+  if (effectiveRefresh) {
+    lastForceRefreshAt = now;
   }
 
   inFlightPromise = (async () => {

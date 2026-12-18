@@ -136,12 +136,20 @@ const getLeastBusyWorker = () => {
   return chosen;
 };
 
+const MAX_WORKER_QUEUE_PER_SLOT = 20;
+
 const runSearchInWorker = (fen, options) => {
   let slot;
   try {
     slot = getLeastBusyWorker();
   } catch {
     return Promise.resolve(analyzePosition(fen, options));
+  }
+
+  if (slot.pending.size >= MAX_WORKER_QUEUE_PER_SLOT) {
+    return Promise.resolve(
+      analyzePosition(fen, { ...options, timeBudgetMs: Math.min(180, options?.timeBudgetMs || 180) })
+    );
   }
 
   return new Promise((resolve, reject) => {
