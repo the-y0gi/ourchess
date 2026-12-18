@@ -29,6 +29,12 @@ const activeResumedMatches = new Map();
 
 const ROOM_EMPTY_GRACE_MS = 20000;
 const RESUMED_JOIN_GRACE_MS = 25000;
+const MAX_ACTIVE_ROOMS = 2500;
+const MAX_SPECTATORS_PER_ROOM = 100;
+const ROOM_ID_REGEX = /^[a-zA-Z0-9_-]{4,32}$/;
+
+export const isValidRoomId = (roomId) =>
+  typeof roomId === 'string' && ROOM_ID_REGEX.test(roomId);
 
 const sanitizeUsername = (name, fallback) => {
   const trimmed = typeof name === 'string' ? name.trim().slice(0, 24) : '';
@@ -188,8 +194,15 @@ export const RoomService = {
     customRoomId = null,
     matchType = 'private',
   }) => {
+    if (rooms.size >= MAX_ACTIVE_ROOMS) {
+      throw new Error('Arena is currently at capacity — please try again in a moment.');
+    }
     const roomId = customRoomId || uuidv4().substring(0, 8);
-    const timeControl = TIME_CONTROLS[timeControlKey] || TIME_CONTROLS.RAPID_10;
+    const resolvedKey =
+      typeof timeControlKey === 'string' && Object.hasOwn(TIME_CONTROLS, timeControlKey)
+        ? timeControlKey
+        : 'RAPID_10';
+    const timeControl = TIME_CONTROLS[resolvedKey] || TIME_CONTROLS.RAPID_10;
     const category = getCategoryForTimeControl(timeControl);
 
     const newRoom = {
@@ -376,6 +389,10 @@ export const RoomService = {
       existingSpectator.isGuest = Boolean(player?.isGuest);
       playerSocketMap.set(player.socketId, roomId);
       return { room, role: 'spectator', alreadyInSeat: true };
+    }
+
+    if (room.spectators.length >= MAX_SPECTATORS_PER_ROOM) {
+      return { error: 'This match has reached the spectator capacity limit.' };
     }
 
     room.spectators.push({

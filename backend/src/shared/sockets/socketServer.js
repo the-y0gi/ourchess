@@ -12,6 +12,9 @@ import { registerChatHandlers } from '../../modules/chat/chat.socket.js';
 import { registerFriendHandlers } from '../../modules/friends/friend.socket.js';
 import { PresenceService } from '../../modules/friends/presence.service.js';
 
+const MAX_CONNECTIONS_PER_IP = 18;
+const MAX_TOTAL_CONNECTIONS = 5000;
+
 const extractSocketToken = (socket) => {
   const authToken = socket.handshake?.auth?.token;
   if (typeof authToken === 'string' && authToken.trim()) {
@@ -25,8 +28,17 @@ const extractSocketToken = (socket) => {
   return '';
 };
 
+const extractClientIp = (socket) => {
+  const forwarded = socket.handshake?.headers?.['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  return socket.handshake?.address || 'unknown';
+};
+
 export const initializeSocketServer = (httpServer) => {
   const rateLimiter = createSocketRateLimiter();
+  const activeSocketsByIp = new Map();
 
   const io = new Server(httpServer, {
     cors: {
@@ -37,12 +49,30 @@ export const initializeSocketServer = (httpServer) => {
     maxHttpBufferSize: 1e5, // 100 KB cap per socket packet
     pingInterval: 25000,
     pingTimeout: 20000,
+    connectTimeout: 15000,
   });
 
   PresenceService.setIoInstance(io);
 
-  // Authenticate every Socket.IO handshake using verified Google JWT or signed Guest token
+  // Authenticate every Socket.IO handshake & enforce per-IP + global connection ceilings
   io.use(async (socket, next) => {
+    if (io.engine.clientsCount >= MAX_TOTAL_CONNECTIONS) {
+      const err = new Error('SERVER_BUSY');
+      err.data = { code: 'SERVER_BUSY', message: 'Server is at capacity — try again shortly' };
+      return next(err);
+    }
+
+    const clientIp = extractClientIp(socket);
+    const currentIpCount = activeSocketsByIp.get(clientIp) || 0;
+    if (currentIpCount >= MAX_CONNECTIONS_PER_IP) {
+      const err = new Error('TOO_MANY_CONNECTIONS');
+      err.data = {
+        code: 'TOO_MANY_CONNECTIONS',
+        message: 'Too many simultaneous connections from your network',
+      };
+      return next(err);
+    }
+
     const token = extractSocketToken(socket);
     const verifiedUser = await resolveSocketAuthUser(token);
     if (!verifiedUser) {
@@ -52,10 +82,25 @@ export const initializeSocketServer = (httpServer) => {
     }
 
     socket.data.user = verifiedUser;
+    socket.data.clientIp = clientIp;
     return next();
   });
 
   io.on('connection', (socket) => {
+    const clientIp = socket.data.clientIp || 'unknown';
+    activeSocketsByIp.set(clientIp, (activeSocketsByIp.get(clientIp) || 0) + 1);
+    let ipReleased = false;
+    const releaseIpSlot = () => {
+      if (ipReleased) return;
+      ipReleased = true;
+      const nextCount = (activeSocketsByIp.get(clientIp) || 1) - 1;
+      if (nextCount <= 0) {
+        activeSocketsByIp.delete(clientIp);
+      } else {
+        activeSocketsByIp.set(clientIp, nextCount);
+      }
+    };
+
     console.log(
       `[Socket Connected]: ${socket.id} (${socket.data.user?.username || 'User'}, ${
         socket.data.user?.isGuest ? 'guest' : 'verified'
@@ -71,8 +116,16 @@ export const initializeSocketServer = (httpServer) => {
         return next(new Error('Invalid event name'));
       }
 
-      const { allowed, category } = rateLimiter.checkLimit(socket.id, eventName);
+      const { allowed, category, shouldDisconnect } = rateLimiter.checkLimit(socket.id, eventName);
       if (!allowed) {
+        if (shouldDisconnect) {
+          console.warn(`[Socket Security] Disconnecting abusive flood socket: ${socket.id}`);
+          socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
+            message: 'Connection closed due to excessive event flooding.',
+          });
+          socket.disconnect(true);
+          return;
+        }
         const now = Date.now();
         if (category !== 'webrtc' && now - lastRateWarningAt > 2000) {
           lastRateWarningAt = now;
@@ -96,6 +149,7 @@ export const initializeSocketServer = (httpServer) => {
     registerFriendHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
+      releaseIpSlot();
       rateLimiter.cleanupSocket(socket.id);
       console.log(`[Socket Disconnected]: ${socket.id} (${reason})`);
     });

@@ -202,9 +202,25 @@ export const authenticateWithGoogle = async (idToken) => {
   return { token, user };
 };
 
-export const issueGuestSession = ({ preferredId, username } = {}) => {
+export const resolveOwnedGuestPreferredId = (authHeader, preferredId) => {
+  if (typeof preferredId !== 'string' || !GUEST_ID_REGEX.test(preferredId)) {
+    return null;
+  }
+  if (typeof authHeader !== 'string') return null;
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (!match) return null;
+  const verified = verifyAuthToken(match[1].trim());
+  if (verified?.isGuest && verified.id === preferredId) {
+    return preferredId;
+  }
+  return null;
+};
+
+export const issueGuestSession = ({ preferredId, allowPreferredId = false, username } = {}) => {
   const safeId =
-    typeof preferredId === 'string' && GUEST_ID_REGEX.test(preferredId)
+    allowPreferredId &&
+    typeof preferredId === 'string' &&
+    GUEST_ID_REGEX.test(preferredId)
       ? preferredId
       : `guest_${uuidv4().replace(/-/g, '').slice(0, 16)}`;
 

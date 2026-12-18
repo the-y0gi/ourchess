@@ -16,8 +16,18 @@ import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 
 const CHALLENGE_TTL_MS = 35_000;
 const RESUME_TTL_MS = 40_000;
+const MAX_PENDING_PER_USER = 5;
+const MAX_GLOBAL_PENDING_INVITES = 2000;
 const activeChallenges = new Map();
 const activeResumes = new Map();
+
+const countPendingForChallenger = (store, challengerId) => {
+  let count = 0;
+  for (const item of store.values()) {
+    if (item.challengerId === challengerId) count += 1;
+  }
+  return count;
+};
 
 const clearPendingInvite = (store, id) => {
   const entry = store.get(id);
@@ -88,6 +98,15 @@ export const registerFriendHandlers = (io, socket) => {
         });
       }
       if (String(sender.id) === String(targetUserId)) return;
+
+      if (
+        activeChallenges.size >= MAX_GLOBAL_PENDING_INVITES ||
+        countPendingForChallenger(activeChallenges, String(sender.id)) >= MAX_PENDING_PER_USER
+      ) {
+        return socket.emit(SOCKET_EVENTS.FRIEND_CHALLENGE_DECLINED, {
+          reason: 'Too many active challenges waiting — please wait a moment.',
+        });
+      }
 
       const isFriend = await FriendService.areAcceptedFriends(sender.id, targetUserId);
       if (!isFriend) {
@@ -231,6 +250,15 @@ export const registerFriendHandlers = (io, socket) => {
       }
 
       const cleanMatchId = matchId.trim();
+      if (
+        activeResumes.size >= MAX_GLOBAL_PENDING_INVITES ||
+        countPendingForChallenger(activeResumes, String(sender.id)) >= MAX_PENDING_PER_USER
+      ) {
+        return socket.emit(SOCKET_EVENTS.FRIEND_RESUME_DECLINED, {
+          matchId: cleanMatchId,
+          reason: 'Too many active resume requests — please wait a moment.',
+        });
+      }
       if (RoomService.getRoomBySocketId(socket.id)) {
         return socket.emit(SOCKET_EVENTS.FRIEND_RESUME_DECLINED, {
           matchId: cleanMatchId,

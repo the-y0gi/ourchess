@@ -58,7 +58,7 @@ const UserSchema = new mongoose.Schema(
 
 export const User = mongoose.models.User || mongoose.model('User', UserSchema);
 
-export const formatPublicUser = (userDoc) => {
+export const formatPublicProfile = (userDoc) => {
   if (!userDoc) return null;
   const ratings = normalizeCategoryRatings(userDoc.ratings);
   const headlineElo = computeHeadlineElo(ratings);
@@ -66,7 +66,6 @@ export const formatPublicUser = (userDoc) => {
     id: String(userDoc._id),
     username: userDoc.username,
     displayName: userDoc.displayName || userDoc.username,
-    email: userDoc.email || '',
     avatar: userDoc.avatar || '',
     isGuest: Boolean(userDoc.isGuest),
     eloRating: headlineElo,
@@ -83,6 +82,18 @@ export const formatPublicUser = (userDoc) => {
       puzzlesSolved: userDoc.streak?.puzzlesSolved ?? 0,
       currentWin: userDoc.streak?.currentWin ?? 0,
       bestWin: userDoc.streak?.bestWin ?? 0,
+    },
+  };
+};
+
+export const formatPublicUser = (userDoc) => {
+  if (!userDoc) return null;
+  const base = formatPublicProfile(userDoc);
+  return {
+    ...base,
+    email: userDoc.email || '',
+    streak: {
+      ...base.streak,
       lastPlayedAt: userDoc.streak?.lastPlayedAt ?? null,
     },
   };

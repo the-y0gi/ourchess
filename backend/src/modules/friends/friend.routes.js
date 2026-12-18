@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { FriendController } from './friend.controller.js';
 import { requireRegisteredUser } from '../../shared/middlewares/authMiddleware.js';
+import { mutationLimiter } from '../../shared/middlewares/rateLimiter.js';
 
 const router = Router();
 
@@ -9,8 +10,8 @@ router.use(requireRegisteredUser);
 
 router.get('/', FriendController.getOverview);
 router.get('/search', FriendController.searchPlayers);
-router.post('/request', FriendController.sendRequest);
-router.post('/:friendshipId/respond', FriendController.respond);
-router.delete('/:friendshipId', FriendController.remove);
+router.post('/request', mutationLimiter, FriendController.sendRequest);
+router.post('/:friendshipId/respond', mutationLimiter, FriendController.respond);
+router.delete('/:friendshipId', mutationLimiter, FriendController.remove);
 
 export default router;

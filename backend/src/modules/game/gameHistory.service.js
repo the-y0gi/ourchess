@@ -717,9 +717,63 @@ export const GameHistoryService = {
 
     const cleanMatchId = matchId.trim();
     const uidOid = new mongoose.Types.ObjectId(String(userId));
+    const CLASSIFICATION_KEYS = [
+      'brilliant',
+      'great',
+      'best',
+      'excellent',
+      'good',
+      'book',
+      'inaccuracy',
+      'mistake',
+      'miss',
+      'blunder',
+    ];
+    const ALLOWED_CLASSIFICATIONS = new Set(CLASSIFICATION_KEYS);
+
+    const sanitizePhaseStats = (side) => {
+      const counts = {};
+      for (const key of CLASSIFICATION_KEYS) {
+        const rawVal = Number(side?.counts?.[key]);
+        counts[key] = Number.isFinite(rawVal) && rawVal >= 0 ? Math.min(450, Math.round(rawVal)) : 0;
+      }
+      const clampPct = (v) => {
+        if (v === null || v === undefined) return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n * 10) / 10)) : null;
+      };
+      const elo = Number(side?.estimatedElo);
+      return {
+        overall: clampPct(side?.overall) ?? 0,
+        opening: clampPct(side?.opening),
+        middlegame: clampPct(side?.middlegame),
+        endgame: clampPct(side?.endgame),
+        estimatedElo: Number.isFinite(elo) ? Math.max(100, Math.min(3500, Math.round(elo))) : 800,
+        counts,
+      };
+    };
+
+    const VALID_AREAS = new Set(['opening', 'tactics', 'defense', 'endgame', 'calculation']);
+    const VALID_SEVERITIES = new Set(['high', 'medium', 'positive']);
+    const sanitizeImprovements = (items) =>
+      Array.isArray(items)
+        ? items.slice(0, 10).map((item) => ({
+            area: VALID_AREAS.has(item?.area) ? item.area : 'tactics',
+            severity: VALID_SEVERITIES.has(item?.severity) ? item.severity : 'medium',
+            title: String(item?.title || '').slice(0, 96),
+            detail: String(item?.detail || '').slice(0, 300),
+            ...(typeof item?.targetPly === 'number' && Number.isFinite(item.targetPly)
+              ? { targetPly: Math.max(0, Math.min(450, Math.round(item.targetPly))) }
+              : {}),
+          }))
+        : [];
+
     const sanitizedMoves = rawAnalysis.moves.map((m, idx) => ({
-      ply: typeof m.ply === 'number' ? m.ply : idx,
-      moveNumber: typeof m.moveNumber === 'number' ? m.moveNumber : Math.floor(idx / 2) + 1,
+      ply: typeof m.ply === 'number' && Number.isFinite(m.ply) ? Math.max(0, Math.min(450, Math.round(m.ply))) : idx,
+      moveNumber:
+        typeof m.moveNumber === 'number' && Number.isFinite(m.moveNumber)
+          ? Math.max(1, Math.min(250, Math.round(m.moveNumber)))
+          : Math.floor(idx / 2) + 1,
       color: m.color === 'b' ? 'b' : 'w',
       san: String(m.san || '').slice(0, 16),
       from: String(m.from || '').slice(0, 4),
@@ -729,31 +783,33 @@ export const GameHistoryService = {
       fenAfter: String(m.fenAfter || '').slice(0, 120),
       phase: m.phase === 'opening' || m.phase === 'endgame' ? m.phase : 'middlegame',
       openingName: m.openingName ? String(m.openingName).slice(0, 80) : undefined,
-      evalBeforeCp: Number(m.evalBeforeCp) || 0,
-      evalAfterCp: Number(m.evalAfterCp) || 0,
-      mateBefore: typeof m.mateBefore === 'number' ? m.mateBefore : null,
-      mateAfter: typeof m.mateAfter === 'number' ? m.mateAfter : null,
-      winPctBefore: Number(m.winPctBefore) || 50,
-      winPctAfter: Number(m.winPctAfter) || 50,
-      winLoss: Math.max(0, Number(m.winLoss) || 0),
+      evalBeforeCp: Number.isFinite(Number(m.evalBeforeCp)) ? Math.max(-100000, Math.min(100000, Math.round(Number(m.evalBeforeCp)))) : 0,
+      evalAfterCp: Number.isFinite(Number(m.evalAfterCp)) ? Math.max(-100000, Math.min(100000, Math.round(Number(m.evalAfterCp)))) : 0,
+      mateBefore: typeof m.mateBefore === 'number' && Number.isFinite(m.mateBefore) ? Math.round(m.mateBefore) : null,
+      mateAfter: typeof m.mateAfter === 'number' && Number.isFinite(m.mateAfter) ? Math.round(m.mateAfter) : null,
+      winPctBefore: Number.isFinite(Number(m.winPctBefore)) ? Math.max(0, Math.min(100, Number(m.winPctBefore))) : 50,
+      winPctAfter: Number.isFinite(Number(m.winPctAfter)) ? Math.max(0, Math.min(100, Number(m.winPctAfter))) : 50,
+      winLoss: Math.max(0, Math.min(100, Number(m.winLoss) || 0)),
       accuracyScore: Math.max(0, Math.min(100, Number(m.accuracyScore) || 0)),
-      classification: String(m.classification || 'good').slice(0, 20),
+      classification: ALLOWED_CLASSIFICATIONS.has(String(m.classification))
+        ? String(m.classification)
+        : 'good',
       bestMoveUci: String(m.bestMoveUci || '').slice(0, 8),
       bestMoveSan: String(m.bestMoveSan || '').slice(0, 16),
-      secondBestGapWinPct: Number(m.secondBestGapWinPct) || 0,
+      secondBestGapWinPct: Math.max(0, Math.min(100, Number(m.secondBestGapWinPct) || 0)),
       topLines: Array.isArray(m.topLines)
         ? m.topLines.slice(0, 3).map((l) => ({
-            multipv: Number(l.multipv) || 1,
-            depth: Number(l.depth) || 10,
-            cp: typeof l.cp === 'number' ? l.cp : null,
-            mate: typeof l.mate === 'number' ? l.mate : null,
-            pvUci: Array.isArray(l.pvUci) ? l.pvUci.slice(0, 6).map(String) : [],
-            pvSan: Array.isArray(l.pvSan) ? l.pvSan.slice(0, 6).map(String) : [],
+            multipv: Math.max(1, Math.min(5, Number(l.multipv) || 1)),
+            depth: Math.max(1, Math.min(30, Number(l.depth) || 10)),
+            cp: typeof l.cp === 'number' && Number.isFinite(l.cp) ? Math.round(l.cp) : null,
+            mate: typeof l.mate === 'number' && Number.isFinite(l.mate) ? Math.round(l.mate) : null,
+            pvUci: Array.isArray(l.pvUci) ? l.pvUci.slice(0, 6).map((x) => String(x).slice(0, 8)) : [],
+            pvSan: Array.isArray(l.pvSan) ? l.pvSan.slice(0, 6).map((x) => String(x).slice(0, 16)) : [],
             firstMoveUci: String(l.firstMoveUci || '').slice(0, 8),
             firstMoveSan: String(l.firstMoveSan || '').slice(0, 16),
           }))
         : [],
-      motifs: Array.isArray(m.motifs) ? m.motifs.slice(0, 6).map(String) : [],
+      motifs: Array.isArray(m.motifs) ? m.motifs.slice(0, 6).map((x) => String(x).slice(0, 32)) : [],
       coachTitle: String(m.coachTitle || '').slice(0, 80),
       coachExplanation: String(m.coachExplanation || '').slice(0, 260),
     }));
@@ -764,13 +820,19 @@ export const GameHistoryService = {
       openingName: String(rawAnalysis.openingName || 'Custom Opening').slice(0, 96),
       ecoCode: String(rawAnalysis.ecoCode || 'A00').slice(0, 8),
       analyzedAt: new Date().toISOString(),
-      white: rawAnalysis.white,
-      black: rawAnalysis.black,
+      white: sanitizePhaseStats(rawAnalysis.white),
+      black: sanitizePhaseStats(rawAnalysis.black),
       moves: sanitizedMoves,
       turningPoints: Array.isArray(rawAnalysis.turningPoints)
-        ? rawAnalysis.turningPoints.slice(0, 6).map(Number)
+        ? rawAnalysis.turningPoints
+            .slice(0, 6)
+            .map(Number)
+            .filter((n) => Number.isFinite(n) && n >= 0 && n <= 450)
         : [],
-      improvements: rawAnalysis.improvements || { w: [], b: [] },
+      improvements: {
+        w: sanitizeImprovements(rawAnalysis.improvements?.w),
+        b: sanitizeImprovements(rawAnalysis.improvements?.b),
+      },
     };
 
     const updated = await Game.findOneAndUpdate(

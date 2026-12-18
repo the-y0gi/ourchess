@@ -2,6 +2,7 @@ import {
   LIVE_ROOMS_LOBBY,
   RoomService,
   formatRoomData,
+  isValidRoomId,
   notifyLiveRoomsWatchers,
   publicPlayerView,
   publicSpectatorsView,
@@ -16,6 +17,39 @@ import { notifyRoomPlayersPresence } from '../friends/friend.socket.js';
 
 export { formatRoomData };
 
+export const leaveActiveSocketRoom = (io, socket, targetRoomId = null) => {
+  const currentRoom = RoomService.getRoomBySocketId(socket.id);
+  if (!currentRoom) return;
+  if (targetRoomId && currentRoom.id === targetRoomId) return;
+
+  const result = RoomService.leaveRoom(socket.id);
+  if (!result) return;
+
+  const { room, leftRole, roomId } = result;
+  if (roomId) {
+    socket.leave(roomId);
+  }
+  if (room) {
+    socket.to(roomId).emit(SOCKET_EVENTS.ROOM_USER_LEFT, {
+      leftRole,
+      socketId: socket.id,
+    });
+    if (leftRole === 'spectator') {
+      io.to(roomId).emit(SOCKET_EVENTS.SPECTATOR_COUNT, {
+        count: room.spectators.length,
+        spectators: publicSpectatorsView(room),
+      });
+    }
+    if (leftRole === 'w' || leftRole === 'b') {
+      notifyRoomPlayersPresence(io, room, socket.data?.user?.id);
+    }
+    notifyLiveRoomsWatchers(io);
+  }
+  if (!room && (leftRole === 'w' || leftRole === 'b')) {
+    notifyRoomPlayersPresence(io, null, socket.data?.user?.id);
+  }
+};
+
 export const registerRoomHandlers = (io, socket) => {
   // Create Room
   socket.on(
@@ -26,6 +60,9 @@ export const registerRoomHandlers = (io, socket) => {
         if (!participant) {
           return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: 'Authentication required' });
         }
+
+        // Prevent one socket from spawning orphaned zombie rooms in RAM
+        leaveActiveSocketRoom(io, socket);
 
         const room = RoomService.createRoom({
           timeControlKey,
@@ -53,13 +90,16 @@ export const registerRoomHandlers = (io, socket) => {
     SOCKET_EVENTS.ROOM_JOIN,
     safeSocketHandler(({ roomId }) => {
       try {
-        if (typeof roomId !== 'string' || !roomId) {
+        if (!isValidRoomId(roomId)) {
           return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: 'Room not found' });
         }
         const participant = buildSocketParticipant(socket);
         if (!participant) {
           return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: 'Authentication required' });
         }
+
+        // Cleanly vacate any previous room before joining another room
+        leaveActiveSocketRoom(io, socket, roomId);
 
         const result = RoomService.joinRoom(roomId, participant);
         if (result.error) {

@@ -3,6 +3,7 @@ import {
   getAuthenticatedProfile,
   issueGuestSession,
   recordRegisteredUserPuzzleOutcome,
+  resolveOwnedGuestPreferredId,
   updateRegisteredUserHandle,
 } from './auth.service.js';
 import { sendError, sendSuccess } from '../../shared/utils/apiResponse.js';
@@ -22,7 +23,15 @@ export const AuthController = {
   guestSession: (req, res) => {
     try {
       const { preferredId, username } = req.body || {};
-      const result = issueGuestSession({ preferredId, username });
+      const ownedPreferredId = resolveOwnedGuestPreferredId(
+        req.headers?.authorization,
+        preferredId
+      );
+      const result = issueGuestSession({
+        preferredId: ownedPreferredId || undefined,
+        allowPreferredId: Boolean(ownedPreferredId),
+        username,
+      });
       return sendSuccess(res, 'Guest session issued', result);
     } catch (error) {
       return sendError(res, 'Failed to issue guest session', error);

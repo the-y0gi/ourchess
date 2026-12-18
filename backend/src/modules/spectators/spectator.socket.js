@@ -1,18 +1,19 @@
 import {
   RoomService,
+  isValidRoomId,
   notifyLiveRoomsWatchers,
   publicSpectatorsView,
 } from '../rooms/room.service.js';
 import { buildSocketParticipant } from '../auth/auth.service.js';
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
-import { formatRoomData } from '../rooms/room.socket.js';
+import { formatRoomData, leaveActiveSocketRoom } from '../rooms/room.socket.js';
 
 export const registerSpectatorHandlers = (io, socket) => {
   socket.on(
     SOCKET_EVENTS.SPECTATOR_JOIN,
     safeSocketHandler(({ roomId }) => {
-      if (typeof roomId !== 'string') return;
+      if (!isValidRoomId(roomId)) return;
       const room = RoomService.getRoom(roomId);
       if (!room) {
         return socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: 'Room not found for spectating' });
@@ -20,6 +21,8 @@ export const registerSpectatorHandlers = (io, socket) => {
 
       const participant = buildSocketParticipant(socket);
       if (!participant) return;
+
+      leaveActiveSocketRoom(io, socket, roomId);
 
       const result = RoomService.joinAsSpectator(roomId, participant);
       if (result.error) {
