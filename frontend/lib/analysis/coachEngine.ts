@@ -62,7 +62,7 @@ export const winPercentForSide = (whiteWinPct: number, color: Color): number =>
   color === 'w' ? whiteWinPct : 100 - whiteWinPct;
 
 /**
- * Exponential accuracy score from win-probability drop (calibration aligned with modern platforms).
+ *  Exponential accuracy score from win-probability drop (calibration aligned with modern platforms).
  */
 export const accuracyFromWinLoss = (winLoss: number): number => {
   const drop = Math.max(0, winLoss);
