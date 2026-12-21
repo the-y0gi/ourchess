@@ -1,6 +1,6 @@
 'use client';
 
-import { Mic, MicOff, PhoneCall, RotateCw, Volume2 } from 'lucide-react';
+import { Mic, MicOff, PhoneCall, PhoneOff, RotateCw, Volume2 } from 'lucide-react';
 import { VoiceWave } from './VoiceWave';
 
 interface VoiceChatBarProps {
@@ -10,6 +10,8 @@ interface VoiceChatBarProps {
   remoteAudioActive: boolean;
   isAudioBlocked?: boolean;
   isVoiceFailed?: boolean;
+  isVoiceEnabled?: boolean;
+  isOpponentConnected?: boolean;
   isLocalSpeaking?: boolean;
   localVoiceLevel?: number;
   isRemoteSpeaking?: boolean;
@@ -17,6 +19,7 @@ interface VoiceChatBarProps {
   voiceError?: string | null;
   remoteAudioRef: React.RefObject<HTMLAudioElement | null>;
   onStartVoice: () => void;
+  onStopVoice?: () => void;
   onRetryVoice?: () => void;
   onResumeAudio?: () => void;
   onToggleMute: () => void;
@@ -30,6 +33,8 @@ export const VoiceChatBar = ({
   remoteAudioActive,
   isAudioBlocked = false,
   isVoiceFailed = false,
+  isVoiceEnabled = true,
+  isOpponentConnected = true,
   isLocalSpeaking = false,
   localVoiceLevel = 0,
   isRemoteSpeaking = false,
@@ -37,6 +42,7 @@ export const VoiceChatBar = ({
   voiceError = null,
   remoteAudioRef,
   onStartVoice,
+  onStopVoice,
   onRetryVoice,
   onResumeAudio,
   onToggleMute,
@@ -44,11 +50,16 @@ export const VoiceChatBar = ({
 }: VoiceChatBarProps) => {
   if (isSpectator) return null;
 
-  const isLocalVoiceOn = hasMicPermission && !isMuted;
-  const anySpeaking = (isLocalVoiceOn && isLocalSpeaking) || isRemoteSpeaking;
-  const peakLevel = Math.max(isLocalVoiceOn ? localVoiceLevel : 0, remoteVoiceLevel);
+  const isLocalVoiceOn = isVoiceEnabled && hasMicPermission && !isMuted;
+  const anySpeaking =
+    isVoiceEnabled && ((isLocalVoiceOn && isLocalSpeaking) || isRemoteSpeaking);
+  const peakLevel = isVoiceEnabled
+    ? Math.max(isLocalVoiceOn ? localVoiceLevel : 0, remoteVoiceLevel)
+    : 0;
 
-  const statusLabel = voiceError
+  const statusLabel = !isVoiceEnabled
+    ? 'Voice: Ended'
+    : voiceError
     ? voiceError
     : isAudioBlocked
     ? 'Tap to Hear'
@@ -61,10 +72,14 @@ export const VoiceChatBar = ({
       ? 'Voice: Speaking'
       : 'Voice: Listening'
     : hasMicPermission
-    ? 'Voice: Connecting...'
+    ? isOpponentConnected
+      ? 'Voice: Connecting...'
+      : 'Voice: Waiting...'
     : 'Voice: Standby';
 
-  const showRetryAction = Boolean(isVoiceFailed || (voiceError && hasMicPermission));
+  const showRetryAction = Boolean(
+    isVoiceEnabled && (isVoiceFailed || (voiceError && hasMicPermission))
+  );
 
   return (
     <div
@@ -76,7 +91,9 @@ export const VoiceChatBar = ({
       <div className="hidden min-[900px]:flex items-center gap-2 min-w-0">
         <span
           className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-            voiceError
+            !isVoiceEnabled
+              ? 'bg-[var(--text-muted)] opacity-40'
+              : voiceError
               ? 'bg-rose-500'
               : isAudioBlocked
               ? 'bg-amber-400 animate-pulse'
@@ -88,9 +105,11 @@ export const VoiceChatBar = ({
           }`}
         />
         <span
-          title={voiceError || undefined}
+          title={isVoiceEnabled ? voiceError || undefined : undefined}
           className={`text-xs font-bold tracking-tight truncate ${
-            voiceError
+            !isVoiceEnabled
+              ? 'text-[var(--text-muted)]'
+              : voiceError
               ? 'text-rose-500'
               : isAudioBlocked
               ? 'text-amber-500'
@@ -102,7 +121,7 @@ export const VoiceChatBar = ({
         {anySpeaking && (
           <VoiceWave active speaking level={peakLevel} size="sm" />
         )}
-        {remoteAudioActive && !isRemoteSpeaking && !isAudioBlocked && (
+        {isVoiceEnabled && remoteAudioActive && !isRemoteSpeaking && !isAudioBlocked && (
           <Volume2
             aria-label="Opponent audio connected"
             className="w-3.5 h-3.5 text-[var(--lime-text)] shrink-0"
@@ -111,7 +130,7 @@ export const VoiceChatBar = ({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0 w-full min-[900px]:w-auto justify-center">
-        {isAudioBlocked && onResumeAudio && (
+        {isVoiceEnabled && isAudioBlocked && onResumeAudio && (
           <button
             type="button"
             onClick={onResumeAudio}
@@ -123,7 +142,20 @@ export const VoiceChatBar = ({
           </button>
         )}
 
-        {showRetryAction ? (
+        {!isVoiceEnabled ? (
+          <button
+            type="button"
+            disabled
+            title="Voice chat stops when a game ends or pauses"
+            className="h-10 min-[900px]:h-auto flex items-center justify-center gap-1.5 px-3 min-[900px]:py-1.5 rounded-xl bg-zinc-500/10 text-[var(--text-muted)] border border-zinc-500/25 text-xs font-bold opacity-60 cursor-not-allowed whitespace-nowrap w-full min-[900px]:w-auto"
+          >
+            <MicOff className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              <span className="min-[900px]:hidden">Ended</span>
+              <span className="hidden min-[900px]:inline">Voice Ended</span>
+            </span>
+          </button>
+        ) : showRetryAction ? (
           <button
             type="button"
             onClick={onRetryVoice || onStartVoice}
@@ -153,22 +185,35 @@ export const VoiceChatBar = ({
             </span>
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={onToggleMute}
-            className={`h-10 min-[900px]:h-auto flex items-center justify-center gap-1.5 px-3 min-[900px]:py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap w-full min-[900px]:w-auto ${
-              isMuted
-                ? 'bg-rose-500/15 text-rose-500 border-rose-500/40 hover:bg-rose-500/25'
-                : 'bg-[var(--lime-dim)] text-[var(--lime-text)] border-[var(--lime-btn-border)]/50 hover:opacity-90'
-            }`}
-          >
-            {isMuted ? (
-              <MicOff className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <Mic className="w-3.5 h-3.5 shrink-0" />
+          <>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className={`h-10 min-[900px]:h-auto flex items-center justify-center gap-1.5 px-3 min-[900px]:py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap w-full min-[900px]:w-auto ${
+                isMuted
+                  ? 'bg-rose-500/15 text-rose-500 border-rose-500/40 hover:bg-rose-500/25'
+                  : 'bg-[var(--lime-dim)] text-[var(--lime-text)] border-[var(--lime-btn-border)]/50 hover:opacity-90'
+              }`}
+            >
+              {isMuted ? (
+                <MicOff className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+            </button>
+            {onStopVoice && (
+              <button
+                type="button"
+                onClick={onStopVoice}
+                title="Disconnect microphone and voice chat"
+                aria-label="Disconnect voice chat"
+                className="hidden min-[900px]:inline-flex items-center justify-center p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 transition-colors cursor-pointer shrink-0"
+              >
+                <PhoneOff className="w-3.5 h-3.5" />
+              </button>
             )}
-            <span>{isMuted ? 'Unmute' : 'Mute'}</span>
-          </button>
+          </>
         )}
       </div>
     </div>

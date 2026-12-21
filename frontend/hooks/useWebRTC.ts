@@ -16,6 +16,7 @@ interface UseWebRTCProps {
   roomId: string;
   playerColor: 'w' | 'b' | 'spectator';
   isJoined?: boolean;
+  isVoiceEnabled?: boolean;
   isOpponentConnected?: boolean;
   opponentSocketId?: string | null;
   opponentJoinSeq?: number;
@@ -45,6 +46,7 @@ export const useWebRTC = ({
   roomId,
   playerColor,
   isJoined = true,
+  isVoiceEnabled = true,
   isOpponentConnected = false,
   opponentSocketId = null,
   opponentJoinSeq = 0,
@@ -92,22 +94,29 @@ export const useWebRTC = ({
 
   const playerColorRef = useRef(playerColor);
   const isJoinedRef = useRef(isJoined);
+  const isVoiceEnabledRef = useRef(isVoiceEnabled);
   const isOpponentConnectedRef = useRef(isOpponentConnected);
   const isMutedRef = useRef(isMuted);
 
   const isSpectator = playerColor === 'spectator';
+  const isSpectatorRef = useRef(isSpectator);
   // Deterministic Perfect Negotiation: Black acts as polite peer to resolve simultaneous offers cleanly
   const isPolite = playerColor === 'b';
   const isPoliteRef = useRef(isPolite);
 
   useEffect(() => {
     playerColorRef.current = playerColor;
+    isSpectatorRef.current = playerColor === 'spectator';
     isPoliteRef.current = playerColor === 'b';
   }, [playerColor]);
 
   useEffect(() => {
     isJoinedRef.current = isJoined;
   }, [isJoined]);
+
+  useEffect(() => {
+    isVoiceEnabledRef.current = isVoiceEnabled;
+  }, [isVoiceEnabled]);
 
   useEffect(() => {
     isOpponentConnectedRef.current = isOpponentConnected;
@@ -124,11 +133,11 @@ export const useWebRTC = ({
     };
   }, []);
 
-  // Pre-warm runtime STUN/TURN configuration immediately upon entering room
+  // Pre-warm runtime STUN/TURN configuration immediately upon entering an active room
   useEffect(() => {
-    if (!isJoined || isSpectator) return;
+    if (!isJoined || isSpectator || !isVoiceEnabled) return;
     warmupRtcConfiguration(socket);
-  }, [socket, isJoined, isSpectator]);
+  }, [socket, isJoined, isSpectator, isVoiceEnabled]);
 
   const clearDisconnectTimer = useCallback(() => {
     if (disconnectTimerRef.current) {
@@ -184,8 +193,7 @@ export const useWebRTC = ({
     }
   }, [clearDisconnectTimer, clearGlareWatchdog, stopPeerStatsMonitor]);
 
-  const resetPeerConnection = useCallback(() => {
-    closePeerOnly();
+  const resetPeerUiState = useCallback(() => {
     setIsPeerConnected(false);
     setRemoteAudioActive(false);
     setIsAudioBlocked(false);
@@ -193,7 +201,48 @@ export const useWebRTC = ({
     setLocalVoiceLevel(0);
     setIsRemoteSpeaking(false);
     setRemoteVoiceLevel(0);
+  }, []);
+
+  const resetPeerConnection = useCallback(() => {
+    closePeerOnly();
+    resetPeerUiState();
+  }, [closePeerOnly, resetPeerUiState]);
+
+  const teardownVoiceResources = useCallback(() => {
+    pendingPreJoinOfferRef.current = null;
+    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    localStreamRef.current = null;
+    closePeerOnly();
   }, [closePeerOnly]);
+
+  const resetAllVoiceUiState = useCallback(() => {
+    resetPeerUiState();
+    setHasMicPermission(false);
+    setIsMuted(true);
+    setIsVoiceFailed(false);
+    setVoiceError(null);
+  }, [resetPeerUiState]);
+
+  const stopVoice = useCallback(
+    (notifyServer = true) => {
+      teardownVoiceResources();
+      resetAllVoiceUiState();
+      if (
+        notifyServer &&
+        socket &&
+        isJoinedRef.current &&
+        isVoiceEnabledRef.current &&
+        playerColorRef.current !== 'spectator'
+      ) {
+        socket.emit(SOCKET_EVENTS.VOICE_STATUS, {
+          roomId,
+          isMuted: true,
+          hasVoice: false,
+        });
+      }
+    },
+    [socket, roomId, teardownVoiceResources, resetAllVoiceUiState]
+  );
 
   const flushPendingCandidates = useCallback(async (pc: RTCPeerConnection) => {
     if (!pc.remoteDescription || pendingCandidatesRef.current.length === 0) return;
@@ -251,7 +300,14 @@ export const useWebRTC = ({
 
   const sendOffer = useCallback(
     async (pc: RTCPeerConnection, { iceRestart = false }: { iceRestart?: boolean } = {}) => {
-      if (!socket || !isJoinedRef.current || playerColorRef.current === 'spectator') return;
+      if (
+        !socket ||
+        !isJoinedRef.current ||
+        !isVoiceEnabledRef.current ||
+        playerColorRef.current === 'spectator'
+      ) {
+        return;
+      }
       if (pc.signalingState === 'closed') return;
 
       if (makingOfferRef.current || pc.signalingState !== 'stable') {
@@ -348,6 +404,7 @@ export const useWebRTC = ({
         if (
           unmountedRef.current ||
           !isJoinedRef.current ||
+          !isVoiceEnabledRef.current ||
           playerColorRef.current === 'spectator' ||
           targetGen !== pcGenerationRef.current
         ) {
@@ -390,6 +447,7 @@ export const useWebRTC = ({
             event.candidate &&
             socket &&
             isJoinedRef.current &&
+            isVoiceEnabledRef.current &&
             playerColorRef.current !== 'spectator'
           ) {
             socket.emit(SOCKET_EVENTS.WEBRTC_ICE_CANDIDATE, {
@@ -575,7 +633,14 @@ export const useWebRTC = ({
   // Process an incoming SDP offer (serialized to prevent concurrent ICE/SDP races)
   const processIncomingOfferCore = useCallback(
     async (offer: RTCSessionDescriptionInit) => {
-      if (!socket || !isJoinedRef.current || playerColorRef.current === 'spectator') return;
+      if (
+        !socket ||
+        !isJoinedRef.current ||
+        !isVoiceEnabledRef.current ||
+        playerColorRef.current === 'spectator'
+      ) {
+        return;
+      }
 
       const incomingSessionId = extractSdpSessionId(offer.sdp);
       const existingPc = pcRef.current;
@@ -614,6 +679,7 @@ export const useWebRTC = ({
             currentPc.signalingState !== 'have-local-offer' ||
             unmountedRef.current ||
             !isJoinedRef.current ||
+            !isVoiceEnabledRef.current ||
             playerColorRef.current === 'spectator'
           ) {
             return;
@@ -691,7 +757,13 @@ export const useWebRTC = ({
 
   // Request Microphone, Attach Audio Track & Initiate Negotiation once opponent is present
   const startVoice = useCallback(async () => {
-    if (playerColorRef.current === 'spectator' || !socket) return;
+    if (
+      playerColorRef.current === 'spectator' ||
+      !socket ||
+      !isVoiceEnabledRef.current
+    ) {
+      return;
+    }
 
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       void resumeRemoteAudio();
@@ -706,10 +778,19 @@ export const useWebRTC = ({
 
       let stream = localStreamRef.current;
       if (!stream || stream.getAudioTracks().every((t) => t.readyState === 'ended')) {
-        stream = await navigator.mediaDevices.getUserMedia({
+        const grantedStream = await navigator.mediaDevices.getUserMedia({
           audio: AUDIO_CONSTRAINTS,
           video: false,
         });
+        if (
+          unmountedRef.current ||
+          !isVoiceEnabledRef.current ||
+          isSpectatorRef.current
+        ) {
+          grantedStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stream = grantedStream;
         localStreamRef.current = stream;
       }
 
@@ -752,7 +833,13 @@ export const useWebRTC = ({
 
   // Recover from failed P2P / ICE disconnects without locking user behind dead Mute button
   const retryVoice = useCallback(async () => {
-    if (playerColorRef.current === 'spectator' || !socket) return;
+    if (
+      playerColorRef.current === 'spectator' ||
+      !socket ||
+      !isVoiceEnabledRef.current
+    ) {
+      return;
+    }
 
     iceRestartCountRef.current = 0;
     setIsVoiceFailed(false);
@@ -799,7 +886,7 @@ export const useWebRTC = ({
 
   // Mute / Unmute Microphone
   const toggleMute = useCallback(() => {
-    if (!localStreamRef.current || isSpectator) return;
+    if (!localStreamRef.current || isSpectator || !isVoiceEnabledRef.current) return;
 
     void resumeRemoteAudio();
 
@@ -832,6 +919,7 @@ export const useWebRTC = ({
 
     const handleOffer = async ({ offer }: { offer: RTCSessionDescriptionInit }) => {
       try {
+        if (!isVoiceEnabledRef.current) return;
         if (!isJoinedRef.current) {
           pendingPreJoinOfferRef.current = offer;
           return;
@@ -847,7 +935,13 @@ export const useWebRTC = ({
 
     const handleAnswer = async ({ answer }: { answer: RTCSessionDescriptionInit }) => {
       try {
-        if (!isJoinedRef.current || playerColorRef.current === 'spectator') return;
+        if (
+          !isJoinedRef.current ||
+          !isVoiceEnabledRef.current ||
+          playerColorRef.current === 'spectator'
+        ) {
+          return;
+        }
         clearGlareWatchdog();
         ignoreOfferRef.current = false;
         ignoredOfferSessionIdRef.current = null;
@@ -880,6 +974,7 @@ export const useWebRTC = ({
 
     const handleCandidate = async ({ candidate }: { candidate: RTCIceCandidateInit }) => {
       try {
+        if (!isVoiceEnabledRef.current) return;
         if (ignoreOfferRef.current) {
           if (
             lastIgnoredOfferRef.current &&
@@ -937,11 +1032,21 @@ export const useWebRTC = ({
     resetPeerConnection,
   ]);
 
+  // Automatically release microphone & peer connection when match ends or pauses
+  useEffect(() => {
+    if (isVoiceEnabled) return;
+    teardownVoiceResources();
+    Promise.resolve().then(() => {
+      if (unmountedRef.current) return;
+      resetAllVoiceUiState();
+    });
+  }, [isVoiceEnabled, teardownVoiceResources, resetAllVoiceUiState]);
+
   // Flush any offer buffered before ROOM_JOINED resolved, or tear down cleanly if Spectator
   useEffect(() => {
     if (!isJoined) return;
 
-    if (isSpectator) {
+    if (isSpectator || !isVoiceEnabled) {
       pendingPreJoinOfferRef.current = null;
       closePeerOnly();
       return;
@@ -952,11 +1057,11 @@ export const useWebRTC = ({
       pendingPreJoinOfferRef.current = null;
       void processIncomingOffer(bufferedOffer);
     }
-  }, [isJoined, isSpectator, processIncomingOffer, closePeerOnly]);
+  }, [isJoined, isSpectator, isVoiceEnabled, processIncomingOffer, closePeerOnly]);
 
   // Re-establish peer link cleanly when opponent joins, reloads, or reconnects on a new socketId
   useEffect(() => {
-    if (!isJoined || isSpectator || !isOpponentConnected || !socket) return;
+    if (!isJoined || isSpectator || !isVoiceEnabled || !isOpponentConnected || !socket) return;
 
     const prevOppSocketId = lastOpponentSocketIdRef.current;
     const opponentChanged =
@@ -989,9 +1094,7 @@ export const useWebRTC = ({
       closePeerOnly();
       Promise.resolve().then(() => {
         if (unmountedRef.current) return;
-        setIsPeerConnected(false);
-        setRemoteAudioActive(false);
-        setIsAudioBlocked(false);
+        resetPeerUiState();
         setIsVoiceFailed(false);
         setVoiceError(null);
       });
@@ -1029,6 +1132,7 @@ export const useWebRTC = ({
   }, [
     isJoined,
     isSpectator,
+    isVoiceEnabled,
     isOpponentConnected,
     opponentSocketId,
     opponentJoinSeq,
@@ -1036,6 +1140,7 @@ export const useWebRTC = ({
     socket,
     roomId,
     closePeerOnly,
+    resetPeerUiState,
     ensurePeerConnection,
     ensureAudioTrackOnPeer,
     sendOffer,
@@ -1044,26 +1149,25 @@ export const useWebRTC = ({
   // Full cleanup on unmount
   useEffect(() => {
     return () => {
-      localStreamRef.current?.getTracks().forEach((t) => t.stop());
-      localStreamRef.current = null;
-      closePeerOnly();
+      teardownVoiceResources();
     };
-  }, [closePeerOnly]);
+  }, [teardownVoiceResources]);
 
   return {
     isMuted,
-    isPeerConnected: isSpectator ? false : isPeerConnected,
-    hasMicPermission,
-    remoteAudioActive: isSpectator ? false : remoteAudioActive,
-    isAudioBlocked: isSpectator ? false : isAudioBlocked,
-    isVoiceFailed: isSpectator ? false : isVoiceFailed,
-    isLocalSpeaking: isSpectator || isMuted ? false : isLocalSpeaking,
-    localVoiceLevel: isSpectator || isMuted ? 0 : localVoiceLevel,
-    isRemoteSpeaking: isSpectator ? false : isRemoteSpeaking,
-    remoteVoiceLevel: isSpectator ? 0 : remoteVoiceLevel,
-    voiceError,
+    isPeerConnected: isSpectator || !isVoiceEnabled ? false : isPeerConnected,
+    hasMicPermission: isSpectator || !isVoiceEnabled ? false : hasMicPermission,
+    remoteAudioActive: isSpectator || !isVoiceEnabled ? false : remoteAudioActive,
+    isAudioBlocked: isSpectator || !isVoiceEnabled ? false : isAudioBlocked,
+    isVoiceFailed: isSpectator || !isVoiceEnabled ? false : isVoiceFailed,
+    isLocalSpeaking: isSpectator || !isVoiceEnabled || isMuted ? false : isLocalSpeaking,
+    localVoiceLevel: isSpectator || !isVoiceEnabled || isMuted ? 0 : localVoiceLevel,
+    isRemoteSpeaking: isSpectator || !isVoiceEnabled ? false : isRemoteSpeaking,
+    remoteVoiceLevel: isSpectator || !isVoiceEnabled ? 0 : remoteVoiceLevel,
+    voiceError: isSpectator || !isVoiceEnabled ? null : voiceError,
     remoteAudioRef,
     startVoice,
+    stopVoice,
     retryVoice,
     resumeRemoteAudio,
     toggleMute,

@@ -148,6 +148,12 @@ export const TimerService = {
       room.pauseOfferTimeout = null;
     }
     room.pauseOfferFrom = null;
+    if (room.voiceState) {
+      room.voiceState = {
+        w: { hasVoice: false, isMuted: true },
+        b: { hasVoice: false, isMuted: true },
+      };
+    }
     if (room.timers.timerInterval) {
       clearInterval(room.timers.timerInterval);
       room.timers.timerInterval = null;
