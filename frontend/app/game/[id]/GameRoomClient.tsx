@@ -377,6 +377,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
   );
   const opponentSocketId =
     isOpponentConnected && opponentPlayer?.socketId ? opponentPlayer.socketId : null;
+  const isVoiceAllowed = gameStatus === 'WAITING' || gameStatus === 'IN_PROGRESS';
 
   // WebRTC Voice Chat Hook (isolated strictly to White/Black players once joined)
   const {
@@ -393,6 +394,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     voiceError,
     remoteAudioRef,
     startVoice,
+    stopVoice,
     retryVoice,
     resumeRemoteAudio,
     toggleMute,
@@ -401,6 +403,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     roomId,
     playerColor: role,
     isJoined: hasJoinedRoom,
+    isVoiceEnabled: isVoiceAllowed,
     isOpponentConnected,
     opponentSocketId,
     opponentJoinSeq,
@@ -751,6 +754,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setIsTimerPaused(false);
       setIncomingPauseOffer(null);
       setPauseOfferSent(false);
+      setPeerVoiceState({
+        w: { hasVoice: false, isMuted: true },
+        b: { hasVoice: false, isMuted: true },
+      });
       setGameStatus(result.status);
       setGameOverResult(result);
       setIsInspectingBoard(false);
@@ -854,6 +861,10 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       gameStatusRef.current = 'PAUSED';
       setGameStatus('PAUSED');
       setIsTimerPaused(true);
+      setPeerVoiceState({
+        w: { hasVoice: false, isMuted: true },
+        b: { hasVoice: false, isMuted: true },
+      });
       if (typeof payload?.whiteTime === 'number') setWhiteTime(payload.whiteTime);
       if (typeof payload?.blackTime === 'number') setBlackTime(payload.blackTime);
       setIncomingPauseOffer(null);
@@ -1611,16 +1622,24 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             <PlayerCard
               username={topPlayer?.username || (role === 'w' ? 'Waiting for opponent...' : 'White')}
               eloRating={topPlayer?.eloRating ?? RATING_DEFAULTS[roomRatingMeta.category]}
-              isTurn={activePlayerColor === topColor}
-              isTimerPaused={isTimerPaused && activePlayerColor === topColor}
+              isTurn={gameStatus === 'IN_PROGRESS' && activePlayerColor === topColor}
+              isTimerPaused={
+                gameStatus === 'PAUSED' ||
+                (gameStatus === 'IN_PROGRESS' && isTimerPaused && activePlayerColor === topColor)
+              }
               isInCheck={isCheck && turn === topColor && gameStatus === 'IN_PROGRESS'}
               color={topColor}
               timeInSeconds={topTime}
               isSpectatorView={role === 'spectator'}
-              hasVoice={role === 'spectator' ? false : peerVoiceState[topColor].hasVoice}
-              isMuted={role === 'spectator' ? true : peerVoiceState[topColor].isMuted}
+              hasVoice={
+                role === 'spectator' ? false : isVoiceAllowed && peerVoiceState[topColor].hasVoice
+              }
+              isMuted={
+                role === 'spectator' || !isVoiceAllowed ? true : peerVoiceState[topColor].isMuted
+              }
               isSpeaking={
                 role !== 'spectator' &&
+                isVoiceAllowed &&
                 peerVoiceState[topColor].hasVoice &&
                 !peerVoiceState[topColor].isMuted &&
                 isRemoteSpeaking
@@ -1673,7 +1692,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           {/* Voice + Quick Emoji Reactions + Resign/Draw + Mobile Back/Forward Deck */}
           <div className="order-4 min-[900px]:order-3 w-full bg-[var(--surface)]/95 min-[900px]:bg-[var(--bg)]/45 backdrop-blur-md min-[900px]:backdrop-blur-none border-t border-[var(--border)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-2 min-[900px]:p-3 shrink-0">
             <div className={`flex flex-col gap-1.5 sm:gap-2 min-[900px]:gap-2.5 ${dockInnerWidth}`}>
-              {role !== 'spectator' && (voiceError || isAudioBlocked) && (
+              {role !== 'spectator' && isVoiceAllowed && (voiceError || isAudioBlocked) && (
                 <div
                   className={`min-[900px]:hidden px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 ${
                     voiceError
@@ -1710,12 +1729,14 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                     pauseOfferSent={pauseOfferSent}
                     onRematch={rematchState === 'received' ? handleAcceptRematch : handleRematch}
                     rematchState={rematchState}
-                    isGameOver={
-                      gameStatus === 'CHECKMATE' ||
-                      gameStatus === 'DRAW' ||
-                      gameStatus === 'TIMEOUT' ||
-                      gameStatus === 'RESIGNED'
-                    }
+                    isGameOver={[
+                      'CHECKMATE',
+                      'DRAW',
+                      'STALEMATE',
+                      'TIMEOUT',
+                      'RESIGNED',
+                      'ABANDONED',
+                    ].includes(gameStatus)}
                     isSpectator={role === 'spectator'}
                   />
                 </div>
@@ -1728,6 +1749,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                     remoteAudioActive={remoteAudioActive}
                     isAudioBlocked={isAudioBlocked}
                     isVoiceFailed={isVoiceFailed}
+                    isVoiceEnabled={isVoiceAllowed}
+                    isOpponentConnected={isOpponentConnected}
                     isLocalSpeaking={isLocalSpeaking}
                     localVoiceLevel={localVoiceLevel}
                     isRemoteSpeaking={isRemoteSpeaking}
@@ -1735,6 +1758,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
                     voiceError={voiceError}
                     remoteAudioRef={remoteAudioRef}
                     onStartVoice={startVoice}
+                    onStopVoice={() => stopVoice(true)}
                     onRetryVoice={retryVoice}
                     onResumeAudio={resumeRemoteAudio}
                     onToggleMute={toggleMute}
@@ -1772,18 +1796,27 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
             <PlayerCard
               username={bottomPlayer?.username || 'You'}
               eloRating={bottomPlayer?.eloRating ?? RATING_DEFAULTS[roomRatingMeta.category]}
-              isTurn={activePlayerColor === bottomColor}
-              isTimerPaused={isTimerPaused && activePlayerColor === bottomColor}
+              isTurn={gameStatus === 'IN_PROGRESS' && activePlayerColor === bottomColor}
+              isTimerPaused={
+                gameStatus === 'PAUSED' ||
+                (gameStatus === 'IN_PROGRESS' && isTimerPaused && activePlayerColor === bottomColor)
+              }
               isInCheck={isCheck && turn === bottomColor && gameStatus === 'IN_PROGRESS'}
               color={bottomColor}
               timeInSeconds={bottomTime}
               isSpectatorView={role === 'spectator'}
-              hasVoice={
-                role === 'spectator' ? false : hasMicPermission
+              hasVoice={role === 'spectator' ? false : isVoiceAllowed && hasMicPermission}
+              isMuted={role === 'spectator' || !isVoiceAllowed ? true : isMuted}
+              isSpeaking={
+                role !== 'spectator' &&
+                isVoiceAllowed &&
+                hasMicPermission &&
+                !isMuted &&
+                isLocalSpeaking
               }
-              isMuted={role === 'spectator' ? true : isMuted}
-              isSpeaking={role !== 'spectator' && hasMicPermission && !isMuted && isLocalSpeaking}
-              voiceLevel={role !== 'spectator' && !isMuted ? localVoiceLevel : 0}
+              voiceLevel={
+                role !== 'spectator' && isVoiceAllowed && !isMuted ? localVoiceLevel : 0
+              }
               captured={capturedPieces[bottomColor]}
               opponentCaptured={capturedPieces[topColor]}
               reaction={playerReactions[bottomColor]}

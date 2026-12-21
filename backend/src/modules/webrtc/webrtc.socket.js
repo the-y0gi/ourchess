@@ -1,15 +1,20 @@
 import { SOCKET_EVENTS } from '../../shared/constants/events.js';
+import { GAME_STATUS } from '../../shared/constants/game.js';
 import { safeSocketHandler } from '../../shared/utils/socketHandler.js';
 import { RoomService } from '../rooms/room.service.js';
 import { resolveIceServers } from './iceServers.service.js';
 
 /**
  * Resolve player color and active opponent socketId for a room.
- * Returns null if the sender is not seated as White or Black (blocks spectators from signaling).
+ * Returns null if the sender is not seated as White or Black (blocks spectators from signaling)
+ * or if the match has already ended / paused.
  */
 const getPlayerRelayContext = (roomId, senderSocketId) => {
   const room = RoomService.getRoom(roomId);
   if (!room) return null;
+  if (room.status !== GAME_STATUS.WAITING && room.status !== GAME_STATUS.IN_PROGRESS) {
+    return null;
+  }
 
   const senderColor =
     room.white?.socketId === senderSocketId
