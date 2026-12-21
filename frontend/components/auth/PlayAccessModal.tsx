@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowRight,
   Flame,
@@ -271,6 +272,28 @@ export function PlayAccessModal({
             1-click match · Temporary session (history &amp; streaks won&apos;t save)
           </p>
         </form>
+
+        <p className="mt-3 text-center text-[10px] text-[var(--text-muted)] leading-relaxed">
+          By continuing, you agree to our{' '}
+          <Link
+            href="/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-[var(--text)] font-semibold"
+          >
+            Terms &amp; Conditions
+          </Link>{' '}
+          and{' '}
+          <Link
+            href="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-[var(--text)] font-semibold"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </p>
 
         {displayedError && (
           <div className="mt-3 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-500 text-[11px] font-bold flex items-start justify-between gap-2">

@@ -31,6 +31,8 @@ Our Chess combines fast, tournament-accurate 2D chess play with real-time social
 - `/analyze` — Free public PGN/FEN chess game and position analyzer powered by Stockfish 19.
 - `/watch` — Live active games directory for spectators.
 - `/about` — Platform comparison, fair play policy, and core capabilities.
+- `/privacy` — Privacy Policy detailing guest storage, Google Sign-In, WebRTC peer-to-peer audio, and local Stockfish 19 analysis.
+- `/terms` — Terms & Conditions covering fair play rules, voice/chat conduct, ratings, and service availability.
 
 ## 4. Frequently Asked Questions
 - **Is Our Chess free?** Yes, 100% free with no paywalls on voice chat, 3D showdowns, puzzles, or Stockfish 19 game analysis.

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import {
+  LEGAL_LAST_MODIFIED,
   PLAY_MODE_GUIDES,
   SEO_LAST_MODIFIED,
   SITE_URL,
@@ -49,6 +50,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: SEO_LAST_MODIFIED,
       changeFrequency: 'monthly',
       priority: 0.7,
+    },
+    {
+      url: `${SITE_URL}/privacy`,
+      lastModified: LEGAL_LAST_MODIFIED,
+      changeFrequency: 'yearly',
+      priority: 0.4,
+    },
+    {
+      url: `${SITE_URL}/terms`,
+      lastModified: LEGAL_LAST_MODIFIED,
+      changeFrequency: 'yearly',
+      priority: 0.4,
     },
   ];
 
