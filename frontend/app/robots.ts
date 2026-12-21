@@ -9,6 +9,8 @@ const PUBLIC_ALLOW_PATHS = [
   '/analyze',
   '/watch',
   '/about',
+  '/privacy',
+  '/terms',
   '/llms.txt',
   '/llms-full.txt',
 ];

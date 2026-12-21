@@ -21,7 +21,15 @@ const FOOTER_GROUPS = [
       { href: '/openings', label: 'Chess Openings' },
       { href: '/analyze', label: 'Game Analyzer' },
       { href: '/play/bullet', label: '1m Bullet' },
+      { href: '/play/rapid', label: '10m & 15|10 Rapid' },
+    ],
+  },
+  {
+    heading: 'Platform & Legal',
+    links: [
       { href: '/about', label: 'About Our Chess' },
+      { href: '/privacy', label: 'Privacy Policy' },
+      { href: '/terms', label: 'Terms & Conditions' },
     ],
   },
 ];
@@ -51,7 +59,7 @@ export const Footer = () => {
             </div>
           </div>
 
-          <div className="md:col-span-7 grid grid-cols-2 gap-6 sm:gap-8">
+          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-6 sm:gap-8">
             {FOOTER_GROUPS.map((group) => (
               <div key={group.heading} className="space-y-3">
                 <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.18em] text-[var(--lime-text)]">
@@ -74,9 +82,19 @@ export const Footer = () => {
           </div>
         </div>
 
-        <div className="mt-8 pt-5 border-t border-[var(--border)]/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]/80">
+        <div className="mt-8 pt-5 border-t border-[var(--border)]/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-[11px] text-[var(--text-muted)]/80">
           <span>Play in Any Browser · No Download · Guest or Google Sign-In</span>
-          <span className="font-semibold">© 2026 Our Chess. Play Fair.</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href="/privacy" className="font-semibold hover:text-[var(--text)] transition-colors">
+              Privacy Policy
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/terms" className="font-semibold hover:text-[var(--text)] transition-colors">
+              Terms &amp; Conditions
+            </Link>
+            <span aria-hidden="true">·</span>
+            <span className="font-semibold">© 2026 Our Chess. Play Fair.</span>
+          </div>
         </div>
       </div>
     </footer>

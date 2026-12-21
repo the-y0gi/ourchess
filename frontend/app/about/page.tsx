@@ -209,7 +209,15 @@ export default function AboutPage() {
             <p className="mt-1 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
               Every match uses official chess rules and synced game clocks to keep games fair. Voice
               chat only turns on when you tap the mic button, and Stockfish 19 analysis runs
-              privately right inside your browser.
+              privately right inside your browser. Read our full{' '}
+              <Link href="/privacy" className="font-bold text-[var(--lime-text)] hover:underline">
+                Privacy Policy
+              </Link>{' '}
+              and{' '}
+              <Link href="/terms" className="font-bold text-[var(--lime-text)] hover:underline">
+                Terms &amp; Conditions
+              </Link>
+              .
             </p>
           </div>
         </section>

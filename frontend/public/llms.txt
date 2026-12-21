@@ -21,3 +21,5 @@
 - [Free Stockfish 19 Game Analyzer](https://ourchess.vercel.app/analyze): Paste any PGN or FEN to check top moves and game accuracy free in your browser.
 - [Watch Live Chess Matches](https://ourchess.vercel.app/watch): Discover and watch active live chess matches on Our Chess.
 - [About Our Chess](https://ourchess.vercel.app/about): Platform overview, feature comparison, and fair play details.
+- [Privacy Policy](https://ourchess.vercel.app/privacy): How Our Chess handles guest sessions, Google Sign-In, WebRTC peer-to-peer voice audio, browser storage, and on-device Stockfish 19 analysis.
+- [Terms & Conditions](https://ourchess.vercel.app/terms): Platform rules, fair play standards, voice/chat conduct, ratings, and service terms.
