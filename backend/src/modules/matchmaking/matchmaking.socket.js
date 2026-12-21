@@ -49,13 +49,17 @@ const startMatchedGame = (io, { timeControlKey, player1, socket1, player2, socke
 
   const room = RoomService.createRoom({
     timeControlKey,
-    creator: whiteSocket ? { ...whiteUser, socketId: whiteSocket.id } : whiteUser,
+    creator: whiteSocket
+      ? { ...whiteUser, socketId: whiteSocket.id, awaitingRoomJoin: true }
+      : whiteUser,
     matchType: 'quick',
   });
 
   RoomService.joinRoom(
     room.id,
-    blackSocket ? { ...blackUser, socketId: blackSocket.id } : blackUser
+    blackSocket
+      ? { ...blackUser, socketId: blackSocket.id, awaitingRoomJoin: true }
+      : blackUser
   );
 
   if (whiteSocket) whiteSocket.join(room.id);

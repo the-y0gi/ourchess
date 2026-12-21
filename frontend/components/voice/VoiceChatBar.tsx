@@ -147,7 +147,9 @@ export const VoiceChatBar = ({
             <PhoneCall className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
             <span>
               <span className="min-[900px]:hidden">{voiceError ? 'Retry' : 'Voice'}</span>
-              <span className="hidden min-[900px]:inline">Enable Voice</span>
+              <span className="hidden min-[900px]:inline">
+                {voiceError ? 'Retry Voice' : 'Enable Voice'}
+              </span>
             </span>
           </button>
         ) : (

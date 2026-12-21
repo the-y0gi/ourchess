@@ -150,6 +150,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
 
   //Room & Player State
   const [hasJoinedRoom, setHasJoinedRoom] = useState(false);
+  const [selfJoinSeq, setSelfJoinSeq] = useState(0);
+  const [opponentJoinSeq, setOpponentJoinSeq] = useState(0);
   const [role, setRole] = useState<'w' | 'b' | 'spectator'>('w');
   const [whitePlayer, setWhitePlayer] = useState<RoomPlayer | null>(null);
   const [blackPlayer, setBlackPlayer] = useState<RoomPlayer | null>(null);
@@ -401,6 +403,8 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     isJoined: hasJoinedRoom,
     isOpponentConnected,
     opponentSocketId,
+    opponentJoinSeq,
+    selfJoinSeq,
   });
 
   // Socket Event Listeners (waits until player confirms Google login or Guest access before joining room)
@@ -486,6 +490,7 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
         });
       }
       setHasJoinedRoom(true);
+      setSelfJoinSeq((seq) => seq + 1);
 
       if (room.timers?.isPaused && !capture3DEnabledRef.current) {
         emitTimerResumeRef.current();
@@ -503,6 +508,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
     }) => {
       if (joinedRole === 'w') setWhitePlayer({ ...(room.white || user), connected: true });
       if (joinedRole === 'b') setBlackPlayer({ ...(room.black || user), connected: true });
+      if ((joinedRole === 'w' || joinedRole === 'b') && joinedRole !== roleRef.current) {
+        setOpponentJoinSeq((seq) => seq + 1);
+      }
       if (room.voiceState && roleRef.current !== 'spectator') {
         setPeerVoiceState(room.voiceState);
       }
@@ -591,6 +599,9 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
       setShowShareModal(false);
       setWhitePlayer(room.white);
       setBlackPlayer(room.black);
+      if (room.voiceState && roleRef.current !== 'spectator') {
+        setPeerVoiceState(room.voiceState);
+      }
       if (typeof room.spectatorCount === 'number') {
         setSpectatorCount(room.spectatorCount);
       }
@@ -1662,6 +1673,20 @@ export function GameRoomClient({ roomId }: { roomId: string }) {
           {/* Voice + Quick Emoji Reactions + Resign/Draw + Mobile Back/Forward Deck */}
           <div className="order-4 min-[900px]:order-3 w-full bg-[var(--surface)]/95 min-[900px]:bg-[var(--bg)]/45 backdrop-blur-md min-[900px]:backdrop-blur-none border-t border-[var(--border)] px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-2 min-[900px]:p-3 shrink-0">
             <div className={`flex flex-col gap-1.5 sm:gap-2 min-[900px]:gap-2.5 ${dockInnerWidth}`}>
+              {role !== 'spectator' && (voiceError || isAudioBlocked) && (
+                <div
+                  className={`min-[900px]:hidden px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 ${
+                    voiceError
+                      ? 'bg-rose-500/12 border-rose-500/35 text-rose-500'
+                      : 'bg-amber-400/15 border-amber-500/40 text-amber-500'
+                  }`}
+                >
+                  <span className="truncate">
+                    {voiceError || 'Opponent audio paused by browser — tap Hear'}
+                  </span>
+                </div>
+              )}
+
               {/* Row 1 (Mobile): [Back | Live | Forward] + [Options Menu] + [Voice] | Desktop: Dissolves cleanly */}
               <div className="flex flex-row items-center gap-1.5 sm:gap-2 min-[900px]:contents">
                 <div className="min-[900px]:hidden flex-1 min-w-0">

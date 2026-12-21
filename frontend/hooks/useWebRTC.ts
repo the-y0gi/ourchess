@@ -18,6 +18,8 @@ interface UseWebRTCProps {
   isJoined?: boolean;
   isOpponentConnected?: boolean;
   opponentSocketId?: string | null;
+  opponentJoinSeq?: number;
+  selfJoinSeq?: number;
 }
 
 const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
@@ -27,7 +29,16 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
 };
 
 const DISCONNECT_RESTART_DELAY_MS = 2500;
+const GLARE_RECOVERY_TIMEOUT_MS = 1800;
+const ICE_RESTART_COOLDOWN_MS = 2000;
 const MAX_AUTO_ICE_RESTARTS = 2;
+const MAX_IGNORED_OFFER_CANDIDATES = 50;
+
+const extractSdpSessionId = (sdp?: string): string | null => {
+  if (typeof sdp !== 'string') return null;
+  const match = /^o=\S+\s+(\S+)\s+/m.exec(sdp);
+  return match?.[1] || null;
+};
 
 export const useWebRTC = ({
   socket,
@@ -36,6 +47,8 @@ export const useWebRTC = ({
   isJoined = true,
   isOpponentConnected = false,
   opponentSocketId = null,
+  opponentJoinSeq = 0,
+  selfJoinSeq = 0,
 }: UseWebRTCProps) => {
   const [isMuted, setIsMuted] = useState(true);
   const [isPeerConnected, setIsPeerConnected] = useState(false);
@@ -51,6 +64,7 @@ export const useWebRTC = ({
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const pcCreatePromiseRef = useRef<Promise<RTCPeerConnection> | null>(null);
+  const pcGenerationRef = useRef(0);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -62,9 +76,18 @@ export const useWebRTC = ({
   const pendingNegotiationRef = useRef(false);
   const pendingIceRestartRef = useRef(false);
   const iceRestartCountRef = useRef(0);
+  const lastIceRestartAtRef = useRef(0);
   const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const glareWatchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remoteSdpSessionIdRef = useRef<string | null>(null);
+  const ignoredOfferSessionIdRef = useRef<string | null>(null);
+  const lastIgnoredOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
+  const ignoredOfferCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const offerQueueRef = useRef<Promise<void>>(Promise.resolve());
   const hasTurnServerRef = useRef(hasTurnServerConfig(RTC_CONFIG.iceServers || []));
   const lastOpponentSocketIdRef = useRef<string | null>(null);
+  const lastHandledOpponentJoinSeqRef = useRef(opponentJoinSeq);
+  const lastHandledSelfJoinSeqRef = useRef(selfJoinSeq);
   const unmountedRef = useRef(false);
 
   const playerColorRef = useRef(playerColor);
@@ -114,21 +137,36 @@ export const useWebRTC = ({
     }
   }, []);
 
+  const clearGlareWatchdog = useCallback(() => {
+    if (glareWatchdogTimerRef.current) {
+      clearTimeout(glareWatchdogTimerRef.current);
+      glareWatchdogTimerRef.current = null;
+    }
+  }, []);
+
   const stopPeerStatsMonitor = useCallback(() => {
     peerStatsCleanupRef.current?.();
     peerStatsCleanupRef.current = null;
   }, []);
 
   const closePeerOnly = useCallback(() => {
+    pcGenerationRef.current += 1;
     clearDisconnectTimer();
+    clearGlareWatchdog();
     stopPeerStatsMonitor();
     pendingCandidatesRef.current = [];
     pendingNegotiationRef.current = false;
     pendingIceRestartRef.current = false;
     makingOfferRef.current = false;
     ignoreOfferRef.current = false;
+    iceRestartCountRef.current = 0;
+    lastIceRestartAtRef.current = 0;
     pcCreatePromiseRef.current = null;
     remoteStreamRef.current = null;
+    remoteSdpSessionIdRef.current = null;
+    ignoredOfferSessionIdRef.current = null;
+    lastIgnoredOfferRef.current = null;
+    ignoredOfferCandidatesRef.current = [];
 
     if (remoteAudioRef.current) {
       remoteAudioRef.current.onplaying = null;
@@ -144,7 +182,7 @@ export const useWebRTC = ({
       pcRef.current.close();
       pcRef.current = null;
     }
-  }, [clearDisconnectTimer, stopPeerStatsMonitor]);
+  }, [clearDisconnectTimer, clearGlareWatchdog, stopPeerStatsMonitor]);
 
   const resetPeerConnection = useCallback(() => {
     closePeerOnly();
@@ -262,6 +300,11 @@ export const useWebRTC = ({
 
     audioEl.muted = false;
     audioEl.volume = 1;
+    if (!audioEl.paused) {
+      setIsAudioBlocked(false);
+      setRemoteAudioActive(true);
+      return true;
+    }
     try {
       await audioEl.play();
       setIsAudioBlocked(false);
@@ -271,6 +314,10 @@ export const useWebRTC = ({
       const errName = err instanceof DOMException ? err.name : '';
       if (errName === 'NotAllowedError') {
         setIsAudioBlocked(true);
+      } else if (errName === 'AbortError' && !audioEl.paused) {
+        setIsAudioBlocked(false);
+        setRemoteAudioActive(true);
+        return true;
       }
       return false;
     }
@@ -286,6 +333,11 @@ export const useWebRTC = ({
         return pcCreatePromiseRef.current;
       }
 
+      if (forceRefreshIce) {
+        pcGenerationRef.current += 1;
+      }
+      const targetGen = pcGenerationRef.current;
+
       const promise = (async () => {
         const { config, hasTurnServer } = await resolveRtcConfiguration(
           socket,
@@ -296,7 +348,8 @@ export const useWebRTC = ({
         if (
           unmountedRef.current ||
           !isJoinedRef.current ||
-          playerColorRef.current === 'spectator'
+          playerColorRef.current === 'spectator' ||
+          targetGen !== pcGenerationRef.current
         ) {
           throw new Error('Peer connection cancelled');
         }
@@ -363,6 +416,11 @@ export const useWebRTC = ({
               setIsAudioBlocked(false);
               setRemoteAudioActive(true);
             };
+            if (!audioEl.paused) {
+              setIsAudioBlocked(false);
+              setRemoteAudioActive(true);
+              return;
+            }
             audioEl
               .play()
               .then(() => {
@@ -374,6 +432,9 @@ export const useWebRTC = ({
                 if (errName === 'NotAllowedError') {
                   setIsAudioBlocked(true);
                   setRemoteAudioActive(false);
+                } else if (errName === 'AbortError' && !audioEl.paused) {
+                  setIsAudioBlocked(false);
+                  setRemoteAudioActive(true);
                 }
               });
           }
@@ -394,16 +455,10 @@ export const useWebRTC = ({
           const connState = pc.connectionState;
           const iceState = pc.iceConnectionState;
 
-          if (
-            connState === 'connected' ||
-            iceState === 'connected' ||
-            iceState === 'completed'
-          ) {
+          if (connState === 'closed' || iceState === 'closed') {
             clearDisconnectTimer();
-            iceRestartCountRef.current = 0;
-            setIsPeerConnected(true);
-            setIsVoiceFailed(false);
-            setVoiceError(null);
+            setIsPeerConnected(false);
+            setRemoteAudioActive(false);
             return;
           }
 
@@ -411,8 +466,17 @@ export const useWebRTC = ({
             clearDisconnectTimer();
             setIsPeerConnected(false);
 
+            const now = Date.now();
+            if (
+              lastIceRestartAtRef.current > 0 &&
+              now - lastIceRestartAtRef.current < ICE_RESTART_COOLDOWN_MS
+            ) {
+              return;
+            }
+
             if (iceRestartCountRef.current < MAX_AUTO_ICE_RESTARTS) {
               iceRestartCountRef.current += 1;
+              lastIceRestartAtRef.current = now;
               void sendOfferRef.current(pc, { iceRestart: true });
               return;
             }
@@ -439,6 +503,7 @@ export const useWebRTC = ({
                   pc.connectionState === 'disconnected';
                 if (stillDown && iceRestartCountRef.current < MAX_AUTO_ICE_RESTARTS) {
                   iceRestartCountRef.current += 1;
+                  lastIceRestartAtRef.current = Date.now();
                   void sendOfferRef.current(pc, { iceRestart: true });
                 }
               }, DISCONNECT_RESTART_DELAY_MS);
@@ -446,10 +511,17 @@ export const useWebRTC = ({
             return;
           }
 
-          if (connState === 'closed' || iceState === 'closed') {
+          if (
+            connState === 'connected' ||
+            (connState !== 'connecting' &&
+              (iceState === 'connected' || iceState === 'completed'))
+          ) {
             clearDisconnectTimer();
-            setIsPeerConnected(false);
-            setRemoteAudioActive(false);
+            iceRestartCountRef.current = 0;
+            lastIceRestartAtRef.current = 0;
+            setIsPeerConnected(true);
+            setIsVoiceFailed(false);
+            setVoiceError(null);
           }
         };
 
@@ -496,17 +568,72 @@ export const useWebRTC = ({
     };
   }, [isAudioBlocked, resumeRemoteAudio]);
 
-  // Process an incoming SDP offer (both live and buffered pre-join offers)
-  const processIncomingOffer = useCallback(
+  const enqueueIncomingOfferRef = useRef<
+    ((offer: RTCSessionDescriptionInit) => Promise<void>) | null
+  >(null);
+
+  // Process an incoming SDP offer (serialized to prevent concurrent ICE/SDP races)
+  const processIncomingOfferCore = useCallback(
     async (offer: RTCSessionDescriptionInit) => {
       if (!socket || !isJoinedRef.current || playerColorRef.current === 'spectator') return;
+
+      const incomingSessionId = extractSdpSessionId(offer.sdp);
+      const existingPc = pcRef.current;
+
+      // Reset cleanly whenever the opponent starts a brand-new RTCPeerConnection
+      // (Retry, reconnect, reload, or post-glare restart) so DTLS fingerprints stay valid.
+      const remotePeerRestarted = Boolean(
+        existingPc &&
+          existingPc.signalingState !== 'closed' &&
+          incomingSessionId &&
+          ((remoteSdpSessionIdRef.current &&
+            incomingSessionId !== remoteSdpSessionIdRef.current) ||
+            (ignoredOfferSessionIdRef.current &&
+              incomingSessionId !== ignoredOfferSessionIdRef.current))
+      );
+
+      if (remotePeerRestarted) {
+        closePeerOnly();
+      }
 
       const pc = await ensurePeerConnection();
       const offerCollision = makingOfferRef.current || pc.signalingState !== 'stable';
       const ignore = !isPoliteRef.current && offerCollision;
       ignoreOfferRef.current = ignore;
       if (ignore) {
+        ignoredOfferSessionIdRef.current = incomingSessionId;
+        lastIgnoredOfferRef.current = offer;
+        clearGlareWatchdog();
+        glareWatchdogTimerRef.current = setTimeout(() => {
+          glareWatchdogTimerRef.current = null;
+          const pendingOffer = lastIgnoredOfferRef.current;
+          const currentPc = pcRef.current;
+          if (
+            !pendingOffer ||
+            !currentPc ||
+            currentPc.signalingState !== 'have-local-offer' ||
+            unmountedRef.current ||
+            !isJoinedRef.current ||
+            playerColorRef.current === 'spectator'
+          ) {
+            return;
+          }
+          const recoveredCandidates = [...ignoredOfferCandidatesRef.current];
+          closePeerOnly();
+          if (recoveredCandidates.length > 0) {
+            pendingCandidatesRef.current = recoveredCandidates;
+          }
+          void enqueueIncomingOfferRef.current?.(pendingOffer);
+        }, GLARE_RECOVERY_TIMEOUT_MS);
         return;
+      }
+
+      clearGlareWatchdog();
+      ignoredOfferSessionIdRef.current = null;
+      lastIgnoredOfferRef.current = null;
+      ignoredOfferCandidatesRef.current = [];
+      if (incomingSessionId) {
+        remoteSdpSessionIdRef.current = incomingSessionId;
       }
 
       if (isPoliteRef.current && pc.signalingState !== 'stable') {
@@ -536,16 +663,38 @@ export const useWebRTC = ({
         void sendOfferRef.current(pc, { iceRestart: needsIceRestart });
       }
     },
-    [socket, roomId, ensurePeerConnection, ensureAudioTrackOnPeer, flushPendingCandidates]
+    [
+      socket,
+      roomId,
+      closePeerOnly,
+      clearGlareWatchdog,
+      ensurePeerConnection,
+      ensureAudioTrackOnPeer,
+      flushPendingCandidates,
+    ]
   );
+
+  const processIncomingOffer = useCallback(
+    (offer: RTCSessionDescriptionInit) => {
+      const next = offerQueueRef.current
+        .catch(() => {})
+        .then(() => processIncomingOfferCore(offer));
+      offerQueueRef.current = next;
+      return next;
+    },
+    [processIncomingOfferCore]
+  );
+
+  useEffect(() => {
+    enqueueIncomingOfferRef.current = processIncomingOffer;
+  }, [processIncomingOffer]);
 
   // Request Microphone, Attach Audio Track & Initiate Negotiation once opponent is present
   const startVoice = useCallback(async () => {
     if (playerColorRef.current === 'spectator' || !socket) return;
 
-    await resumeRemoteAudio();
-
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      void resumeRemoteAudio();
       setVoiceError('Microphone is unavailable in this browser (HTTPS required).');
       return;
     }
@@ -563,6 +712,8 @@ export const useWebRTC = ({
         });
         localStreamRef.current = stream;
       }
+
+      void resumeRemoteAudio();
 
       stream.getAudioTracks().forEach((track) => {
         track.enabled = true;
@@ -586,6 +737,7 @@ export const useWebRTC = ({
       await sendOffer(pc);
     } catch (err) {
       const errorName = err instanceof DOMException ? err.name : '';
+      if ((err as Error)?.message === 'Peer connection cancelled') return;
       const message =
         errorName === 'NotAllowedError'
           ? 'Microphone permission denied.'
@@ -626,7 +778,8 @@ export const useWebRTC = ({
         await ensureAudioTrackOnPeer(pc, localStreamRef.current);
         await sendOffer(pc);
         return;
-      } catch {
+      } catch (err) {
+        if ((err as Error)?.message === 'Peer connection cancelled') return;
         setIsVoiceFailed(true);
         setVoiceError('Could not reconnect voice — tap Retry.');
         return;
@@ -686,14 +839,26 @@ export const useWebRTC = ({
         if (playerColorRef.current === 'spectator') return;
         await processIncomingOffer(offer);
       } catch (err) {
-        console.error('[WebRTC] Error handling offer:', err);
+        if ((err as Error)?.message !== 'Peer connection cancelled') {
+          console.error('[WebRTC] Error handling offer:', err);
+        }
       }
     };
 
     const handleAnswer = async ({ answer }: { answer: RTCSessionDescriptionInit }) => {
       try {
         if (!isJoinedRef.current || playerColorRef.current === 'spectator') return;
+        clearGlareWatchdog();
         ignoreOfferRef.current = false;
+        ignoredOfferSessionIdRef.current = null;
+        lastIgnoredOfferRef.current = null;
+        ignoredOfferCandidatesRef.current = [];
+
+        const answerSessionId = extractSdpSessionId(answer?.sdp);
+        if (answerSessionId) {
+          remoteSdpSessionIdRef.current = answerSessionId;
+        }
+
         const pc = await ensurePeerConnection();
         if (pc.signalingState === 'stable') return;
         await pc.setRemoteDescription(new RTCSessionDescription(answer));
@@ -707,13 +872,23 @@ export const useWebRTC = ({
           void sendOfferRef.current(pc, { iceRestart: needsIceRestart });
         }
       } catch (err) {
-        console.error('[WebRTC] Error handling answer:', err);
+        if ((err as Error)?.message !== 'Peer connection cancelled') {
+          console.error('[WebRTC] Error handling answer:', err);
+        }
       }
     };
 
     const handleCandidate = async ({ candidate }: { candidate: RTCIceCandidateInit }) => {
       try {
-        if (ignoreOfferRef.current) return;
+        if (ignoreOfferRef.current) {
+          if (
+            lastIgnoredOfferRef.current &&
+            ignoredOfferCandidatesRef.current.length < MAX_IGNORED_OFFER_CANDIDATES
+          ) {
+            ignoredOfferCandidatesRef.current.push(candidate);
+          }
+          return;
+        }
         if (!isJoinedRef.current) {
           pendingCandidatesRef.current.push(candidate);
           return;
@@ -755,6 +930,7 @@ export const useWebRTC = ({
     socket,
     roomId,
     closePeerOnly,
+    clearGlareWatchdog,
     processIncomingOffer,
     ensurePeerConnection,
     flushPendingCandidates,
@@ -787,6 +963,12 @@ export const useWebRTC = ({
       Boolean(opponentSocketId) &&
       prevOppSocketId !== null &&
       prevOppSocketId !== opponentSocketId;
+    const oppJoinedAnew = opponentJoinSeq !== lastHandledOpponentJoinSeqRef.current;
+    const selfRejoined = selfJoinSeq !== lastHandledSelfJoinSeqRef.current && selfJoinSeq > 1;
+
+    lastHandledOpponentJoinSeqRef.current = opponentJoinSeq;
+    lastHandledSelfJoinSeqRef.current = selfJoinSeq;
+
     const stalePreOpponentOffer =
       Boolean(opponentSocketId) &&
       prevOppSocketId === null &&
@@ -796,8 +978,14 @@ export const useWebRTC = ({
       lastOpponentSocketIdRef.current = opponentSocketId;
     }
 
-    if (opponentChanged || stalePreOpponentOffer) {
-      iceRestartCountRef.current = 0;
+    const existingState = pcRef.current?.connectionState;
+    const shouldResetExistingPeer =
+      opponentChanged ||
+      stalePreOpponentOffer ||
+      (selfRejoined && Boolean(pcRef.current)) ||
+      (oppJoinedAnew && Boolean(pcRef.current) && existingState !== 'connected');
+
+    if (shouldResetExistingPeer) {
       closePeerOnly();
       Promise.resolve().then(() => {
         if (unmountedRef.current) return;
@@ -818,10 +1006,8 @@ export const useWebRTC = ({
       hasVoice: true,
     });
 
-    const existingState = pcRef.current?.connectionState;
     if (
-      !opponentChanged &&
-      !stalePreOpponentOffer &&
+      !shouldResetExistingPeer &&
       (existingState === 'connected' || existingState === 'connecting')
     ) {
       return;
@@ -835,7 +1021,9 @@ export const useWebRTC = ({
         }
         await sendOffer(pc);
       } catch (err) {
-        console.error('[WebRTC] Failed to re-establish peer voice:', err);
+        if ((err as Error)?.message !== 'Peer connection cancelled') {
+          console.error('[WebRTC] Failed to re-establish peer voice:', err);
+        }
       }
     })();
   }, [
@@ -843,6 +1031,8 @@ export const useWebRTC = ({
     isSpectator,
     isOpponentConnected,
     opponentSocketId,
+    opponentJoinSeq,
+    selfJoinSeq,
     socket,
     roomId,
     closePeerOnly,
