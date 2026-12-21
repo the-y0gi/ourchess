@@ -22,7 +22,10 @@ const getPlayerRelayContext = (roomId, senderSocketId) => {
 
   const opponent = senderColor === 'w' ? room.black : room.white;
   const targetSocketId =
-    opponent?.connected && !opponent?.isBot && opponent?.socketId
+    opponent?.connected &&
+    !opponent?.isBot &&
+    !opponent?.awaitingRoomJoin &&
+    opponent?.socketId
       ? opponent.socketId
       : null;
 

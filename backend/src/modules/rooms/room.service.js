@@ -77,6 +77,7 @@ const buildSeatedPlayer = (player, fallbackName, category) => ({
   socketId: player.socketId,
   isGuest: !!player.isGuest,
   isBot: Boolean(player.isBot),
+  awaitingRoomJoin: Boolean(player.awaitingRoomJoin),
   connected: true,
 });
 
@@ -283,12 +284,16 @@ export const RoomService = {
 
     // 1. Same socket already seated as White or Black
     if (room.white?.socketId === player.socketId) {
+      const needsJoinAnnouncement = !room.white.connected || Boolean(room.white.awaitingRoomJoin);
       room.white.connected = true;
-      return { room, role: 'w', alreadyInSeat: true };
+      room.white.awaitingRoomJoin = false;
+      return { room, role: 'w', alreadyInSeat: !needsJoinAnnouncement };
     }
     if (room.black?.socketId === player.socketId) {
+      const needsJoinAnnouncement = !room.black.connected || Boolean(room.black.awaitingRoomJoin);
       room.black.connected = true;
-      return { room, role: 'b', alreadyInSeat: true };
+      room.black.awaitingRoomJoin = false;
+      return { room, role: 'b', alreadyInSeat: !needsJoinAnnouncement };
     }
 
     const roomCategory = room.category || getCategoryForTimeControl(room.timeControl);
@@ -298,6 +303,7 @@ export const RoomService = {
       if (room.white.socketId) playerSocketMap.delete(room.white.socketId);
       room.white.socketId = player.socketId;
       room.white.connected = true;
+      room.white.awaitingRoomJoin = false;
       room.white.username = sanitizeUsername(player.username, room.white.username);
       if (typeof player.avatar === 'string') room.white.avatar = player.avatar;
       room.white.eloRating = resolvePlayerCategoryElo(player, roomCategory);
@@ -314,6 +320,7 @@ export const RoomService = {
       if (room.black.socketId) playerSocketMap.delete(room.black.socketId);
       room.black.socketId = player.socketId;
       room.black.connected = true;
+      room.black.awaitingRoomJoin = false;
       room.black.username = sanitizeUsername(player.username, room.black.username);
       if (typeof player.avatar === 'string') room.black.avatar = player.avatar;
       room.black.eloRating = resolvePlayerCategoryElo(player, roomCategory);

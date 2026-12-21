@@ -3,7 +3,7 @@ const RATE_RULES = {
   gameplay: { limit: 30, windowMs: 5_000 },
   social: { limit: 14, windowMs: 10_000 },
   chat: { limit: 8, windowMs: 5_000 },
-  webrtc: { limit: 60, windowMs: 5_000 },
+  webrtc: { limit: 120, windowMs: 5_000 },
   default: { limit: 35, windowMs: 10_000 },
 };
 

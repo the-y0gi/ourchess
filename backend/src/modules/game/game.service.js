@@ -275,6 +275,14 @@ export const GameService = {
     const temp = room.white;
     room.white = room.black;
     room.black = temp;
+    if (room.voiceState) {
+      const prevWhiteVoice = room.voiceState.w || { hasVoice: false, isMuted: true };
+      const prevBlackVoice = room.voiceState.b || { hasVoice: false, isMuted: true };
+      room.voiceState = {
+        w: { ...prevBlackVoice },
+        b: { ...prevWhiteVoice },
+      };
+    }
     const category = room.category || (room.timeControl?.category ?? 'blitz');
     if (room.white?.ratings?.[category]?.elo && !room.white?.isBot) {
       room.white.eloRating = room.white.ratings[category].elo;
