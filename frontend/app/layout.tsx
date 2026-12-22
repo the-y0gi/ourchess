@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { AppAuthProvider } from '@/context/AuthContext';
 import { FriendsProvider } from '@/context/FriendsContext';
 import { PwaServiceWorker } from '@/components/pwa/PwaSupport';
+import { GoogleAnalytics } from '@/components/seo/GoogleAnalytics';
 import {
   SEO_KEYWORDS,
   SITE_DESCRIPTION,
@@ -150,6 +151,7 @@ export default function RootLayout({
                 }}
               />
               <PwaServiceWorker />
+              <GoogleAnalytics />
             </FriendsProvider>
           </AppAuthProvider>
         </ThemeProvider>

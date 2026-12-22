@@ -33,7 +33,7 @@ const HIGHLIGHTS: LegalHighlight[] = [
   {
     icon: 'shield',
     title: 'Zero Ad Trackers',
-    body: 'Our Chess does not embed third-party ad networks, tracking pixels, or cross-site behavioral analytics.',
+    body: 'Our Chess never sells your data or embeds third-party ad networks or cross-site ad retargeting pixels.',
     accent: false,
   },
   {
@@ -132,12 +132,16 @@ const SECTIONS: LegalSection[] = [
     num: '04',
     title: 'Cookies, Browser Storage & Offline Cache',
     paragraphs: [
-      'Our Chess uses only strictly necessary cookies and local browser storage—never advertising cookies or cross-site tracking scripts.',
+      'Our Chess uses essential session cookies, local browser storage, and aggregated Google Analytics traffic measurement—never advertising cookies or cross-site ad retargeting.',
     ],
     bullets: [
       {
         label: 'Authentication Cookie',
         text: 'When you sign in with Google, NextAuth sets an essential HTTP session cookie containing an encrypted JWT (valid up to 30 days) to keep you signed in.',
+      },
+      {
+        label: 'Google Analytics (GA4)',
+        text: 'When enabled, Google Analytics 4 uses first-party measurement cookies (such as _ga) to measure page views, visitor counts, and traffic trends so we can improve Our Chess.',
       },
       {
         label: 'localStorage & sessionStorage',
@@ -169,7 +173,7 @@ const SECTIONS: LegalSection[] = [
       },
       {
         label: 'Service Providers',
-        text: 'We rely only on essential infrastructure providers—Google OAuth (when you choose Google Sign-In), hosting/database infrastructure, and STUN/TURN connectivity for WebRTC audio.',
+        text: 'We rely only on essential infrastructure and measurement providers—Google OAuth (when you choose Google Sign-In), Google Analytics 4 (aggregate traffic analytics), hosting/database infrastructure, and STUN/TURN connectivity for WebRTC audio.',
       },
       {
         label: 'No Data Selling',

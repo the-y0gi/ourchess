@@ -33,8 +33,8 @@ export const SEO_KEYWORDS = [
 ];
 
 export const SEO_LAST_MODIFIED = new Date('2026-12-22T00:00:00.000Z');
-export const LEGAL_LAST_UPDATED = 'December 21, 2026';
-export const LEGAL_LAST_MODIFIED = new Date('2026-12-21T00:00:00.000Z');
+export const LEGAL_LAST_UPDATED = 'December 22, 2026';
+export const LEGAL_LAST_MODIFIED = new Date('2026-12-22T00:00:00.000Z');
 
 export interface FaqEntry {
   question: string;
