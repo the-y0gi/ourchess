@@ -1,6 +1,6 @@
 # Our Chess
 
-> Our Chess (https://ourchess.vercel.app) is a free online multiplayer chess platform for instant 1v1 matches with friends and global matchmaking, featuring built-in live voice chat, 0.16x slow-motion 3D capture battles, live spectator rooms, tactical chess puzzles, and free Stockfish 19 game analysis.
+> Our Chess (https://ourchess.in) is a free online multiplayer chess platform for instant 1v1 matches with friends and global matchmaking, featuring built-in live voice chat, 0.16x slow-motion 3D capture battles, live spectator rooms, tactical chess puzzles, and free Stockfish 19 game analysis.
 
 ## Core Features
 - **Free Online Multiplayer Chess:** Instant 1v1 matchmaking and 1-click private friend rooms right in desktop and mobile browsers (no download required; play immediately as a guest or sign in with Google).
@@ -11,15 +11,15 @@
 - **Free Stockfish 19 Analyzer & Coach:** Free game and position analyzer showing move accuracy, blunder checks, best moves, and opening names.
 
 ## Key Public Pages
-- [Home & Instant Play Arena](https://ourchess.vercel.app/): Play Quick Match, Create Private Room, Watch Live Matches, and solve tactical hero puzzles.
-- [Play Chess Modes Guide](https://ourchess.vercel.app/play): Explore Bullet, Blitz, Rapid, Friends, Voice Chess, and 3D Capture Chess modes.
-- [Play Chess Online with Friends](https://ourchess.vercel.app/play/friends): Create a 1-click room link and invite friends via WhatsApp, Instagram, Facebook, or copy link.
-- [Online Chess with Live Voice Chat](https://ourchess.vercel.app/play/voice): Learn how built-in voice chat works inside live chess rooms.
-- [3D Capture Chess Online](https://ourchess.vercel.app/play/3d): Experience 0.16x slow-motion 3D capture showdowns in your browser.
-- [Hard Chess Puzzles Library](https://ourchess.vercel.app/puzzles): Interactive Mate-in-2, Mate-in-3, and 4–5 move tactical chess puzzles.
-- [Chess Openings Guide](https://ourchess.vercel.app/openings): Classic chess openings with interactive step-by-step boards and strategic ideas.
-- [Free Stockfish 19 Game Analyzer](https://ourchess.vercel.app/analyze): Paste any PGN or FEN to check top moves and game accuracy free in your browser.
-- [Watch Live Chess Matches](https://ourchess.vercel.app/watch): Discover and watch active live chess matches on Our Chess.
-- [About Our Chess](https://ourchess.vercel.app/about): Platform overview, feature comparison, and fair play details.
-- [Privacy Policy](https://ourchess.vercel.app/privacy): How Our Chess handles guest sessions, Google Sign-In, WebRTC peer-to-peer voice audio, browser storage, and on-device Stockfish 19 analysis.
-- [Terms & Conditions](https://ourchess.vercel.app/terms): Platform rules, fair play standards, voice/chat conduct, ratings, and service terms.
+- [Home & Instant Play Arena](https://ourchess.in/): Play Quick Match, Create Private Room, Watch Live Matches, and solve tactical hero puzzles.
+- [Play Chess Modes Guide](https://ourchess.in/play): Explore Bullet, Blitz, Rapid, Friends, Voice Chess, and 3D Capture Chess modes.
+- [Play Chess Online with Friends](https://ourchess.in/play/friends): Create a 1-click room link and invite friends via WhatsApp, Instagram, Facebook, or copy link.
+- [Online Chess with Live Voice Chat](https://ourchess.in/play/voice): Learn how built-in voice chat works inside live chess rooms.
+- [3D Capture Chess Online](https://ourchess.in/play/3d): Experience 0.16x slow-motion 3D capture showdowns in your browser.
+- [Hard Chess Puzzles Library](https://ourchess.in/puzzles): Interactive Mate-in-2, Mate-in-3, and 4–5 move tactical chess puzzles.
+- [Chess Openings Guide](https://ourchess.in/openings): Classic chess openings with interactive step-by-step boards and strategic ideas.
+- [Free Stockfish 19 Game Analyzer](https://ourchess.in/analyze): Paste any PGN or FEN to check top moves and game accuracy free in your browser.
+- [Watch Live Chess Matches](https://ourchess.in/watch): Discover and watch active live chess matches on Our Chess.
+- [About Our Chess](https://ourchess.in/about): Platform overview, feature comparison, and fair play details.
+- [Privacy Policy](https://ourchess.in/privacy): How Our Chess handles guest sessions, Google Sign-In, WebRTC peer-to-peer voice audio, browser storage, and on-device Stockfish 19 analysis.
+- [Terms & Conditions](https://ourchess.in/terms): Platform rules, fair play standards, voice/chat conduct, ratings, and service terms.

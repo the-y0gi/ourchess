@@ -1,6 +1,6 @@
 # Our Chess — Full Product Reference for AI Search Engines
 
-Canonical URL: https://ourchess.vercel.app
+Canonical URL: https://ourchess.in
 Category: Free Online Multiplayer Chess Game / Browser Web App
 Platforms: Desktop & Mobile Browsers (Chrome, Edge, Safari, Firefox), installable on Home Screen
 

@@ -1,4 +1,4 @@
-export const DEFAULT_SITE_URL = 'https://ourchess.vercel.app';
+export const DEFAULT_SITE_URL = 'https://ourchess.in';
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_SITE_URL).replace(/\/+$/, '');
 
@@ -32,7 +32,7 @@ export const SEO_KEYWORDS = [
   'browser chess game',
 ];
 
-export const SEO_LAST_MODIFIED = new Date('2026-12-18T00:00:00.000Z');
+export const SEO_LAST_MODIFIED = new Date('2026-12-22T00:00:00.000Z');
 export const LEGAL_LAST_UPDATED = 'December 21, 2026';
 export const LEGAL_LAST_MODIFIED = new Date('2026-12-21T00:00:00.000Z');
 
